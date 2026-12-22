@@ -1,0 +1,83 @@
+using UnityEngine;
+
+namespace Boxsand.Magic
+{
+    public sealed class SpellFlash : MonoBehaviour
+    {
+        [SerializeField] LineRenderer line;
+        [SerializeField] ParticleSystem sparks;
+        Color tint;
+        float age, width, span;
+        bool beam, strike;
+
+        public void Play(Vector3 at, Vector3 end, Aspect style, float size, bool laser)
+        {
+            transform.position = at;
+            tint = SpellVisual.Tint(style);
+            age = 0;
+            beam = laser;
+            strike = false;
+            width = size;
+            span = laser ? .24f : .39f;
+            line.startColor = line.endColor = tint;
+            line.transform.localScale = Vector3.one;
+            if (laser)
+            {
+                line.transform.rotation = Quaternion.identity;
+                line.loop = false;
+                line.positionCount = 10;
+                for (int i = 0; i < 10; i++)
+                {
+                    Vector3 p = (end-at) * (i / 9f);
+                    if (style == Aspect.Storm && i > 0 && i < 9) p += Random.insideUnitSphere * .32f;
+                    line.SetPosition(i, p);
+                }
+            }
+            else
+            {
+                line.transform.rotation = Quaternion.Euler(Random.Range(-19,19),0,Random.Range(-22,22));
+                SpellVisual.Circle(line, 40);
+            }
+            sparks.Clear();
+            var main = sparks.main;
+            main.startColor = tint;
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2, Mathf.Max(3, size*5));
+            sparks.Emit(laser ? 6 : 18);
+            Update();
+        }
+
+        public void Strike(Vector3 point, Aspect style, bool direct)
+        {
+            var camera = Camera.main;
+            Vector3 normal = camera ? (camera.transform.position-point).normalized : Vector3.back;
+            var at = point + normal*.38f;
+            Play(at, at, style, direct ? 1.42f : 1.08f, false);
+            strike = true;
+            span = .24f;
+            var ring = line.transform;
+            ring.rotation = Quaternion.LookRotation(Vector3.Cross(normal,Vector3.right),normal);
+            line.positionCount = 48;
+            for (int i=0; i<48; i++)
+            {
+                float a = i*Mathf.PI/24f;
+                float r = i%4==0 ? (i%12==0 ? 1.19f : .87f) : .49f;
+                line.SetPosition(i,new Vector3(Mathf.Sin(a)*r,0,Mathf.Cos(a)*r));
+            }
+        }
+
+        void Update()
+        {
+            age += Time.deltaTime;
+            float t = Mathf.Clamp01(age / span);
+            if (strike)
+            {
+                var c = Color.Lerp(Color.white, tint, Mathf.Clamp01(t*4));
+                c.a = 1-t;
+                line.startColor = line.endColor = c;
+            }
+            if (!beam) line.transform.localScale = Vector3.one * width * (1-(1-t)*(1-t));
+            line.widthMultiplier = (beam ? width*1.85f : strike ? .125f : .18f) * (1-t);
+            if (t >= 1) gameObject.SetActive(false);
+        }
+    }
+}

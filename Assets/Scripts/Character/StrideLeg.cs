@@ -1,0 +1,70 @@
+using UnityEngine;
+
+namespace Boxsand
+{
+    // Analytic two-link leg. The stance ankle stays in world space during ground contact.
+    public sealed class StrideLeg : MonoBehaviour
+    {
+        [SerializeField] Transform knee, ankle;
+        [SerializeField] int side;
+        Vector3 planted;
+        bool anchored;
+        float thigh, shin;
+
+        void Awake()
+        {
+            thigh = knee.localPosition.magnitude;
+            shin = ankle.localPosition.magnitude;
+        }
+
+        public void Place(LocomotionAnimator gait, float phase, float stride, float step)
+        {
+            var root = gait.transform;
+            float motion = gait.Motion;
+            float run = gait.Sprint;
+            float contact = Mathf.Lerp(.285f,.21f,run);
+            float swing = Mathf.InverseLerp(contact,1,phase);
+            float reach = stride*.5f*contact;
+            float lift = Mathf.Sin(swing*Mathf.PI);
+            float fold = lift*(1.3f-.7f*swing);
+            float along = phase <= contact ? reach-phase*stride :
+                reach*(2*Mathf.SmoothStep(0,1,swing)-1) - .31f*Mathf.Sin(swing*2*Mathf.PI)*lift;
+            var stand = new Vector3(.154f*side,.092f,-.074f*side);
+            var foot = new Vector3(side*.102f,.092f+fold*(.285f+.166f*run),0) + gait.Direction*along;
+            foot = Vector3.Lerp(stand,foot,motion);
+            foot.x += side*.065f*gait.Crouch;
+            foot.y = Mathf.Lerp(foot.y,.092f,.5f*gait.Crouch);
+            bool plant = phase <= contact && motion > .62f && gait.Air < .08f && gait.Burst < .08f;
+            if (plant && (!anchored || phase < step)) planted = root.TransformPoint(foot);
+            anchored = plant;
+            if (plant) foot += Vector3.ClampMagnitude(root.InverseTransformPoint(planted)-foot,.12f);
+            float pitch = (65*fold - 11*Mathf.Cos(phase*2*Mathf.PI))*motion;
+            var tucked = side < 0 ? new Vector3(-.14f,.4f,.27f) : new Vector3(.128f,.27f,-.085f);
+            tucked = Vector3.Lerp(tucked,new Vector3(.165f*side,.112f,-.135f*side),gait.Descent);
+            foot = Vector3.Lerp(foot,tucked,gait.Air);
+            pitch = Mathf.Lerp(pitch,Mathf.Lerp(side<0 ? 15 : 42,9,gait.Descent),gait.Air);
+            foot = Vector3.Lerp(foot,new Vector3(.15f*side,side>0 ? .27f : .12f,0)-side*.48f*gait.Dash,gait.Burst);
+            pitch = Mathf.Lerp(pitch,side>0 ? 55 : 0,gait.Burst);
+            float toeOut = side*(9+gait.Crouch*17) + gait.Direction.x*motion*22;
+            var facing = root.rotation*Quaternion.Euler(0,toeOut,0);
+            // Roll off the toe and onto the heel without burying the boot in the floor.
+            foot.y = Mathf.Max(foot.y,.092f+Mathf.Max(.19f*Mathf.Sin(pitch*Mathf.Deg2Rad),-.0014f*pitch));
+            Solve(root.TransformPoint(foot),facing*Vector3.forward);
+            ankle.rotation = facing*Quaternion.Euler(pitch,0,0);
+        }
+
+        void Solve(Vector3 goal, Vector3 pole)
+        {
+            var axis = goal-transform.position;
+            float length = Mathf.Clamp(axis.magnitude,.1f,thigh+shin-.0001f);
+            axis.Normalize();
+            float along = (thigh*thigh-shin*shin+length*length)/(2*length);
+            var bend = Vector3.ProjectOnPlane(pole,axis).normalized;
+            var upLeg = axis*along+bend*Mathf.Sqrt(Mathf.Max(0,thigh*thigh-along*along));
+            var lower = axis*length-upLeg;
+            var right = Vector3.Cross(pole,axis).normalized;
+            transform.rotation = Quaternion.LookRotation(Vector3.Cross(right,-upLeg),-upLeg);
+            knee.rotation = Quaternion.LookRotation(Vector3.Cross(right,-lower),-lower);
+        }
+    }
+}

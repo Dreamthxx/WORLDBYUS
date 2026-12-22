@@ -1,0 +1,85 @@
+using UnityEngine;
+
+namespace Boxsand.Magic
+{
+    [DefaultExecutionOrder(-5)]
+    public sealed class SpellCaster : MonoBehaviour
+    {
+        [SerializeField] Camera view;
+        [SerializeField] SpellWorld world;
+        [SerializeField] Transform actor;
+        [SerializeField, Min(.05f)] float castInterval = .16f;
+        PlayerMotor motor;
+        OrbitCamera orbit;
+        Vector3 aim;
+        float cycle = .16f, nextCast, queuedUntil, lastShot = -1;
+        SpellRecipe queued;
+        public Vector2 Reticle { get; private set; }
+        public bool OverTarget { get; private set; }
+        public float Recovery => Mathf.Clamp01((nextCast - Time.time) / cycle);
+        public float ShotAge => Time.time - lastShot;
+        Vector3 OriginOffset => transform.localPosition - Vector3.up* motor.Drop;
+        public Vector3 AimDirection => (aim - actor.TransformPoint(OriginOffset)).normalized;
+        public PlayerMotor Motor => motor;
+        public Camera View => view;
+
+        void Awake()
+        {
+            motor = actor.GetComponent<PlayerMotor>();
+            orbit = view.GetComponent<OrbitCamera>();
+        }
+
+        public void Queue(SpellRecipe recipe, bool pressed)
+        {
+            if (!pressed && (Time.time < nextCast || recipe.nodes.Exists(n =>
+                n.rune is Rune.Field or Rune.Warp or Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter || n.motion == PathMode.Orbit))) return;
+            queued = recipe;
+            queuedUntil = Time.time + .125f;
+        }
+
+        public void Cancel() => queued = null;
+
+        public void Aim()
+        {
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            Reticle = orbit.FreeAim && !orbit.Precision && mouse != null
+                ? mouse.position.ReadValue() : new Vector2(Screen.width*.5f, Screen.height*.5f);
+            var ray = view.ScreenPointToRay(Reticle);
+            OverTarget = false;
+            aim = ray.GetPoint(55);
+            if (!Physics.Raycast(ray, out var hit, 90, world.SpellMask, QueryTriggerInteraction.Ignore)) return;
+            var target = hit.collider.GetComponentInParent<TrainingTarget>();
+            OverTarget = target;
+            aim = target ? Vector3.Lerp(hit.point, target.Point, .16f) : hit.point;
+        }
+
+        public void Shoot(SpellRecipe recipe)
+        {
+            if (Time.time < nextCast) return;
+            lastShot = Time.time;
+            cycle = Mathf.Max(.05f, castInterval * (1 - recipe.Root.Faster * .01f));
+            nextCast = lastShot + cycle;
+            var flat = Vector3.ProjectOnPlane(aim - actor.position, Vector3.up);
+            Quaternion facing = flat.sqrMagnitude > .01f ? Quaternion.LookRotation(flat) : actor.rotation;
+            motor.Face(facing * Vector3.forward, .34f);
+            // Keep fire responsive even on the first frame of a 180-degree turn.
+            var at = actor.position + facing * OriginOffset;
+            if (Physics.Linecast(actor.position + Vector3.up*(1.2f-motor.Drop), at, out var obstruction, world.SolidMask))
+                at = obstruction.point + obstruction.normal*.25f;
+            world.Cast(recipe, at, (aim - at).normalized, aim);
+            orbit.Recoil();
+        }
+
+        void LateUpdate()
+        {
+            if (motor.Suspended || !orbit.enabled) return;
+            Aim();
+            if (queued != null && (Time.time > queuedUntil || Time.time >= nextCast))
+            {
+                if (Time.time <= queuedUntil) Shoot(queued);
+                queued = null;
+            }
+            orbit.ApplyFeedback();
+        }
+    }
+}

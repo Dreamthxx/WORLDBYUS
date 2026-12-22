@@ -1,0 +1,213 @@
+using Boxsand.Magic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Boxsand.Environment
+{
+    // Both sectors reuse the camera, spell book, and exterior. Only one play area is live.
+    [DefaultExecutionOrder(-8)]
+    public sealed class RangeGate : MonoBehaviour
+    {
+        [SerializeField] GameObject deck,targets;
+        [SerializeField] TextMesh sign;
+        [SerializeField] VoxelTerrain terrain;
+        [SerializeField] SpellCaster caster;
+        [SerializeField] SpellWorld world;
+        [SerializeField] OrbitCamera orbit;
+        [SerializeField] Renderer veil;
+        [SerializeField] SpellBook book;
+        float announcement,nextShock;
+        int nextReaction=-1;
+        int allowance;
+        string status;
+
+        void Report(string value)
+        {
+            status=value;
+            announcement=Time.time+1.55f;
+        }
+
+        void OnContact(Vector3 at,Vector3 forward,Inscription node)
+        {
+            bool create=node.rune is Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter;
+            if(!Inside)
+            {
+                if(create)Report("관문 너머 02 구역에서 사용할 수 있습니다");
+                return;
+            }
+            if(nextReaction!=Time.frameCount){nextReaction=Time.frameCount;allowance=10;}
+            if(allowance<=0)return;
+            bool area=node.rune is Rune.Field or Rune.Blast;
+            float r=area ? Mathf.Min(node.Radius,4) : Mathf.Clamp(node.Radius*7,.95f,3);
+            var pools=terrain.Surface;
+            if(node.rune==Rune.Matter)
+            {
+                allowance-=3;
+                if(!pools.Generate(node,at,forward))Report("생성 공간을 확보하세요");
+                return;
+            }
+            if(node.rune==Rune.Alter)
+            {
+                allowance-=3;
+                pools.Alter(node,at,forward);
+                if(node.process is Process.Absorb or Process.Release)
+                    Report($"저장량   {pools.StoredUnits(node.medium)*8f/255:0.#} L");
+                return;
+            }
+            if(create || node.aspect==Aspect.Water)
+            {
+                allowance-=3;
+                if(node.rune==Rune.Build && node.origin==Origin.Player)
+                {
+                    var dir=Vector3.ProjectOnPlane(forward,Vector3.up).normalized;
+                    at=caster.Motor.transform.position+dir*(node.radius+1.2f);
+                }
+                if(!create)
+                {
+                    pools.SplashAt(at,forward,r);
+                    return;
+                }
+                if(node.rune==Rune.Flood)
+                {
+                    if(!pools.WaterOrb(at,forward,node.FloodLitres))Report("물구슬을 만들 공간이 부족합니다");
+                    return;
+                }
+                if(node.rune==Rune.Build)
+                {
+                    Vector3 point=terrain.GroundPoint(at,forward);
+                    bool placed=terrain.Construct(node,point,forward,caster.Motor.transform.position);
+                    if(placed)terrain.Sound.HitAt(Reaction.Raise,point,.9f);
+                    Report(placed?"구조물 생성":"빈 지면을 조준하세요");
+                }
+                return;
+            }
+            switch(node.aspect)
+            {
+                case Aspect.Wind:
+                    allowance--;
+                    pools.Wind(at,r,forward);
+                    break;
+                case Aspect.Storm:
+                    allowance-=2;
+                    int cells=pools.Electrify(at,area ? r : .18f);
+                    if(cells>0)Report($"전류 확산   {cells}칸   ·   3초");
+                    break;
+                case Aspect.Frost:
+                    allowance-=2;
+                    pools.Chill(at,r,node.Temperature);
+                    Report(node.Temperature>pools.Threshold ? $"냉기 {node.Temperature}°C   ·   결빙 기준 {pools.Threshold}°C 이하" :
+                        $"결빙   {node.Temperature}°C");
+                    break;
+                case Aspect.Fire:
+                    allowance--;
+                    terrain.ApplyFire(at,node.rune==Rune.Blast?r*.64f:r);
+                    break;
+            }
+        }
+        public bool Inside => terrain.gameObject.activeSelf;
+        public VoxelTerrain Ground => terrain;
+        public string Hint { get; private set; }
+
+        void Start()=>terrain.BindAudio(world.Effects,caster.Motor.transform,orbit.transform);
+
+        void OnEnable()
+        {
+            world.Sense=Sense;
+            world.Contact+=OnContact;
+            world.Exploded+=OnExplosion;
+            world.Cleared+=Restore;
+        }
+        void OnDisable()
+        {
+            world.Sense=null;
+            world.Contact-=OnContact;
+            world.Exploded-=OnExplosion;
+            world.Cleared-=Restore;
+        }
+        bool Sense(Vector3 at,float radius,Inscription n,out Vector3 point)
+        {
+            point=at;
+            return Inside && terrain.Surface.Sense(at,radius,n,out point);
+        }
+        void OnExplosion(Vector3 at,float radius,Aspect aspect)
+        {
+            if(!Inside)return;
+            int old=terrain.Removed;
+            terrain.Explode(at,radius,aspect);
+            if(old!=terrain.Removed)orbit.Impact(Mathf.Clamp(radius*.35f,.3f,1.1f));
+        }
+
+        void Restore()
+        {
+            if(!Inside)return;
+            terrain.ResetGround();
+            announcement=nextShock=0;
+            Spawn();
+        }
+
+        void Spawn()
+        {
+            caster.Motor.Relocate(new Vector3(0,.06f,-5.47f));
+            orbit.ResetView();
+        }
+
+        void Update()
+        {
+            if(caster.Motor.Suspended || Time.deltaTime<=0)return;
+            Vector3 p=transform.InverseTransformPoint(caster.Motor.transform.position);
+            if(Mathf.Abs(p.x)<1.98f && Mathf.Abs(p.z)<.82f && p.y<3.85f)
+            {
+                bool enter=!Inside;
+                caster.Cancel();
+                world.Clear();
+                book.Experiment(false);
+                deck.SetActive(!enter);
+                targets.SetActive(!enter);
+                terrain.gameObject.SetActive(enter);
+                sign.text=enter ? "S E C T O R     /     0 2" : "S E C T O R     /     0 1";
+                var tint=new MaterialPropertyBlock();
+                tint.SetFloat("_Return",enter?1:0);
+                veil.SetPropertyBlock(tint);
+                if(enter){terrain.Surface.Actor=caster.Motor.transform;Spawn();}
+                announcement=Time.time+4;
+                status=enter ? "월드 상호작용 연습장    G  실험용 슬롯    B  수조    R  복원" : "표적 연습장";
+                Hint=null;
+                return;
+            }
+            var motor=caster.Motor;
+            if(Inside)
+            {
+                if(Keyboard.current?.bKey.wasPressedThisFrame==true)
+                {
+                    if(terrain.FillTank(motor.transform.position))
+                    {
+                        book.Experiment(true);
+                        book.Slot=4;
+                        Report("수조  17,248 L    벽 하단을 조준해 폭파하세요");
+                    }
+                    else Report("R로 복원 후 시작 지점에서 B를 누르세요");
+                }
+                if(Keyboard.current?.gKey.wasPressedThisFrame==true)
+                {
+                    caster.Cancel();
+                    book.Experiment(!book.Experimenting);
+                    Report(book.Experimenting ? "1  물     2  번개     3  냉기     4  석벽     5  화염" : "내 마법으로 복귀");
+                }
+                terrain.Surface.Footing(motor.transform.position,out bool ice,out bool shock);
+                motor.OnIce=ice;
+                motor.Shocked=shock;
+                if(shock && Time.time>=nextShock)
+                {
+                    nextShock=Time.time+.36f;
+                    terrain.Sound.HitAt(Reaction.Flick,motor.transform.position,.8f);
+                    world.Effects.Pop(motor.transform.position+Vector3.up*.16f,Aspect.Storm,.7f,false);
+                    orbit.Impact(.36f);
+                }
+            }
+            Hint=Mathf.Abs(p.x)<4.8f && Mathf.Abs(p.z)<5 ?
+                (Inside ? "관문 통과   /   표적 연습장으로 복귀" : "관문 통과   /   월드 상호작용 연습장") :
+                motor.Shocked ? "감전   ·   이동 둔화 / 대시 불가" :
+                motor.OnIce ? "빙판   ·   미끄러짐" : Time.time<announcement ? status : null;
+        }
+    }
+}

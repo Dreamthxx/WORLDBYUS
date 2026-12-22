@@ -1,0 +1,1647 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 935b49f3bd77e684d92a3cd310f9f292, type: 3}
+  m_Name: Examples
+  m_EditorClassIdentifier: 
+  recipes:
+  - key: starter-comet
+    title: "\uC720\uC131 \uD30C\uD3B8"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 1
+      aspect: 1
+      origin: 0
+      motion: 0
+      speed: 26
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 2
+      parent: 1
+      rune: 6
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 3
+      parent: 2
+      rune: 3
+      aspect: 1
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 2.4
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 4
+      parent: 2
+      rune: 16
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 360
+      strength: 1
+      count: 7
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 5
+      parent: 4
+      rune: 1
+      aspect: 5
+      origin: 0
+      motion: 0
+      speed: 7
+      radius: 0.105
+      time: 0.7
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+  - key: starter-mirror
+    title: "\uC30D\uB465\uC774 \uAC70\uC6B8"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 2
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 1.77
+      time: 10
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 2
+      parent: 1
+      rune: 10
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 3
+      parent: 2
+      rune: 23
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 23
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 4
+      parent: 2
+      rune: 23
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: -23
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+  - key: starter-vault
+    title: "\uACF5\uD5C8 \uAE08\uACE0"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 2
+      aspect: 4
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 1.77
+      time: 14
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 2
+      parent: 1
+      rune: 10
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 3
+      parent: 2
+      rune: 24
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 4
+      parent: 1
+      rune: 11
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 5
+      parent: 4
+      rune: 25
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 6
+      parent: 1
+      rune: 7
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 7
+      parent: 6
+      rune: 25
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+  - key: starter-time
+    title: "\uC2DC\uAC04\uC758 \uAC10\uC625"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 2
+      aspect: 2
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 1.77
+      time: 10
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 2
+      parent: 1
+      rune: 10
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 3
+      parent: 2
+      rune: 26
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+  - key: starter-orbit
+    title: "\uB1CC\uAD11 \uC704\uC131"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 16
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 360
+      strength: 1
+      count: 4
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 2
+      parent: 1
+      rune: 1
+      aspect: 3
+      origin: 0
+      motion: 2
+      speed: 5
+      radius: 0.14
+      time: 5
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 3
+      parent: 2
+      rune: 9
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 0.86
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 4
+      parent: 3
+      rune: 33
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 5
+      parent: 4
+      rune: 4
+      aspect: 3
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+  - key: starter-inject
+    title: "\uC11C\uB9AC \uAC01\uC778"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 2
+      aspect: 6
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 1.77
+      time: 10
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 2
+      parent: 1
+      rune: 10
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 3
+      parent: 2
+      rune: 29
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 4
+      parent: 3
+      rune: 16
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 120
+      strength: 1
+      count: 5
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 5
+      parent: 4
+      rune: 1
+      aspect: 2
+      origin: 0
+      motion: 1
+      speed: 14
+      radius: 0.21
+      time: 1.3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+  - key: starter-turret
+    title: "\uBCC4\uC758 \uD3EC\uD0D1"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 2
+      aspect: 5
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.84
+      time: 7
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 2
+      parent: 1
+      rune: 9
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 1.4
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 3
+      parent: 2
+      rune: 33
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 4
+      parent: 3
+      rune: 21
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: starter-comet
+      structure: 0
+      height: 0
+      thermalOffset: 0
+  - key: starter-echo
+    title: "\uC794\uD5A5"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 19
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 0.45
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 2
+      parent: 1
+      rune: 22
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+  - key: starter-branch
+    title: "\uAC00\uC9C0\uCE58\uAE30"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 1
+      aspect: 6
+      origin: 0
+      motion: 0
+      speed: 6
+      radius: 0.21
+      time: 1
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 2
+      parent: 1
+      rune: 8
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 0.5
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 3
+      parent: 2
+      rune: 16
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 56
+      strength: 1
+      count: 2
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 4
+      parent: 3
+      rune: 17
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 0.83
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 5
+      parent: 4
+      rune: 32
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+  - key: starter-bounce
+    title: "\uBE5B\uC758 \uBC18\uC0AC"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 1
+      aspect: 5
+      origin: 0
+      motion: 3
+      speed: 14
+      radius: 0.21
+      time: 6
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 2
+      parent: 1
+      rune: 13
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 3
+      parent: 2
+      rune: 3
+      aspect: 5
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 2.4
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+  - key: starter-blink
+    title: "\uADE0\uC5F4 \uB3C4\uC57D"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 5
+      aspect: 4
+      origin: 0
+      motion: 0
+      speed: 14
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 0
+      thermalOffset: 0
+  - key: lab-water
+    title: "\uBB3C \uC0DD\uC131"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 23
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 34
+      aspect: 7
+      origin: 1
+      motion: 0
+      speed: 23
+      radius: 2.6
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+  - key: lab-storm
+    title: "\uC804\uACA9 \uAD11\uC120"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 23
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 4
+      aspect: 3
+      origin: 0
+      motion: 0
+      speed: 23
+      radius: 0.12
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+  - key: lab-ice
+    title: "\uBE59\uACB0 \uAD11\uC120"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 23
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 4
+      aspect: 2
+      origin: 0
+      motion: 0
+      speed: 23
+      radius: 0.44
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+  - key: lab-wall
+    title: "\uC11D\uBCBD \uC0DD\uC131"
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 23
+      radius: 0.21
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+    - id: 1
+      parent: 0
+      rune: 35
+      aspect: 0
+      origin: 1
+      motion: 0
+      speed: 23
+      radius: 2
+      time: 3
+      angle: 90
+      strength: 1
+      count: 3
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+  - key: lab-rain
+    title: 뇌우
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.6
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+    - id: 1
+      parent: 0
+      rune: 36
+      aspect: 7
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 2.2
+      time: 2.8
+      angle: 90
+      strength: 4
+      count: 22
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+      pattern: 2
+    - id: 2
+      parent: 0
+      rune: 19
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.6
+      time: 1.6
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+    - id: 3
+      parent: 2
+      rune: 37
+      aspect: 3
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 2
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+      process: 2
+  - key: lab-shatter
+    title: 빙하 파쇄
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.6
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+    - id: 1
+      parent: 0
+      rune: 2
+      aspect: 0
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 2
+      time: 5
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+    - id: 2
+      parent: 1
+      rune: 38
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.6
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+      condition: 0
+    - id: 3
+      parent: 2
+      rune: 37
+      aspect: 2
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 2.5
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: -40
+      process: 1
+    - id: 4
+      parent: 1
+      rune: 38
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.6
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+      condition: 7
+    - id: 5
+      parent: 4
+      rune: 19
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.6
+      time: 0.65
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+    - id: 6
+      parent: 5
+      rune: 37
+      aspect: 6
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.65
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+      process: 11
+  - key: lab-eater
+    title: 지형 포식자
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.6
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+    - id: 1
+      parent: 0
+      rune: 37
+      aspect: 4
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 1.4
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+      process: 11
+    - id: 2
+      parent: 0
+      rune: 36
+      aspect: 6
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 1.1
+      time: 2
+      angle: 90
+      strength: 4
+      count: 12
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+      medium: 3
+      pattern: 2
+  - key: lab-spring
+    title: 수문 분출
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.6
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+    - id: 1
+      parent: 0
+      rune: 36
+      aspect: 7
+      origin: 1
+      motion: 0
+      speed: 5
+      radius: 1.3
+      time: 2
+      angle: 90
+      strength: 4
+      count: 24
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+      pattern: 1
+  - key: lab-oil
+    title: 기름과 불씨
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.6
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+    - id: 1
+      parent: 0
+      rune: 36
+      aspect: 5
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 1.9
+      time: 2
+      angle: 90
+      strength: 4
+      count: 16
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+      medium: 1
+    - id: 2
+      parent: 0
+      rune: 19
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.6
+      time: 1.4
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+    - id: 3
+      parent: 2
+      rune: 37
+      aspect: 1
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 0.8
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+      process: 10
+  - key: lab-glass
+    title: 유리 주조
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.6
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+    - id: 1
+      parent: 0
+      rune: 36
+      aspect: 5
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 1
+      time: 1.4
+      angle: 90
+      strength: 4
+      count: 16
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+      pattern: 2
+      medium: 4
+    - id: 2
+      parent: 0
+      rune: 19
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 1.6
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 20
+    - id: 3
+      parent: 2
+      rune: 37
+      aspect: 1
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 2.6
+      time: 2
+      angle: 90
+      strength: 4
+      count: 10
+      link: 
+      structure: 0
+      height: 2.4
+      thermalOffset: 0
+      degrees: 1100
+      process: 0
+  - key: lab-cinders
+    title: 멈춘 불씨
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 3
+      time: 1
+      angle: 90
+      strength: 4
+      count: 10
+      height: 2.4
+      degrees: 20
+    - id: 1
+      parent: 0
+      rune: 3
+      aspect: 1
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 1.25
+      time: 1
+      angle: 90
+      strength: 4
+      count: 10
+      height: 2.4
+      degrees: 20
+    - id: 2
+      parent: 0
+      rune: 19
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 3
+      time: 0.18
+      angle: 90
+      strength: 4
+      count: 10
+      height: 2.4
+      degrees: 20
+    - id: 3
+      parent: 2
+      rune: 37
+      aspect: 0
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 3.2
+      time: 0.9
+      angle: 90
+      strength: 4
+      count: 10
+      height: 2.4
+      degrees: 20
+      process: 15
+    - id: 4
+      parent: 2
+      rune: 37
+      aspect: 0
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 3.2
+      time: 1
+      angle: 90
+      strength: 1.8
+      count: 10
+      height: 2.4
+      degrees: 20
+      process: 16
+  - key: lab-hanging-water
+    title: 공중 저수지
+    nodes:
+    - id: 0
+      parent: -1
+      rune: 0
+      aspect: 0
+      origin: 0
+      motion: 0
+      speed: 4
+      radius: 3
+      time: 1
+      angle: 90
+      strength: 4
+      count: 10
+      height: 2.4
+      degrees: 20
+    - id: 1
+      parent: 0
+      rune: 36
+      aspect: 7
+      origin: 3
+      motion: 0
+      speed: 4
+      radius: 1.3
+      time: 1
+      angle: 90
+      strength: 4
+      count: 22
+      height: 2.4
+      degrees: 20
+      pattern: 3
+      medium: 0
+    - id: 2
+      parent: 0
+      rune: 37
+      aspect: 0
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 4
+      time: 1.6
+      angle: 90
+      strength: 4
+      count: 10
+      height: 2.4
+      degrees: 20
+      process: 15
+    - id: 3
+      parent: 0
+      rune: 37
+      aspect: 0
+      origin: 1
+      motion: 0
+      speed: 4
+      radius: 4
+      time: 3
+      angle: 90
+      strength: 2.2
+      count: 10
+      height: 2.4
+      degrees: 20
+      process: 19

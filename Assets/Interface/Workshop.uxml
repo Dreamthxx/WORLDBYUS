@@ -1,0 +1,119 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Workshop.uss" />
+    <ui:VisualElement name="interface">
+        <ui:VisualElement name="hud">
+            <ui:VisualElement name="monitor">
+                <ui:VisualElement class="horizontal">
+                    <ui:VisualElement name="scopeIcon" />
+                    <ui:Label text="적중" class="minor" />
+                    <ui:Label name="hits" class="bold" />
+                    <ui:VisualElement class="divider" />
+                    <ui:Label name="stats" class="minor" />
+                </ui:VisualElement>
+                <ui:Label name="history" class="muted" />
+            </ui:VisualElement>
+            <ui:VisualElement name="chain">
+                <ui:Label name="chainCount" />
+                <ui:VisualElement name="chainBar" />
+            </ui:VisualElement>
+            <ui:VisualElement name="guide" class="horizontal">
+                <ui:Label text="TAB" class="key" /><ui:Label text="룬 공방" />
+                <ui:Label text="F1" class="key" /><ui:Label text="조작 · 설정" />
+            </ui:VisualElement>
+            <ui:Label name="notice" />
+            <ui:VisualElement name="reticle" />
+            <ui:VisualElement name="movement" class="horizontal">
+                <ui:VisualElement name="dashIcon" />
+                <ui:VisualElement>
+                    <ui:Label name="dashLabel" text="Q   대시" />
+                    <ui:VisualElement class="rail"><ui:VisualElement name="dashBar" /></ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="equippedName"/>
+            <ui:VisualElement name="slots" class="horizontal" />
+            <ui:VisualElement name="manual" class="horizontal">
+                <ui:Label text="F" class="key" /><ui:Label text="수동 발동" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="editor">
+            <ui:VisualElement name="bench">
+                <ui:VisualElement class="header horizontal">
+                    <ui:VisualElement name="brand" />
+                    <ui:Label text="룬 공방" class="title"/>
+                    <ui:Label text="연습장" class="legend"/>
+                    <ui:VisualElement class="spacer"/>
+                    <ui:Label text="장착 위치" class="legend"/>
+                    <ui:VisualElement name="equip" class="horizontal"/>
+                    <ui:VisualElement class="spacer"/>
+                    <ui:Button name="new" text="＋ 새 마법"/>
+                    <ui:Button name="close" text="닫기   Tab"/>
+                </ui:VisualElement>
+                <ui:VisualElement class="main horizontal">
+                    <ui:VisualElement class="archive">
+                        <ui:VisualElement class="horizontal tabs">
+                            <ui:Button name="runes" text="룬 보관함"/>
+                            <ui:Button name="books" text="설계도"/>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="pouch">
+                            <ui:ScrollView name="inventory"/>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="shelfPage">
+                            <ui:TextField name="search" max-length="24"/>
+                            <ui:ScrollView name="library"/>
+                            <ui:VisualElement class="horizontal">
+                                <ui:Button name="import" text="코드 붙여넣기"/>
+                                <ui:Button name="export" text="코드 복사"/>
+                            </ui:VisualElement>
+                            <ui:VisualElement class="horizontal">
+                                <ui:Button name="copy" text="사본 저장"/>
+                                <ui:Button name="delete" text="설계도 삭제" class="danger"/>
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="workspace">
+                        <ui:VisualElement class="strip horizontal">
+                            <ui:TextField name="title" max-length="24" tooltip="마법 이름 변경"/>
+                            <ui:Label name="count" class="legend"/>
+                            <ui:VisualElement class="spacer"/>
+                            <ui:Button name="undo" text="실행 취소" tooltip="Ctrl + Z"/>
+                            <ui:Button name="redo" text="다시 실행" tooltip="Ctrl + Y"/>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="tree"/>
+                        <ui:VisualElement class="strip horizontal">
+                            <ui:Button name="trace" text="시전 기록"/>
+                            <ui:Button name="paste" text="가지 붙이기"/>
+                            <ui:VisualElement class="spacer"/>
+                            <ui:Button name="axis" text="가로 배치"/>
+                            <ui:Button name="fit" text="자동 정렬"/>
+                            <ui:Button name="minus" text="－"/>
+                            <ui:Button name="zoom" text="100%" tooltip="전체 보기"/>
+                            <ui:Button name="plus" text="＋"/>
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="inspector">
+                        <ui:VisualElement name="inspectorHead" class="horizontal"/>
+                        <ui:ScrollView name="properties"/>
+                        <ui:VisualElement name="actions" class="horizontal"/>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="footer horizontal">
+                    <ui:Label name="feedback"/>
+                    <ui:VisualElement class="spacer"/>
+                    <ui:Button name="use" text="바로 장착"/>
+                    <ui:Button name="test" text="시험 장착" class="test" tooltip="Ctrl + Enter"/>
+                    <ui:Button name="save" text="저장 후 장착" class="save" tooltip="Ctrl + S"/>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="help">
+            <ui:VisualElement name="sheet">
+                <ui:VisualElement class="horizontal">
+                    <ui:Label text="조작과 설정" class="title" />
+                    <ui:VisualElement class="spacer"/>
+                    <ui:Button name="resume" text="돌아가기    F1" class="primary" />
+                </ui:VisualElement>
+                <ui:VisualElement name="settings" class="horizontal" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boxsand · 룬 청음실</title>
+<style>
+*{box-sizing:border-box}body{background:#171b1c;color:#d9d7cb;margin:0;font:16px/1.6 "Malgun Gothic",sans-serif}
+main{max-width:810px;margin:5vh auto;padding:24px}header,footer,.controls,.row{display:flex;align-items:center;gap:12px}
+header,footer{justify-content:space-between}header{border-bottom:2px solid #867653}
+h1{font-size:23px;margin:0 0 10px}small,output{font:13px Consolas,monospace;letter-spacing:1px;color:#bfa578}
+p{font-size:14px;color:#b6bdb8;margin:14px 0 24px}button,select{font:inherit;background:#23292a;color:inherit;border:1px solid #49504e;border-radius:0;padding:8px 14px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:2px solid #d6b47a}button:hover{background:#394440}
+.row{margin:10px 0}.row button{width:76px;font-weight:bold}.row select{flex:1;min-width:0}
+.active{color:#e4c38a;border-color:#b59869;background:#3c3528}
+.controls{flex-wrap:wrap;margin:20px 0 24px}.controls button:first-child{background:#304742;border-color:#749086}
+.track{background:#303735;height:4px;margin:18px 0 12px}.track div{height:100%;background:#ccac79;width:0}
+nav{border-top:1px solid #515953;padding-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:7px}
+nav button{text-align:left;font-size:14px;padding:9px 12px}nav button span{color:#92aa9e;margin-right:10px;font:13px Consolas,monospace}
+footer{font-size:12px;color:#a3aba6;padding-top:26px}a{color:#d1ba91}
+@media(max-width:580px){main{margin:0;padding:17px}nav{grid-template-columns:1fr}.row button{width:62px}.row select{font-size:14px;padding:10px 4px}footer{flex-wrap:wrap}}
+</style>
+<main>
+<header><h1>룬 청음실</h1><small>BOXSAND / 01</small></header>
+<p>아래 조합을 고르거나 A와 B에 원하는 소리를 지정하세요. 키보드 A와 B로 바로 들을 수 있습니다.</p>
+<div class="row"><button id="a">▶ A</button><select aria-label="A 주문" id="first"></select></div>
+<div class="row"><button id="b">▶ B</button><select aria-label="B 주문" id="second"></select></div>
+<div class="track"><div id="meter"></div></div>
+<div class="controls">
+<button id="both">A → B 듣기</button><button id="stop">정지</button>
+<label><input type="checkbox" id="repeat"> 반복</label><output id="time">00.0 s</output>
+</div>
+<nav aria-label="추천 비교" id="pairs"></nav>
+<footer><span>11 m 거리 · 동일한 출력 설정 · 48 kHz 스테레오</span><span>전체 듣기　<a href="RuneComparison.wav">조합</a>　<a href="RuneSockets.wav">소켓</a>　<a href="RuneAspects.wav">속성</a>　<a href="RuneFields.wav">간섭</a></span></footer>
+<p id="error" role="alert"></p>
+</main>
+<script>
+const byId=id=>document.getElementById(id);
+const choices=[byId('first'),byId('second')], triggers=[byId('a'),byId('b')];
+const sounds=[], clips=[];
+function group(title,file,duration,labels){
+  const audio=new Audio(file+'.wav');
+  audio.preload='auto';
+  sounds.push(audio);
+  const options=document.createElement('optgroup');
+  options.label=title;
+  labels.forEach((name,i)=>{
+    const id=clips.push({audio,start:i*duration,duration})-1;
+    options.append(new Option(name,id));
+  });
+  choices.forEach(el=>el.append(options.cloneNode(true)));
+}
+group('주문 조합','RuneComparison',2,['기본 화염탄','화염탄 · 크기 +80% · 속도 +20%','기본 번개탄','번개탄 · 3발 추가 · 속도 +60%','서리탄 → 적중 → 화염 폭발','화염 광선','화염 장판 · 지속 +60%']);
+group('화염탄 변형','RuneSockets',2,['크기 +80%','속도 +80%','3발 추가','도탄 1회','관통 1회','적중 → 마력 폭발 · 범위 +80%'].map(s=>'화염탄 · '+s));
+group('속성별 투사체','RuneAspects',2,['마력','화염','서리','번개','공허','빛','바람','물'].map(s=>s+' 투사체'));
+group('공허 장판 × 번개탄','RuneFields',3,['정지 후 재개','반사','증폭','포획 후 방출','소거'].map(s=>'공허 장판 · '+s));
+let token=0;
+function stop(){
+  token++;
+  sounds.forEach(a=>a.pause());
+  triggers.forEach(b=>b.classList.remove('active'));
+  byId('meter').style.width='0';
+  byId('time').textContent='00.0 s';
+}
+async function play(side,sequence=false){
+  stop();
+  const serial=token;
+  const {audio,start,duration}=clips[choices[side].value];
+  byId('error').textContent='';
+  triggers[side].classList.add('active');
+  try{
+    audio.currentTime=start;
+    await audio.play();
+  }catch(e){
+    if(serial===token){
+      stop();
+      byId('error').textContent='옆 폴더로 파일을 옮겼다면 이 페이지와 WAV 네 개를 같은 폴더에 두세요.';
+    }
+    return;
+  }
+  function tick(){
+    if(serial!==token)return;
+    const t=Math.max(0,audio.currentTime-start);
+    if(audio.ended || t>=duration-.012){
+      if(sequence && !side)play(1,true);
+      else if(byId('repeat').checked)play(sequence?0:side,sequence);
+      else stop();
+      return;
+    }
+    byId('meter').style.width=(100*t/duration)+'%';
+    byId('time').textContent=t.toFixed(1).padStart(4,'0')+' s';
+    requestAnimationFrame(tick);
+  }
+  tick();
+}
+function pair(a,b){
+  choices[0].value=a;
+  choices[1].value=b;
+  play(0,true);
+}
+const pairs=[['화염탄의 크기',0,7],['화염탄의 속도',0,8],['한 발과 네 발',0,9],['번개탄과 가속 산탄',2,3],
+ ['도탄과 관통',10,11],['서리탄에 화염 폭발 연결',15,4],['화염탄과 광선',0,5],['화염 광선과 장판',5,6],
+ ['정지와 반사',21,22],['포획 후 방출과 소거',24,25],['물과 번개',20,16],['빛과 공허',18,17]];
+pairs.forEach(([label,a,b],i)=>{
+  const button=document.createElement('button'),number=document.createElement('span');
+  number.textContent=String(i+1).padStart(2,'0');
+  button.append(number,label);
+  button.onclick=()=>pair(a,b);
+  byId('pairs').append(button);
+});
+choices[1].value=1;
+choices.forEach(el=>el.onchange=stop);
+triggers.forEach((el,i)=>el.onclick=()=>play(i));
+byId('both').onclick=()=>play(0,true);
+byId('stop').onclick=stop;
+document.addEventListener('keydown',e=>{
+  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='SELECT')return;
+  if(e.code==='KeyA')play(0);
+  if(e.code==='KeyB')play(1);
+  if(e.code==='Escape')stop();
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+</script>
+</html>

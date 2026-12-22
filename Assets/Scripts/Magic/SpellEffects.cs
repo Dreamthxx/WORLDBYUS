@@ -1,0 +1,129 @@
+using UnityEngine;
+
+namespace Boxsand.Magic
+{
+    [RequireComponent(typeof(AudioSource))]
+    public sealed class SpellEffects : MonoBehaviour
+    {
+        [SerializeField] SpellFlash flashPrefab;
+        [SerializeField] Light glow;
+        [SerializeField, Range(0,1)] float volume = .25f;
+        readonly SpellFlash[] flashes = new SpellFlash[32];
+        int cursor;
+        internal SpellAudio Audio { get; private set; }
+        AudioClip carrier;
+        Transform listener;
+        float lastBurst=-1;
+        public float Gain { get; set; }=1;
+
+        void Awake()
+        {
+            listener=Camera.main?Camera.main.transform:null;
+            var source=GetComponent<AudioSource>();
+            int rate=AudioSettings.outputSampleRate;
+            Audio=new SpellAudio(rate);
+            Audio.Spells.Listener=listener;
+            Audio.Gain=volume*Gain;
+            source.playOnAwake=false;
+            source.spatialBlend=0;
+            source.priority=16;
+            source.loop=true;
+            carrier=AudioClip.Create("Spell mix",4800,2,48000,false);
+            source.clip=carrier;
+            source.Play();
+            for (int i=0; i<8; i++)
+            {
+                flashes[i] = Instantiate(flashPrefab,transform);
+                flashes[i].gameObject.SetActive(false);
+            }
+        }
+
+        void OnDestroy()
+        {
+            if(carrier)Destroy(carrier);
+        }
+
+        void OnAudioFilterRead(float[] data,int channels)=>Audio?.Render(data,channels);
+
+        void At(SpellAudio.Cue cue,Vector3 at,float level)
+        {
+            Vector3 delta=listener?at-listener.position:Vector3.zero;
+            float pan=listener?Vector3.Dot(delta.normalized,listener.right)*.55f:0;
+            Audio.Post(cue,level/Mathf.Sqrt(1+delta.sqrMagnitude*.0012f),pan);
+        }
+
+        public void Explosion(Vector3 at,Aspect style,float size)
+        {
+            Next().Play(at,at,style,size,false);
+            Illuminate(at,style);
+        }
+
+        public void Dash(Vector3 point)
+        {
+            Audio.Post(SpellAudio.Cue.Dash,.79f);
+            Next().Play(point,point,Aspect.Arcane,.7f,false);
+        }
+
+        public void Confirm(Vector3 at, Aspect style, bool direct, int count)
+        {
+            if (Time.unscaledTime-lastBurst >= .026f)
+            {
+                lastBurst = Time.unscaledTime;
+                Next().Strike(at,style,direct);
+                Illuminate(at,style);
+            }
+            At(SpellAudio.Cue.Strike,at,direct?1.15f:.72f);
+        }
+
+        SpellFlash Next()
+        {
+            cursor = (cursor+1)%flashes.Length;
+            var v = flashes[cursor];
+            if (!v) flashes[cursor] = v = Instantiate(flashPrefab,transform);
+            v.gameObject.SetActive(true);
+            return v;
+        }
+
+        public void Cast(Vector3 at, SpellRecipe recipe)
+        {
+            var aspect = SpellVisual.First(recipe);
+            Audio.Post(SpellAudio.Cue.Cast,.23f-recipe.Root.Faster*.0017f);
+            Next().Play(at,at,aspect,.59f,false);
+            Illuminate(at,aspect);
+        }
+
+        void Illuminate(Vector3 at, Aspect style)
+        {
+            glow.transform.position = at;
+            glow.color = SpellVisual.Tint(style);
+            glow.intensity = 6;
+            glow.enabled = true;
+        }
+
+        public void Pop(Vector3 at, Aspect style, float size,bool impact=true)
+        {
+            Next().Play(at,at,style,size,false);
+            Illuminate(at,style);
+            if(impact)At(SpellAudio.Cue.Stone,at,style is Aspect.Storm or Aspect.Water or Aspect.Frost?.23f:.53f);
+        }
+
+        public void Line(Vector3 from, Vector3 to, Aspect style, float width) =>
+            Next().Play(from,to,style,width,true);
+
+        void Update()
+        {
+            Audio.Gain=volume*Gain;
+            if (!glow.enabled) return;
+            glow.intensity = Mathf.MoveTowards(glow.intensity,0,Time.deltaTime*21);
+            if (glow.intensity <= 0) glow.enabled = false;
+        }
+
+        public void Clear()
+        {
+            Audio.Spells.Clear();
+            foreach (var v in flashes) if (v) v.gameObject.SetActive(false);
+            glow.enabled = false;
+            // The previous room tail decays naturally through a reset.
+        }
+    }
+}

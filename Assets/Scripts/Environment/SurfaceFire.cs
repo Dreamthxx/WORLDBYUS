@@ -111,7 +111,8 @@ namespace Boxsand.Environment
             return normal.normalized;
         }
 
-        static void Emit(ParticleSystem ps,Vector3 at,Vector3 velocity,float size,float life)
+        internal ParticleSystem CopyFlames(Transform parent)=>Instantiate(flames,parent);
+        internal static void Emit(ParticleSystem ps,Vector3 at,Vector3 velocity,float size,float life)
         {
             var particle=new ParticleSystem.EmitParams {position=at,velocity=velocity,startSize=size,startLifetime=life,startColor=new Color(Random.value,1,1,1)};
             ps.Emit(particle,1);

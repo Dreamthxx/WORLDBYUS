@@ -18,6 +18,8 @@
             </ui:VisualElement>
             <ui:VisualElement name="guide" class="horizontal">
                 <ui:Label text="TAB" class="key" /><ui:Label text="룬 공방" />
+                <ui:Label text="F6" class="key" /><ui:Label text="탐사 · 복귀" />
+                <ui:Label text="F7" class="key" /><ui:Label text="지하 초원" />
                 <ui:Label text="F1" class="key" /><ui:Label text="조작 · 설정" />
             </ui:VisualElement>
             <ui:Label name="notice" />

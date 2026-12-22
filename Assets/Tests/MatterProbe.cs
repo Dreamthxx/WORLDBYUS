@@ -9,7 +9,7 @@ using System.Reflection;
 
 // Invoked only by MatterCheck.Run in an isolated editor batch session.
 [DefaultExecutionOrder(90)]
-public sealed class MatterProbe:MonoBehaviour
+public sealed partial class MatterProbe:MonoBehaviour
 {
     VoxelTerrain world;
     ElementSurface field;
@@ -59,12 +59,12 @@ public sealed class MatterProbe:MonoBehaviour
         if(!JsonUtility.FromJson<SpellRecipe>(JsonUtility.ToJson(recipe)).Valid())throw new Exception("invalid "+op);
         field.Alter(n,at,Vector3.forward);
     }
-    void Shot(string name,Vector3 eye,Vector3 aim)
+    void Shot(string name,Vector3 eye,Vector3 aim,float fov=47)
     {
         var cam=new GameObject("fixture camera").AddComponent<Camera>();
         cam.CopyFrom(Camera.main);cam.enabled=false;
         cam.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye));
-        cam.fieldOfView=47;cam.aspect=1.6f;
+        cam.fieldOfView=fov;cam.aspect=1.6f;
         var tex=RenderTexture.GetTemporary(1152,720,24);
         var previous=RenderTexture.active;
         cam.targetTexture=tex;cam.Render();RenderTexture.active=tex;
@@ -233,8 +233,8 @@ public sealed class MatterProbe:MonoBehaviour
             Check(h>1.8f && h<2.2f && field.WaterUnits>62000,"wall orb stays elevated y="+h);
             world.ResetGround();
         }
-        if(t>=615)FindFirstObjectByType<Boxsand.SpellWorkshop>().ProbeLinks(t-615,Check);
-        if(t==670){
+        if(t>=615 && t<670)FindFirstObjectByType<Boxsand.SpellWorkshop>().ProbeLinks(t-615,Check);
+        if(t>=670 && ProbeCaverns(t-670)){
             Debug.Log("MAT DONE errors="+errors);enabled=false;EditorApplication.Exit(errors);}
         }catch(Exception e){enabled=false;Debug.LogException(e);EditorApplication.Exit(1);}
     }

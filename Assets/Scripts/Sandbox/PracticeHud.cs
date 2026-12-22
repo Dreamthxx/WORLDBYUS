@@ -225,12 +225,12 @@ namespace Boxsand
             Display(movement,guideOn || caster.Motor.DashReady<1);
             Display(equipped,controls.Inspecting || now-switchTime<2.8f);
             hits.text = world.Hits.ToString("D2");
-            stats.text = gate && gate.Inside ?
+            stats.text = gate && gate.Exploring ? gate.expedition.Stats : gate && gate.Inside ?
                 $"파괴  {gate.Ground.Removed:N0}    연소  {gate.Ground.Burning}    B  수조    R  복원    G  {(book.Experimenting?"내 마법":"실험 슬롯")}" : $"활성  {world.Active} / {world.Limit}";
             chainCount.text = $"{world.Chain}   COMBO";
             dashLabel.text = caster.Motor.DashReady >= 1 ? "Q   대시" : "회복 중";
             Display(history,controls.Inspecting);
-            if (controls.Inspecting) history.text = world.History + "\nR   초기화      P   일시 정지      T   감속";
+            if (controls.Inspecting) history.text = world.History + (gate && gate.Exploring?"\nR   시전 정리      P   일시 정지      T   감속":"\nR   초기화      P   일시 정지      T   감속");
             notice.text = world.Limited ? "실행 한도 도달    R  초기화" :
                 controls.Paused ? "일시 정지    .  한 프레임    P  재개" :
                 gate && gate.Hint!=null ? gate.Hint :

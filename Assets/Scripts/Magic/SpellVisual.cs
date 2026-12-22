@@ -37,6 +37,7 @@ namespace Boxsand.Magic
             }
         }
 
+        internal void ClearTrail()=>trail.Clear();
         internal void Begin(Aspect aspect, bool field, float radius)
         {
             zone = field;

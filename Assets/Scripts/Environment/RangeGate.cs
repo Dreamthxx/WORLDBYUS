@@ -21,6 +21,26 @@ namespace Boxsand.Environment
         int allowance;
         string status;
 
+        internal Frontier.Expedition expedition;
+        bool returningInside;
+        public bool Exploring=>expedition && expedition.Active;
+        internal void ToggleWild(string path,bool meadow=false)
+        {
+            caster.Cancel();book.Experiment(false);
+            if(Exploring){
+                world.Clear();expedition.End();
+                targets.SetActive(!returningInside);
+                terrain.gameObject.SetActive(returningInside);
+                if(returningInside)terrain.Surface.Actor=caster.Motor.transform;
+                Hint=null;Report("연습장으로 복귀");return;
+            }
+            returningInside=Inside;
+            terrain.gameObject.SetActive(false);targets.SetActive(false);world.Clear();
+            if(!expedition)expedition=new GameObject("Caverns").AddComponent<Frontier.Expedition>();
+            expedition.gameObject.SetActive(true);
+            expedition.Begin(caster,world,orbit,path,terrain.GetComponentInChildren<SurfaceFire>(true),meadow);
+        }
+
         void Report(string value)
         {
             status=value;
@@ -29,6 +49,7 @@ namespace Boxsand.Environment
 
         void OnContact(Vector3 at,Vector3 forward,Inscription node)
         {
+            if(Exploring){expedition.matter.Contact(at,forward,node);return;}
             bool create=node.rune is Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter;
             if(!Inside)
             {
@@ -126,11 +147,17 @@ namespace Boxsand.Environment
         }
         bool Sense(Vector3 at,float radius,Inscription n,out Vector3 point)
         {
+            if(Exploring)return expedition.matter.Sense(at,radius,n,out point);
             point=at;
             return Inside && terrain.Surface.Sense(at,radius,n,out point);
         }
         void OnExplosion(Vector3 at,float radius,Aspect aspect)
         {
+            if(Exploring){
+                expedition.matter.Blast(at,radius,aspect);
+                if((caster.Motor.transform.position-at).sqrMagnitude<225)orbit.Impact(.45f);
+                return;
+            }
             if(!Inside)return;
             int old=terrain.Removed;
             terrain.Explode(at,radius,aspect);
@@ -154,6 +181,15 @@ namespace Boxsand.Environment
         void Update()
         {
             if(caster.Motor.Suspended || Time.deltaTime<=0)return;
+            if(Keyboard.current?.f6Key.wasPressedThisFrame==true){ToggleWild(Application.persistentDataPath);return;}
+            if(Keyboard.current?.f7Key.wasPressedThisFrame==true){ToggleWild(Application.persistentDataPath,true);return;}
+            if(Exploring){
+                if(Keyboard.current?.gKey.wasPressedThisFrame==true){
+                    caster.Cancel();book.Experiment(!book.Experimenting);
+                    expedition.Notice(book.Experimenting?"1  물     2  번개     3  냉기     4  석벽     5  화염":"내 마법으로 복귀");
+                }
+                Hint=expedition.Status;return;
+            }
             Vector3 p=transform.InverseTransformPoint(caster.Motor.transform.position);
             if(Mathf.Abs(p.x)<1.98f && Mathf.Abs(p.z)<.82f && p.y<3.85f)
             {

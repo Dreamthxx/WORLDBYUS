@@ -79,6 +79,16 @@ namespace Boxsand.Magic
             history.Enqueue(message);
         }
         public int Launched => serial;
+        internal bool Exploring;
+        internal bool OutOfRange(Vector3 p)=>Exploring?(p-player.position).sqrMagnitude>60*60:p.sqrMagnitude>10000;
+        internal void Shift(Vector3 delta)
+        {
+            lastStep+=delta;
+            foreach(var b in active)b.Shift(delta);
+            for(int i=0;i<timers.Count;i++){
+                var item=timers[i];item.frame.at+=delta;item.frame.aim+=delta;timers[i]=item;
+            }
+        }
 
         struct Pending
         {

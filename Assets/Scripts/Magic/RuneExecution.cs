@@ -110,7 +110,8 @@ namespace Boxsand.Magic
                     effects.Line(f.at, end, n.aspect, n.Radius);
                     break;
                 case Rune.Warp:
-                    Vector3 destination = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(f.aim, Vector3.up), 12);
+                    Vector3 destination = Exploring ? f.aim+Vector3.up*.22f : Vector3.ClampMagnitude(Vector3.ProjectOnPlane(f.aim, Vector3.up), 12);
+                    if(Exploring && (destination-player.position).sqrMagnitude>52*52)break;
                     if (!Physics.CheckCapsule(destination + Vector3.up * .48f, destination + Vector3.up * 1.42f, .42f, solids))
                     {
                         Sounds.Play(SoundEvent.Warp,player.position+Vector3.up,n);

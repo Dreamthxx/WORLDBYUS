@@ -52,6 +52,11 @@ namespace Boxsand
         public bool OnIce { get; set; }
         public bool Shocked { get; set; }
         public bool Suspended { get; set; }
+        internal bool Exploring,WaitingForGround;
+        internal void Shift(Vector3 delta)
+        {
+            controller.enabled=false;transform.position+=delta;controller.enabled=true;
+        }
         public float Landing { get; private set; }
         public Vector3 LocalVelocity => transform.InverseTransformDirection(velocity);
         public Vector3 Travel => controller.velocity;
@@ -113,8 +118,8 @@ namespace Boxsand
         void Update()
         {
             float dt = Time.deltaTime;
-            if (Suspended || dt <= 0f) return;
-            if(transform.position.y < -8){Relocate(new Vector3(0,.1f,-5.47f));return;}
+            if (Suspended || WaitingForGround || dt <= 0f) return;
+            if(!Exploring && transform.position.y < -8){Relocate(new Vector3(0,.1f,-5.47f));return;}
             var input = Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(), 1);
             var yaw = Quaternion.Euler(0, view ? view.eulerAngles.y : 0, 0);
             var direction = yaw * new Vector3(input.x, 0, input.y);
@@ -193,7 +198,7 @@ namespace Boxsand
             var delta = velocity * (dt - burst) + dashDirection * travel + Vector3.up * height;
             // Keep aerial dashes inside the circular practice deck.
             var horizontal=Vector3.ProjectOnPlane(transform.position+delta,Vector3.up);
-            if(horizontal.sqrMagnitude>13.65f*13.65f)
+            if(!Exploring && horizontal.sqrMagnitude>13.65f*13.65f)
                 delta+=horizontal.normalized*13.65f-horizontal;
             var hits = controller.Move(delta);
             if ((hits & CollisionFlags.Above) != 0) vertical = Mathf.Min(vertical, 0);

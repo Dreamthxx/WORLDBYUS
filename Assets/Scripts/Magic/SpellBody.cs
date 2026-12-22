@@ -52,6 +52,12 @@ namespace Boxsand.Magic
             visual.Begin(spec.aspect, Field, radius);
         }
 
+        internal void Shift(Vector3 delta)
+        {
+            transform.position+=delta;aim+=delta;previous+=delta;pivot+=delta;
+            visual.ClearTrail();
+        }
+
         internal void Recycle()
         {
             visitors.Clear();
@@ -99,7 +105,7 @@ namespace Boxsand.Magic
                 }
             }
             close = nearby;
-            if (age >= lifetime || Position.sqrMagnitude > 10000) world.Finish(this);
+            if (age >= lifetime || world.OutOfRange(Position)) world.Finish(this);
         }
 
         void Travel(SpellWorld world, float dt)

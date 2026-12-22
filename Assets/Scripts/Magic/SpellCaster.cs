@@ -46,8 +46,8 @@ namespace Boxsand.Magic
                 ? mouse.position.ReadValue() : new Vector2(Screen.width*.5f, Screen.height*.5f);
             var ray = view.ScreenPointToRay(Reticle);
             OverTarget = false;
-            aim = ray.GetPoint(55);
-            if (!Physics.Raycast(ray, out var hit, 90, world.SpellMask, QueryTriggerInteraction.Ignore)) return;
+            aim = ray.GetPoint(world.Exploring?24:55);
+            if (!Physics.Raycast(ray, out var hit, world.Exploring?52:90, world.SpellMask, QueryTriggerInteraction.Ignore)) return;
             var target = hit.collider.GetComponentInParent<TrainingTarget>();
             OverTarget = target;
             aim = target ? Vector3.Lerp(hit.point, target.Point, .16f) : hit.point;

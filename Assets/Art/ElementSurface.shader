@@ -4,6 +4,8 @@ Shader "Boxsand/Element surface"
  {
   [HideInInspector] _DepthWrite("Write depth",Float)=0
   [HideInInspector] _Faces("Cull",Float)=0
+  [HideInInspector] _Cavern("Cavern",Float)=0
+  [HideInInspector] _Mist("Mist",Color)=(.3,.4,.45,1)
  }
  SubShader
  {
@@ -60,6 +62,8 @@ Shader "Boxsand/Element surface"
     return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),lerp(hash(i+float2(0,1)),hash(i+1),f.x),f.y);
    }
 
+   float _Cavern;
+   float4 _Mist, _Drift;
    half4 frag(V i):SV_Target
    {
     float t=_Time.y;
@@ -114,6 +118,22 @@ Shader "Boxsand/Element surface"
     col+=current*half3(.047,.098,.13)+streak*.12+spec*.56;
     col=lerp(col,half3(.57,.76,.8),saturate(foam*.76));
     float alpha=saturate(.61+depth*.35+fres*.32+foam*.42+spec);
+    if(_Cavern>.5 && m<.5){
+      half3 still=lerp(half3(.032,.087,.108),half3(.085,.198,.185),noise(p*.21+.03*t));
+      still+=half3(.08,.165,.18)*fres+spec*.18+.035*streak;
+      col=lerp(still,col,saturate(.14+.4*current));
+      alpha=.83;
+      if(_Cavern>1.5){
+        float2 d=w.xz+_Drift.xz-float2(6.5,23.5);
+        float light=1-smoothstep(1,13,length(d*float2(.76,1)));
+        float glint=smoothstep(.72,.94,noise(w.xz*float2(1.63,7)+float2(a,t*.33)+b*.6));
+        glint*=smoothstep(.24,.65,a);
+        half3 jade=lerp(half3(.037,.124,.145),half3(.115,.36,.334),light+.24*(b-.5));
+        jade+=half3(.17,.21,.19)*fres+glint*(.08+.27*light)+spec*.34;
+        col=lerp(jade,col,saturate(.09+current*.49+foam*.28));
+        alpha=.77+.16*fres;
+      }
+    }
     if(m>.5 && m<1.5){col=lerp(half3(.032,.017,.035),half3(.29,.15,.031),b)+spec+sin(float3(1,2,3)+a*14)*.047;alpha=.9;}
     if(m>1.5 && m<2.5){col=lerp(half3(.14,.018,.009),half3(2,.24,.012),smoothstep(.25,.6,b)) + smoothstep(.63,.84,c)*half3(1.8,.91,.1);alpha=1;}
     if(m>2.5 && m<3.5){col=half3(.21,.68,.013)+foam*.65+spec;alpha=.79;}
@@ -135,6 +155,7 @@ Shader "Boxsand/Element surface"
     }
     if(m>11.5){col=m<12.5?half3(.28,.27,.26):half3(.54,.24,.095);alpha=1;}
     if(i.state.x>t)col+=half3(.025,.18,.52)*(.65+.43*sin(t*22+p.x*4));
+    if(_Cavern>.5)col=lerp(col,_Mist.rgb,smoothstep(14,60,distance(w,GetCameraPositionWS())));
     return half4(col,alpha);
    }
    ENDHLSL

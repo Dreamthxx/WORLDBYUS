@@ -53,10 +53,10 @@ namespace Boxsand
             Capture(!FreeAim);
         }
 
-        public void ResetView()
+        public void ResetView(float elevation=2.5f,float heading=-4.5f)
         {
-            pitch=2.5f;
-            yaw=-4.5f;
+            pitch=elevation;
+            yaw=heading;
             focus=target.position+Vector3.up*(pivotLift-motor.Drop);
             followVelocity=Vector3.zero;
             kick=shock=tilt=zoom=0;

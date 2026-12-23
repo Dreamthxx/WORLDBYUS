@@ -11,6 +11,7 @@ namespace Boxsand.Magic
         internal string form;
         internal float hp,maxHp,life,threat,flash;
         internal Transform head;
+        internal AbilityRigs.Rig rig;
         internal MeshRenderer hull,crown;
         internal BoxCollider box;
         internal AbilityCommand weapon;
@@ -87,9 +88,16 @@ namespace Boxsand.Magic
             at=hit.point;
             var d=Vector3.ProjectOnPlane(owner.forward,Vector3.up);
             var rot=d.sqrMagnitude<.001f?Quaternion.identity:Quaternion.LookRotation(d);
+            bool custom=spec.shape=="custom";
             var size=spec.shape switch {
                 "wall"=>new Vector3(1.88f,1.42f,.38f),"turret"=>new Vector3(.84f,1.46f,.84f),
                 "decoy"=>new Vector3(.5f,1.65f,.5f),_=>new Vector3(.65f,1.32f,.65f)};
+            if(custom){
+                var bounds=owner.Plan(spec.model).bounds;
+                float span=Mathf.Max(Mathf.Abs(bounds.min.x),Mathf.Abs(bounds.max.x),Mathf.Abs(bounds.min.z),Mathf.Abs(bounds.max.z));
+                size=new Vector3(Mathf.Max(.3f,span*2),Mathf.Max(.3f,bounds.max.y),Mathf.Max(.3f,span*2));
+            }
+            if(custom&&owner.Plan(spec.model).collision.y>0)size=owner.Plan(spec.model).collision;
             if(spec.shape!="decoy"&&Physics.CheckBox(at+Vector3.up*(size.y*.5f+.13f),
                 size*.49f,rot,1|(1<<6),QueryTriggerInteraction.Ignore))
                 throw new System.InvalidOperationException("설치 공간이 막혀 있습니다");
@@ -101,9 +109,13 @@ namespace Boxsand.Magic
             }
             obj.serial=owner.serialId;obj.id=spec.id;obj.form=spec.shape;obj.aspect=spec.aspect;
             obj.transform.SetPositionAndRotation(at,rot);
-            obj.hull.GetComponent<MeshFilter>().sharedMesh=Piece(spec.shape,spec.aspect);
+            rigs.Release(obj.rig);obj.rig=null;
+            obj.hull.enabled=!custom;
+            if(custom)obj.rig=rigs.Add(this,owner,spec,obj);
+            else obj.hull.GetComponent<MeshFilter>().sharedMesh=Piece(spec.shape,spec.aspect);
             obj.crown.enabled=spec.shape=="turret";
             obj.head.localPosition=Vector3.up*(spec.shape=="turret"?1.15f:size.y*.72f);
+            if(custom&&owner.Plan(spec.model).muzzle>0)obj.head.localPosition=Vector3.up*owner.Plan(spec.model).muzzle;
             obj.head.localRotation=Quaternion.identity;
             if(obj.crown.enabled)obj.crown.GetComponent<MeshFilter>().sharedMesh=Piece("head",spec.aspect);
             obj.box.center=Vector3.up*(size.y*.5f);obj.box.size=size;obj.box.enabled=true;
@@ -152,7 +164,7 @@ namespace Boxsand.Magic
                         p.Damage(p.hp);
                 }
                 if(!p.Alive||p.life>0&&(p.life-=dt)<=0||(player.position-p.transform.position).sqrMagnitude>3600){
-                    effects.Pop(p.Pivot,p.aspect,.65f);p.gameObject.SetActive(false);continue;
+                    effects.Pop(p.Pivot,p.aspect,.65f);Retire(p);continue;
                 }
                 if(p.flash>0){
                     p.flash-=dt;
@@ -181,9 +193,12 @@ namespace Boxsand.Magic
                 if(shot){Sounds.Play(SoundEvent.Bolt,at,n,shot);effects.Pop(at,n.aspect,.23f,false);}
             }
         }
+        void Retire(Construct p){
+            rigs.Release(p.rig);p.rig=null;p.tracked=null;p.gameObject.SetActive(false);
+        }
         void ClearPlacements()
         {
-            foreach(var p in placements)if(p){p.tracked=null;p.gameObject.SetActive(false);}
+            foreach(var p in placements)if(p)Retire(p);
         }
         void DisposePlacements()
         {

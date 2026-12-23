@@ -73,6 +73,7 @@ namespace Boxsand.Magic
         public bool Scripted => !string.IsNullOrWhiteSpace(lua);
         [SerializeField] internal AbilityReport report;
         [NonSerialized] internal AbilityReport permit;
+        [NonSerialized] internal Blueprint[] blueprints;
         [NonSerialized] internal string validatedCode,validatedMode;
         internal bool Approved => Scripted && permit!=null && validatedCode==lua && validatedMode==mode;
         public List<Inscription> nodes = new();

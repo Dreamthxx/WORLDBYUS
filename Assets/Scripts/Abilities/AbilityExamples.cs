@@ -1,6 +1,6 @@
 namespace Boxsand.Magic
 {
-    internal static class AbilityExamples
+    internal static partial class AbilityExamples
     {
         internal const string Seed=@"function on_cast()
   local x,y,z=origin()

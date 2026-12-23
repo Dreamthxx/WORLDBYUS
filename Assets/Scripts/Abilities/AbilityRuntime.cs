@@ -11,7 +11,7 @@ namespace Boxsand.Magic
         internal void Prepare(LuaCast c)
         {
             if(!c.Reusable(c.recipe))return;
-            c.Attach(this);
+            c.Attach(this);rigs.Warm(c.plans,c.recipe.permit?.modelMask??0);
             if(idle.Count==4)idle.RemoveAt(0);
             idle.Add(c);
         }
@@ -27,6 +27,8 @@ namespace Boxsand.Magic
         readonly Dictionary<string,float> ready=new();
         readonly Collider[] nearby=new Collider[32];
         readonly AbilityShapes shapes=new();
+        readonly AbilityRigs rigs=new();
+        readonly AbilityParticles motes=new();
         PlayerMotor wizard;
         SpellCaster controller;
         float elapsed,noticeEnd,passiveCheck;
@@ -37,10 +39,11 @@ namespace Boxsand.Magic
         {
             get{
                 var s=book.Current;
-                if(!s.Scripted&&casts.Count==0)return "";
+                if(!s.Scripted&&casts.Count==0&&motes.Count==0&&motes.ArcCount==0)return "";
                 int commands=0,events=0;
                 foreach(var c in casts){commands+=c.metrics.commands;events+=c.metrics.events;}
                 string text=$"Lua   실행 {casts.Count}   ·   호출 {commands}   ·   사건 {events}\n";
+                if(motes.Count>0||motes.ArcCount>0)text+=$"입자 {motes.Count}   ·   궤적 {motes.ArcCount}\n";
                 if(s.Approved)text+=$"{s.permit.Summary}   ·   남은 시간 {Remaining(s):0.0}초   ·   평가 {s.permit.score:0.#}\n";
                 if(wizard&&wizard.Factor("visibility")==0)text+="은신 중   ·   소음 "+wizard.Factor("noise").ToString("P0")+"\n";
                 return text;
@@ -58,7 +61,7 @@ namespace Boxsand.Magic
         void OnDestroy()
         {
             if(wizard)wizard.Struck-=ScriptHurt;
-            DisposePlacements();shapes.Dispose();
+            DisposePlacements();shapes.Dispose();rigs.Dispose();motes.Dispose();
         }
         void Abort(LuaCast cast,Exception error)
         {
@@ -111,7 +114,7 @@ namespace Boxsand.Magic
         void ClearMagic()
         {
             foreach(var c in casts)c.Close();
-            ClearPlacements();
+            ClearPlacements();motes.Clear();
             casts.Clear();toggle=null;elapsed=0;message=null;
         }
         void StepMagic(float dt)
@@ -128,7 +131,7 @@ namespace Boxsand.Magic
                     CastScript(selected,origin,controller.AimDirection,controller.AbilityAim,1,true);
                 }
             }
-            UpdatePlacements(dt);
+            UpdatePlacements(dt);rigs.Tick(this,dt);motes.Tick(dt);
             if(casts.Count==0)return;
             shapes.Tick(dt);
             elapsed+=dt;
@@ -164,22 +167,27 @@ namespace Boxsand.Magic
             foreach(var b in active)if(!b.dead&&b.script==owner&&b.handle==id)return b;
             return null;
         }
-        Vector3? IAbilityWorld.Position(LuaCast owner,int id)=>Owned(owner,id)?.Position??OwnedPlacement(owner,id)?.transform.position??shapes.Position(owner,id);
+        Vector3? IAbilityWorld.Position(LuaCast owner,int id)=>Owned(owner,id)?.Position??OwnedPlacement(owner,id)?.transform.position??rigs.Position(owner,id)??shapes.Position(owner,id);
         void IAbilityWorld.End(LuaCast owner)
         {
             if(owner.error!=null||owner.recipe.mode is "toggle" or "passive")
-                foreach(var p in placements)if(p.serial==owner.serialId)p.gameObject.SetActive(false);
-            shapes.Clear(owner);
+                foreach(var p in placements)if(p.serial==owner.serialId)Retire(p);
+            shapes.Clear(owner);rigs.Clear(owner);
+            EndConditions(owner);
             if(wizard)wizard.EndMagic(owner);
             foreach(var b in active)if(b.script==owner){b.dead=true;b.script=null;}
         }
         void IAbilityWorld.Apply(LuaCast owner,in AbilityCommand c)
         {
             if(commandFrame!=Time.frameCount){commandFrame=Time.frameCount;commandCount=0;}
-            commandCount+=c.op is Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Draw?6:1;
+            commandCount+=c.op is Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Draw or Op.Flow or Op.Field?6:1;
             if(commandCount>64||!Allow(1))throw new InvalidOperationException("프레임 연산 한도");
             var f=new CastFrame{at=c.at,forward=c.direction,aim=c.at,castId=latestCastId};
             switch(c.op){
+                case Op.Affect:case Op.Kick:case Op.Flow:case Op.Field:ContactSystem(owner,c);break;
+                case Op.Figure:rigs.Add(this,owner,c);break;
+                case Op.Ribbon:case Op.Emit:motes.Burst(transform,c);break;
+                case Op.Pose:case Op.Follow:rigs.Change(owner,c);break;
                 case Op.Spawn:Place(owner,c);break;
                 case Op.Arm:case Op.Harm:case Op.Repair:
                     var p=OwnedPlacement(owner,c.id);if(!p)break;
@@ -220,6 +228,7 @@ namespace Boxsand.Magic
                 case Op.Impulse:case Op.Physics:case Op.Rotate:case Op.Shade:
                 case Op.Resize:case Op.Remove:case Op.Move:case Op.Velocity:
                     if(c.op==Op.Remove&&OwnedPlacement(owner,c.id) is Construct placed){placed.Damage(placed.hp);break;}
+                    if(rigs.Change(owner,c))break;
                     var body=Owned(owner,c.id);
                     if(!body){shapes.Change(owner,c);break;}
                     if(c.op==Op.Physics)body.physicsSpec=c;

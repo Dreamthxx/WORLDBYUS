@@ -47,9 +47,12 @@ namespace Boxsand
             description=Text(work,"","muted");
             chart=new VisualElement{name="abilityChart",pickingMode=PickingMode.Ignore};
             work.Add(chart);chart.generateVisualContent+=Plot;
-            chart.schedule.Execute(()=>{if(controls.Editing&&(trialView!=null||design is {Scripted:false}))chart.MarkDirtyRepaint();}).Every(80);
+            modelImage=new Image{scaleMode=ScaleMode.ScaleToFit,pickingMode=PickingMode.Ignore};
+            modelImage.StretchToParentSize();chart.Add(modelImage);
+            chart.schedule.Execute(RenderPage).Every(80);
             var note=Row(work);
-            Text(note,"가상 실험장   /   위에서 본 경로","minor");Space(note);
+            chartCaption=Text(note,"가상 실험장   /   위에서 본 경로","minor");Space(note);
+            nextModel=Btn(note,"모델 보기",()=>SetPage(page+1));
             Btn(note,"다시 보기",()=>chartStart=Time.unscaledTime);
             request=new TextField{multiline=true,maxLength=900,name="abilityPrompt"};
             request.verticalScrollerVisibility=ScrollerVisibility.Auto;
@@ -103,6 +106,9 @@ namespace Boxsand
                 b.tooltip=book.Equipped(i).title;
             }
             Text(collection,"대표 시연","section");
+            Btn(collection,"비취 노포",()=>SelectDesign(AbilityExamples.Ballista()));
+            Btn(collection,"겨울 날개",()=>SelectDesign(AbilityExamples.Wings()));
+            Btn(collection,"돌개 착지",()=>SelectDesign(AbilityExamples.Landing()));
             Btn(collection,"중력의 씨앗",()=>SelectDesign(AbilityExamples.Gravity()));
             Btn(collection,"서리 포탑 · 수호대",()=>SelectDesign(AbilityExamples.Sentry()));
             Btn(collection,"서리 분신 연계",()=>SelectDesign(AbilityExamples.Veil()));
@@ -135,6 +141,7 @@ namespace Boxsand
             abilityName.text=design?.title??"새 능력";
             description.text=script?mode+"   ·   "+design.description:design!=null?RuneSummary(design):"새 능력을 만들려면 아래에 원하는 동작을 입력하세요.";
             if(!script&&design!=null)chartStart=Time.unscaledTime;
+            if(trialView==null)SetPage(0);
             Display(scriptBox.GetFirstAncestorOfType<Foldout>(),script||design==null);
             price.text=script&&ok?design.permit.Summary:"";
             report.text=trialView?.result.Details??"검증한 능력의 예상 효과와 비용을 표시합니다.";
@@ -142,6 +149,9 @@ namespace Boxsand
             if(!script&&design!=null)report.text=RuneDetails(design);
             if(trialView!=null){
                 var r=trialView.result;
+                if(r.triangles>0||r.particles>0||r.ribbons>0)report.text+=$"\n삼각형 {r.triangles}   ·   파편 {r.particles}   ·   리본 {r.ribbons}";
+                if(r.overlap)report.text+="\n같은 크기의 부품이 겹칩니다.";
+                if(r.buried)report.text+="\n모형 일부가 기준 지면 아래에 있습니다.";
                 if(r.deploys)report.text+=$"\n설치물 체력 합계 {r.durability:0}";
                 if(r.conceals)report.text+=$"\n은신 {r.hidden:0.#}초";
                 if(r.requestsLift)report.text+="\n고블린은 밀림만 지원합니다.";
@@ -215,7 +225,7 @@ namespace Boxsand
                         if(!direct)AbilityGenerator.VerifyIntent(prompt,next,trial.result);
                         trial.Approve(next);trial.Warm(world);trialView=trial;design=next;
                         scriptBox.SetValueWithoutNotify(next.lua);
-                        chartStart=Time.unscaledTime;RefreshShelf();
+                        chartStart=Time.unscaledTime;SetPage(1);RefreshShelf();
                         if(!direct)request.SetValueWithoutNotify("");
                         statusLine.text=HasOldTurret()?"이 주문은 시간제 장식으로 포탑을 표현합니다. 오른쪽에서 체력이 있는 포탑 예제를 열 수 있습니다.":
                             HasOldVeil()?"이 주문에는 실제 은신 판정이 없습니다. 오른쪽에서 은신·분신 예제를 열 수 있습니다.":
@@ -235,6 +245,7 @@ namespace Boxsand
         }
         void Plot(MeshGenerationContext context)
         {
+            if(page!=0)return;
             var p=context.painter2D;var rect=chart.contentRect;
             float scale=Mathf.Min(rect.width/17,rect.height/14);
             if(scale<=0)return;
@@ -267,6 +278,19 @@ namespace Boxsand
                     var basePoint=At(m.at.x,m.at.z);
                     Circle(basePoint,10,new Color(.79f,.65f,.43f),4);
                     if(m.form=="turret")Segment(basePoint,basePoint+Vector2.up*17,new Color(.49f,.77f,.81f),6);
+                    continue;
+                }
+                if(m.op is Op.Ribbon or Op.Emit){
+                    if(life<0||life>=m.duration)continue;
+                    var ink=m.tint.gamma;ink.a=1-life/m.duration;
+                    float r=scale*(m.op==Op.Ribbon?m.radius:Mathf.Lerp(.12f,1,life/m.duration));
+                    var anchor=At(m.at.x,m.at.z);
+                    for(int j=0;j<8;j++){
+                        float theta=j*Mathf.PI*.25f+life*m.spin*Mathf.Deg2Rad;
+                        var tip=new Vector2(Mathf.Cos(theta),Mathf.Sin(theta))*r;
+                        var tail=m.op==Op.Ribbon?tip+new Vector2(tip.y,-tip.x)*.4f:tip*.8f;
+                        Segment(anchor+tip,anchor+tail,ink,2);
+                    }
                     continue;
                 }
                 if(m.op==Op.Line&&life>=0&&life<.22f){

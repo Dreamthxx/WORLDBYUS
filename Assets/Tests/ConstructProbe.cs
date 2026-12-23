@@ -9,7 +9,12 @@ using Boxsand.Magic;
 
 public sealed class ConstructProbe:MonoBehaviour
 {
-    bool captured;
+    bool captured,designs;
+    bool captureSequence;
+    SpellRecipe launcher;
+    Mesh original;
+    Quaternion wingAngle;
+    Transform wing;
     int frame,shots;
     float hiddenAt;bool reset;
     SpellWorld world;
@@ -26,6 +31,8 @@ public sealed class ConstructProbe:MonoBehaviour
     }
     void Start()
     {
+        designs=Array.IndexOf(System.Environment.GetCommandLineArgs(),"-designCheck")>=0;
+        captureSequence=Array.IndexOf(System.Environment.GetCommandLineArgs(),"-frames")>=0;
         Time.captureFramerate=30;UnityEngine.Random.InitState(882);
         world=FindFirstObjectByType<SpellWorld>();gate=FindFirstObjectByType<RangeGate>();
         motor=FindFirstObjectByType<SpellCaster>().Motor;controls=FindFirstObjectByType<LabControls>();
@@ -48,26 +55,37 @@ public sealed class ConstructProbe:MonoBehaviour
         camera.CopyFrom(Camera.main);camera.enabled=false;
         var focus=motor.transform.position+new Vector3(0,.85f,1.42f);
         camera.transform.position=focus+new Vector3(4.7f,2.4f,1.92f);
+        if(designs){
+            bool bow=name.StartsWith("Ballista");
+            focus=motor.transform.position+(bow?new Vector3(.05f,.82f,2.05f):new Vector3(0,1.39f,1.65f));
+            camera.transform.position=focus+(bow?new Vector3(3.18f,3.78f,4.98f):new Vector3(4.76f,1.37f,5.85f));
+        }
         camera.transform.LookAt(focus);
         camera.fieldOfView=32;camera.aspect=1.6f;
         var tex=RenderTexture.GetTemporary(1152,720,24);
         camera.targetTexture=tex;camera.Render();Capture(name,tex);
-        if(name=="FrostSentry"){
+        if(name=="Ballista"||name=="FrostSentry"){
+            if(name=="FrostSentry"){
             var body=tower.hull.GetComponent<MeshFilter>().sharedMesh;
             var head=tower.crown.GetComponent<MeshFilter>().sharedMesh;
             Check(tower.hull.sharedMaterial==tower.crown.sharedMaterial,"shared palette");
             Debug.Log($"ABILITY_CHECK mesh triangles {(body.GetIndexCount(0)+head.GetIndexCount(0))/3}, vertices {body.vertexCount+head.vertexCount}");
+            }
+            void Visible(bool show){
+                if(tower.rig!=null)tower.rig.root.gameObject.SetActive(show);
+                else tower.hull.enabled=tower.crown.enabled=show;
+            }
             // Alternate visibility at identical game time, camera, seed and resolution.
             // Median CPU submission overhead in the editor, not GPU frame time.
             var baseline=new double[11];var placed=new double[11];
             var timer=new System.Diagnostics.Stopwatch();
             for(int i=0;i<22;i++){
                 bool show=(i%4) is 1 or 2;
-                tower.hull.enabled=tower.crown.enabled=show;
+                Visible(show);
                 timer.Restart();camera.Render();timer.Stop();
                 (show?placed:baseline)[i/2]=timer.Elapsed.TotalMilliseconds;
             }
-            tower.hull.enabled=tower.crown.enabled=true;
+            Visible(true);
             Array.Sort(baseline);Array.Sort(placed);
             Debug.Log($"ABILITY_CHECK Render CPU median ms {baseline[5]:0.000} vs {placed[5]:0.000}");
         }
@@ -76,7 +94,83 @@ public sealed class ConstructProbe:MonoBehaviour
     void Update(){
         try{Run(++frame);}catch(Exception e){Debug.LogException(e);enabled=false;EditorApplication.Exit(1);}
     }
+    void Designs(int t){
+        if(t==2){
+            board=RenderTexture.GetTemporary(1440,900,24);
+            workshop.GetComponent<UIDocument>().panelSettings.targetTexture=board;
+            controls.Edit(true);workshop.OpenDesignSample();
+        }
+        if(t==65){
+            workshop.VerifyModel();
+            Capture("DesignWorkshop",board);
+            workshop.GetComponent<UIDocument>().panelSettings.targetTexture=null;
+            RenderTexture.ReleaseTemporary(board);controls.Edit(false);
+        }
+        if(t<=65)return;
+        t-=65;
+        if(t==10)motor.Relocate(new Vector3(0,.05f,-4));
+        if(t==20){shots=world.Launched;launcher=AbilityExamples.Ballista();Cast(launcher);}
+        if(t==32){
+            tower=world.Placements[0];
+            Check(tower.rig!=null&&tower.hp==85&&tower.box.enabled,"Lua custom collider");
+            original=tower.rig.filters[0].sharedMesh;
+            Shot("Ballista");
+        }
+        if(t==55)Shot("BallistaB");
+        if(t==78){
+            Check(world.Launched>shots&&tower.Alive&&tower.hp==85,"custom weapon");
+            world.Clear();Check(tower.rig==null,"release custom assembly");
+            Cast(AbilityExamples.Wings());
+        }
+        if(captureSequence&&t>=79&&t<=148)Shot("WingFrame"+(t-79).ToString("D3"));
+        if(t==84){
+            wing=GameObject.Find("Lua assembly").transform.Find("Part 0/Part 1");
+            wingAngle=wing.localRotation;Shot("WingsStart");
+        }
+        if(t==102){
+            Check(Quaternion.Angle(wingAngle,wing.localRotation)>5,"moving hinge");
+            Shot("Wings");
+        }
+        if(t==113)Shot("WingsB");
+        if(t==143)Shot("WingsFire");
+        if(t==149){
+            Check(!wing.gameObject.activeInHierarchy,"released wings");
+            world.Clear();gate.ToggleDuel();
+        }
+        if(t==175){
+            Check(gate.Opponent.Sees,"observer");
+            Cast(AbilityExamples.Make("감각","test","active",
+                "function on_cast() local x,y,z=player() local h=target(x,y,z,14) if h then affect(h,'sight',0,1.1) end state('gravity',0.3,1.1) end",Aspect.Void));
+        }
+        if(t==184)Check(!gate.Opponent.Sees&&motor.Factor("gravity")==.3f,"perception and gravity");
+        if(t==220){
+            Check(gate.Opponent.Sees&&motor.Factor("gravity")==1,"modifiers expire");world.Clear();gate.ToggleDuel();
+            motor.Relocate(new Vector3(0,.05f,-4));
+        }
+        if(t==232){Cast(AbilityExamples.Landing());}
+        if(t==237)Check(!motor.Grounded,"rising");
+        if(t==255)Shot("Landing");
+        if(t==282){
+            Check(motor.Grounded&&motor.Factor("gravity")==1,"landed and restored gravity");
+            world.Clear();
+            motor.Vitals.Refill();
+            Check(world.CastScript(launcher,motor.transform.position+Vector3.up,Vector3.forward,Vector3.zero,1),"recast approved model");
+            Check(world.Placements[0].rig.filters[0].sharedMesh==original,"reused mesh");
+            world.Clear();
+            if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-reviewObject")<0){
+                Debug.Log("ABILITY_CHECK design passed");EditorApplication.Exit(0);return;
+            }
+            var generated=AbilityGenerator.Parse(System.IO.File.ReadAllText("Logs/GeneratedObject.lua"),"preview");
+            Cast(generated);
+        }
+        if(t==310)Shot("Generated");
+        if(t==347){
+            Shot("GeneratedEffect");
+            Debug.Log("ABILITY_CHECK design passed");EditorApplication.Exit(0);
+        }
+    }
     void Run(int t){
+        if(designs){Designs(t);return;}
         if(t==950)throw new Exception("timeout "+(Time.time-hiddenAt)+" scale "+Time.timeScale);
         if(t==5){
             board=RenderTexture.GetTemporary(1440,900,24);
@@ -146,6 +240,12 @@ namespace Boxsand
 {
     public sealed partial class SpellWorkshop
     {
+        internal void OpenDesignSample()=>SelectDesign(AbilityExamples.Wings());
+        internal void VerifyModel(){
+            if(displayed==null||modelImage.image==null||page!=1)throw new Exception("model UI "+statusLine.text);
+            SetPage(2);
+            if(page!=0)throw new Exception("diagram UI");
+        }
         internal void CheckBuiltin(){
             foreach(var s in book.Examples){
                 SelectDesign(s);

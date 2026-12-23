@@ -97,7 +97,7 @@ namespace Boxsand
 
         void OnDestroy()
         {
-            CancelWork();
+            CancelWork();DisposePreview();
             if (world) { world.Struck -= OnHit; world.Cleared -= ClearHits; }
             if(world&&Ink!=null)world.Warped-=Ink.Warp;
             atlas?.Release();compass?.Release();

@@ -11,6 +11,7 @@ namespace Boxsand
     {
         struct Entry {internal LuaCast source;internal string name;internal float value,end;}
         readonly List<Entry> entries=new(8);
+        internal void Clear()=>entries.Clear();
         internal float Factor(string name)
         {
             float value=1;

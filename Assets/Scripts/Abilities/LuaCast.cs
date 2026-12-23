@@ -65,7 +65,7 @@ namespace Boxsand.Magic
             recipe=source; world=host; random=new System.Random(seed);
             CheckSource(source.lua);
             vm=new Script(CoreModules.None);
-            Register();
+            Register();RegisterDesign();RegisterSystems();
             // One reusable coroutine per cast. Every resume has a VM instruction quota,
             // including the top level. Never expose the dispatcher or yield to user code.
             var loop=vm.LoadString(@"local wait=...
@@ -76,7 +76,7 @@ namespace Boxsand.Magic
             runner.Resume(DynValue.NewCallback((_,a)=>DynValue.NewYieldReq(Array.Empty<DynValue>())));
             compiled=source.lua;
             init=vm.LoadString(compiled,null,"ability");
-            Initialize();
+            Initialize();CompilePlans();
         }
 
         // Re-enter the compiled chunk with empty globals. Each run creates fresh locals
@@ -85,6 +85,7 @@ namespace Boxsand.Magic
         {
             if(!Reusable(recipe))throw Fault("재사용할 수 없는 Lua 상태");
             random=new System.Random(seed);
+            ResetSystems();
             age=tick=limit=charge=0;
             serial=apiCalls=work=callbacks=historyIndex=0;
             executing=ended=false; offset=Vector3.zero;
@@ -108,6 +109,7 @@ namespace Boxsand.Magic
                 history??=new Vector3[101];history[0]=world.Player;
             }
             executing=true;
+            Watch();
             limit=recipe.Approved?recipe.permit.load*1.22f+4:480;
             Call(vm.Globals.Get("on_cast"));
         }
@@ -134,7 +136,7 @@ namespace Boxsand.Magic
         }
         internal void Forget(int id)=>impacts.Remove(id);
         internal bool Done => ended || age>=Lifetime || (timers.Count==0 && impacts.Count==0 &&
-            update.IsNil() && vm.Globals.Get("on_hurt").IsNil() && vm.Globals.Get("on_signal").IsNil() &&
+            !watches && update.IsNil() && vm.Globals.Get("on_hurt").IsNil() && vm.Globals.Get("on_signal").IsNil() &&
             vm.Globals.Get("on_move").IsNil() && age>=tick);
         internal void Advance()
         {
@@ -149,6 +151,7 @@ namespace Boxsand.Magic
                 else { t.next+=t.interval; timers[i]=t; }
                 Call(t.fn,age,t.left);
             }
+            DispatchChanges();
             Call(update,Step,age);
         }
         internal void Close(string reason=null)
@@ -160,8 +163,8 @@ namespace Boxsand.Magic
         void Bind(string name,Func<CallbackArguments,DynValue> action)
         {
             var callback=DynValue.NewCallback((_,a)=>{
-                if(!executing)throw Fault("함수 안에서만 API를 호출하세요");
-                if(++apiCalls>2600||++work>96)throw Fault("API 호출 한도 초과");
+                if(designing?name is not ("sin" or "cos" or "min" or "max" or "abs" or "sqrt" or "turn" or "cross" or "normalize" or "lerp"):!executing)throw Fault("함수 안에서만 API를 호출하세요");
+                if(designing?++designCalls>180:++apiCalls>2600||++work>96)throw Fault("API 호출 한도 초과");
                 return action(a);
             });
             api.Add(name,callback);vm.Globals.Set(name,callback);
@@ -203,16 +206,18 @@ namespace Boxsand.Magic
         DynValue Submit(AbilityCommand c,DynValue hit=null)
         {
             bool projectile=c.op==Op.Bolt;
-            if(projectile||c.op is Op.Shape or Op.Spawn){
+            if(projectile||c.op is Op.Shape or Op.Spawn or Op.Figure){
                 if(++metrics.bodies>24)throw Fault("생성 한도 24개");
                 c.id=++serial;
+                models[c.id]=c.model;types[c.id]=c.op;
+                if(c.op==Op.Spawn){live[c.id]=true;tracked=c.id;}
                 if(projectile){
                     if(hit!=null&&!hit.IsNil()&&hit.Type!=DataType.Function)throw Fault("충돌 함수 필요");
                     impacts.Add(c.id,hit??vm.Globals.Get("on_hit"));
                 }
             }
             if(c.op==Op.Remove)impacts.Remove(c.id);
-            if(c.op is Op.Shape or Op.Buff or Op.Guard)tick=Mathf.Max(tick,age+c.duration);
+            if(c.op is Op.Shape or Op.Buff or Op.Guard or Op.Figure or Op.Affect)tick=Mathf.Max(tick,age+c.duration);
             if(c.op==Op.State){
                 tick=Mathf.Max(tick,age+c.duration);
             }
@@ -223,8 +228,18 @@ namespace Boxsand.Magic
                 if(world is AbilityTrial || recipe.mode is "toggle" or "passive")
                     tick=Mathf.Max(tick,Mathf.Min(Lifetime,age+(c.duration==0?Lifetime:c.duration)));
             }
+            if(c.model!=0){
+                var plan=Plan(c.model);
+                metrics.modelMask|=1<<c.model;
+                metrics.triangles+=plan.triangles;
+                if(metrics.triangles>12288)throw Fault("시전당 삼각형 12288개 제한");
+                metrics.load+=plan.triangles*.002f+plan.count*.45f;
+            }
+            metrics.executed|=1UL<<(int)c.op;
+            if(c.op==Op.Ribbon&&++metrics.ribbons>32)throw Fault("시전당 리본 32개 제한");
+            if(c.op==Op.Emit&&(metrics.particles+=c.count)>512)throw Fault("시전당 파편 512개 제한");
             metrics.load+=c.Weight;
-            work+=c.op is Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Force or Op.Draw?16:2;
+            work+=c.op is Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Force or Op.Draw or Op.Flow or Op.Field?16:2;
             if(++metrics.commands>440||work>100||metrics.load>Mathf.Min(limit,480))throw Fault("능력의 검증 범위 또는 연산 한도 초과");
             world.Apply(this,c);
             return c.id!=0?N(c.id):DynValue.Nil;

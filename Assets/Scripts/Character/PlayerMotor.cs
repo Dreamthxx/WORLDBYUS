@@ -86,7 +86,7 @@ namespace Boxsand
         internal float FallAge {get;private set;}
         internal void TouchFire()
         {
-            if(!Suspended&&!WaitingForGround) Vitals.Damage(fireDamagePerSecond*Time.deltaTime,DamageCause.Fire);
+            if(!Suspended&&!WaitingForGround) Vitals.Damage(fireDamagePerSecond*Factor("fire")*Time.deltaTime,DamageCause.Fire);
         }
         readonly AbilityStates states=new();
         ToonEntity appearance;
@@ -94,7 +94,7 @@ namespace Boxsand
         internal void SetFactor(Magic.LuaCast source,string name,float value,float seconds)
         {
             states.Set(source,name,value,seconds);
-            ApplyVisibility();
+            if(name=="visibility")ApplyVisibility();
         }
         void ApplyVisibility()
         {
@@ -120,6 +120,7 @@ namespace Boxsand
         internal void ReceiveHit(float damage,Vector3 impulse,Vector3 point,Vector3 stroke,DamageCause cause)
         {
             if(damage<=0||DashActive||Vitals.Defeated)return;
+            damage*=Factor("damage");impulse*=Factor("impact");
             float blocked=Mathf.Min(wardPower,damage);wardPower-=blocked;damage-=blocked;
             if(damage<=0)return;
             Vitals.Damage(damage,cause);
@@ -238,23 +239,24 @@ namespace Boxsand
             float response = (stopping ? braking : acceleration) * (grounded ? 1 : airControl);
             if(grounded && OnIce)response=stopping ? 3.2f : 10;
             if(Shocked){desired*=.28f;response=65;}
+            response*=Factor(grounded?"grip":"air");
             velocity = Vector3.MoveTowards(velocity, desired, response * dt);
 
             var look = aiming ? facing : DashActive ? dashDirection : direction;
             if (look.sqrMagnitude > .001f)
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(look), turnSpeed * dt);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(look), turnSpeed * Factor("turn") * dt);
 
             if (!Vitals.Defeated&&jump.action.WasPressedThisFrame()) lastJumpPressed = Time.time;
             if (!Vitals.Defeated&&Time.time - lastJumpPressed <= jumpBuffer && Time.time - lastGrounded <= coyoteTime)
             {
-                vertical = Mathf.Sqrt(2 * gravity * jumpHeight);
+                vertical = Mathf.Sqrt(2 * gravity * jumpHeight * Factor("jump"));
                 lastGrounded = lastJumpPressed = float.NegativeInfinity;
             }
             float old=vertical;
             if(Flying)
             {
                 glide=.23f;
-                float lift=liftSpeed*(boost?1.42f:1);
+                float lift=liftSpeed*Factor("flight")*(boost?1.42f:1);
                 vertical=Mathf.MoveTowards(vertical,lift,liftAcceleration*dt*(vertical<0?2:1));
                 lastJumpPressed=float.NegativeInfinity;
             }
@@ -265,7 +267,7 @@ namespace Boxsand
             }
             else
             {
-                float g=gravity*(glide>0?.72f:vertical<0?1.48f:thrust?1:1.85f);
+                float g=gravity*Factor("gravity")*(glide>0?.72f:vertical<0?1.48f:thrust?1:1.85f);
                 glide=Mathf.Max(0,glide-dt);
                 vertical=Mathf.Max(-26,vertical-g*dt);
             }
@@ -275,7 +277,7 @@ namespace Boxsand
             float a = dashLeft / dashTime;
             dashLeft -= burst;
             float b = dashLeft / dashTime;
-            float travel = dashDistance * (a - b) * (.45f + .55f * (a + b));
+            float travel = dashDistance * Factor("dash") * (a - b) * (.45f + .55f * (a + b));
             var delta = velocity * (dt - burst) + dashDirection * travel + Vector3.up * height;
             delta+=shove*dt;
             shove=Vector3.MoveTowards(shove,Vector3.zero,dt*20);
@@ -283,7 +285,7 @@ namespace Boxsand
             var horizontal=Vector3.ProjectOnPlane(transform.position+delta,Vector3.up);
             if(!Exploring && horizontal.sqrMagnitude>13.65f*13.65f)
                 delta+=horizontal.normalized*13.65f-horizontal;
-            var hits = controller.Move(delta);
+            var hits = controller.Move(delta*Factor("pace"));
             if ((hits & CollisionFlags.Above) != 0) vertical = Mathf.Min(vertical, 0);
             Speed = Vector3.ProjectOnPlane(controller.velocity, Vector3.up).magnitude;
             Landing = !grounded && Grounded ? Mathf.InverseLerp(3, 10, -vertical) : Mathf.MoveTowards(Landing, 0, dt * 6);

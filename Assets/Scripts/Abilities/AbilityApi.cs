@@ -23,7 +23,21 @@ spawn(x,y,z,form,hp,seconds,aspect,threat) returns a physical construct id, snap
 shape(x,y,z,form,width,height,depth,aspect,seconds,spin) creates visual, returns id. form sphere,box,cylinder,cone,ring,blade. move(id,x,y,z), resize(id,width,height,depth), velocity(id,vx,vy,vz) for bolt, remove(id).
 physics(id,mass,ax,ay,az,drag,restitution) sets bolt mass 0.1..50, acceleration including gravity, drag 0..5, bounce retention 0..1. impulse(id,ix,iy,iz). rotate(id,pitch,yaw,roll) or shade(id,r,g,b,alpha) for shapes (0..1). past(seconds) returns player xyz up to 5s ago during this cast. distance(x,y,z,x2,y2,z2), material(medium) returns density,friction,rebound,strength.
 pop(x,y,z,radius,aspect), line(x,y,z,x2,y2,z2,width,aspect), sound(x,y,z,aspect).
-radius .1..4 (sense max 3, force/draw/reflect/stop/timescale max 6, beam/line width .03..1). Duration <=10. Aspect Arcane,Fire,Frost,Storm,Void,Sun,Wind,Water. Medium Water,Oil,Lava,Acid,Sand,Glass,Metal,Powder,Gas,Steam,Smoke,Ice,Rock,Wood. Use quoted strings for names. No other functions.";
+radius .1..4 (sense max 3, force/draw/reflect/stop/timescale max 6, beam/line width .03..1). Default duration <=10 unless specified. Aspect Arcane,Fire,Frost,Storm,Void,Sun,Wind,Water. Medium Water,Oil,Lava,Acid,Sand,Glass,Metal,Powder,Gas,Steam,Smoke,Ice,Rock,Wood. Use quoted strings for names.
+General systems:
+Identifiers last one cast. 0=self; h=target(x,y,z,range,nth) nth nearest enemy 1..16 (default 1), negative id or nil; positive ids are owned objects. Check if h then ... end. locate(h), motion(h) return xyz or nil. stat(h,key) returns number, flags 0/1: alive, hp; player also stamina,flight (remaining seconds),dash,grounded,ice,shock; goblin also sees,grounded. Training boards lack HP.
+state(name,factor,duration) for player also supports gravity,jump,pace (local locomotion time),grip,air,turn,impact,damage (incoming attacks),fire (contact heat),dash (length),flight (lift) factors 0..2. affect(h,name,factor,duration) for goblin: time,speed,sight,hearing,impact,damage,grip 0..2. State timers must end by 15s. kick(h,ix,iy,iz) impulse magnitude<=18, goblins only horizontal, positive id must be bolt. on_land(), on_dash(), on_break(id) for lost constructs within 15s.
+ray(x,y,z,dx,dy,dz,range) returns hit xyz and normal xyz, or nil. sample(x,y,z) returns medium string, temperature, velocity xyz, charged flag, burning flag or nil. properties(medium) returns conductivity,ignition,melt,resistance,fuel. flow(x,y,z,radius,vx,vy,vz) launches matter, radius<=3 speed<=16. field(x,y,z,radius,ix,iy,iz,radial,swirl,drag,mask) one linear falloff impulse. Radius .1..6, vector length<=16, radial and swirl -16..16, drag 0..1. mask add 1 caster 2 enemies 4 moving spells 8 rigidbodies, default 14. Repeat via every for continuous wind or wells.
+put(i,number), get(i) 64 zeroed slots 1..64 per cast. dot(ax,ay,az,bx,by,bz), cross(same args), turn(x,y,z,axisX,axisY,axisZ,degrees) rotates vector. sin cos atan2(y,x) radians, floor, lerp(a,b,t), clamp(x,min,max).
+Model design:
+For any specific object silhouette define function design() end alongside on_cast. Baked only once, only geometry, arithmetic, numeric loops, sin cos min max abs sqrt turn cross normalize lerp inside. No world calls, no runtime variables shared. 180 design calls, 4096 triangle budget. First model(1) (up to 4 numbered models). Coordinates in metres from local origin, Y up and Z forward. Root part=0. Pigments P: 'iron','steel','brass','gold','wood','leather','bone','cloth','stone','jade','ice','ember','ink','mist','violet', or quoted #RRGGBB hex (muted automatically).
+Centered parts fixed to the root (not repeated by symmetry): post(P,height,radius) vertical cylinder centered at origin, snaps to rails within 0.15m; rail(P,y,width,height,depth) horizontal bar; caps(P,y,width,height,depth,thickness) reinforces both ends of an equivalent rail.
+block(part,P,x,y,z,width,height,depth) centered rectangular solid, optional final 3 Euler degrees. For objects use block for a large solid core with bands of contrasting material at the edges. Optional hull(width,height,depth,muzzleHeight) sets a custom construct's centered collision box .3..4 and firing height <= height. Defaults to bounding dimensions.
+band(part,P,ax,ay,az,bx,by,bz,startRadius,endRadius,sides,ratio) closed tapered extrusion along A to B, radius 0..2, sides 3..16, optional cross-section ratio .04..4. curve(part,P,ax,ay,az,cx,cy,cz,bx,by,bz,startRadius,endRadius,sides,ratio) quadratic Bezier via C, 6 segments. face(part,P,ax,ay,az,bx,by,bz,cx,cy,cz) triangle; plate(same args,thickness) extrudes triangle .005..1. symmetry(copies,mirrorX) repeats subsequent geometry evenly around Y, 1..16 and 0 or 1. Reset with symmetry(1,0).
+joint(j,parent,px,py,pz,axisX,axisY,axisZ,minAngle,maxAngle,hz,phaseDeg) declare sequential joint parts 1..8 before their geometry. Rest coordinates are model-space. Oscillate 0..6 Hz or 0 for manual pose(id,j,angleDeg).
+In on_cast: figure(x,y,z,modelNumber,seconds,yawDegrees) returns visual id. Use move/rotate/resize; follow(id,h,ox,oy,oz) follow player (h=0), enemy, bolt or construct with offset. For a solid, damageable designed object use spawn(x,y,z,'custom',hp,seconds,aspect,threat,modelNumber) instead, y bottom 0, height .2..4, |x|,|z|<=2. arm works on custom too. No visual-only substitutes for gameplay.
+emit(x,y,z,dx,dy,dz,kind,P1,P2,count,speed,size,life,spreadDeg,gravity,spinDegPerSec) tapered color-changing particles. kind 'flame','shard','flake','streak','ring','vortex'. count 1..48, speed 0..20, size .01..0.25 metre, life .08..2.5, cone spread 0..180, gravity -30..30, spin -1080..1080. ribbon(x,y,z,axisX,axisY,axisZ,radius,startDeg,sweepDeg,width,life,spinDegPerSec,axialSpeed,pitch,P1,P2) swept arc or helix; radius .05..4 width .01..0.5 life .1..3 spin +/-1080 axial speed +/-5 pitch +/-4.
+No other functions.";
         void Register()
         {
             Bind("durability",a=>N(world.Durability(this,(int)Num(a,0,1,24))));
@@ -53,7 +67,7 @@ radius .1..4 (sense max 3, force/draw/reflect/stop/timescale max 6, beam/line wi
             });
             Bind("after",a=>Schedule(a,false));Bind("every",a=>Schedule(a,true));
             foreach(Op op in Enum.GetValues(typeof(Op))){
-                if(op==Op.Move)continue;
+                if(op==Op.Move||(int)op>=(int)Op.Figure)continue;
                 string name=op switch { Op.Time=>"timescale",Op.Draw=>"draw",_=>op.ToString().ToLowerInvariant() };
                 Bind(name,a=>Command(op,a));
             }
@@ -62,7 +76,7 @@ radius .1..4 (sense max 3, force/draw/reflect/stop/timescale max 6, beam/line wi
 
         static string StateName(CallbackArguments a)
         {
-            if(a.Count==0||a[0].String is not ("visibility" or "noise" or "speed"))throw Fault("지원하는 신체 상태는 visibility, noise, speed입니다");
+            if(a.Count==0||a[0].String is not ("visibility" or "noise" or "speed" or "jump" or "gravity" or "grip" or "turn" or "pace" or "air" or "impact" or "damage" or "fire" or "dash" or "flight"))throw Fault("지원하지 않는 신체 상태입니다");
             return a[0].String;
         }
         DynValue Command(Op op,CallbackArguments a)
@@ -71,11 +85,24 @@ radius .1..4 (sense max 3, force/draw/reflect/stop/timescale max 6, beam/line wi
             if(op is not (Op.State or Op.Arm or Op.Repair or Op.Harm or Op.Heal or Op.Guard or Op.Buff or Op.Dash or Op.Remove or Op.Resize or Op.Velocity))c.at=Point(a);
             switch(op){
                 case Op.State:
-                    c.shape=StateName(a);c.power=Num(a,1,0,c.shape=="speed"?2:1);
+                    c.shape=StateName(a);c.power=Num(a,1,0,c.shape is "visibility" or "noise"?1:2);
                     c.duration=Num(a,2,.1f,Lifetime-age+.001f);break;
                 case Op.Spawn:
                     c.shape=a[3].String;
-                    if(c.shape is not ("turret" or "wall" or "pillar" or "crystal" or "decoy"))throw Fault("지원하지 않는 설치물");
+                    if(c.shape is not ("turret" or "wall" or "pillar" or "crystal" or "decoy" or "custom"))throw Fault("지원하지 않는 설치물");
+                    if(c.shape=="custom"){
+                        c.model=Index(a,8,1,4);
+                        var b=Plan(c.model).bounds;
+                        if(b.min.y<-.15f||b.min.y>.25f||b.max.y<.2f||b.max.y>4||
+                            Mathf.Max(Mathf.Abs(b.min.x),Mathf.Abs(b.min.z),b.max.x,b.max.z)>2)
+                            throw Fault("설치 모델은 바닥 y=0, 높이 0.2~4m, 좌우·앞뒤 ±2m 이내로 설계하세요");
+                    }
+                    // An exact self-placement would overlap the character controller.
+                    var planar=c.at-world.Player;planar.y=0;
+                    if(c.shape!="decoy"&&planar.sqrMagnitude<.01f&&Mathf.Abs(c.at.y-world.Player.y)<2){
+                        var front=Vector3.ProjectOnPlane(forward,Vector3.up).normalized;
+                        c.at=world.Player+(front.sqrMagnitude>.5f?front:Vector3.forward)*(c.shape=="custom"?3:2.5f);
+                    }
                     c.power=Num(a,4,1,200);c.duration=Num(a,5,0,120,0);
                     if(c.duration>0&&c.duration<.1f)throw Fault("설치 시간은 최소 0.1초입니다");
                     c.aspect=Kind<Aspect>(a,6);

@@ -8,9 +8,9 @@ namespace Boxsand.Magic
 {
     // Worker-only test arena. No reference to a scene, static target list, save or Unity random state.
     // The sparse metre samples estimate exposure. They do not pretend to reproduce the voxel mesh.
-    internal sealed class AbilityTrial : IAbilityWorld
+    internal sealed partial class AbilityTrial : IAbilityWorld
     {
-        internal struct Mark { internal float time,duration;internal int id;internal string form;internal Vector3 end; internal Vector3 at; internal float radius; internal Aspect color; internal Op op; }
+        internal struct Mark { internal float time,duration;internal int id;internal string form;internal Vector3 end; internal Vector3 at; internal float radius,spin;internal Color tint; internal Aspect color; internal Op op; }
         internal readonly List<Mark> preview=new();
         internal readonly AbilityReport result=new();
         public Vector3 Player {get;private set;}
@@ -46,12 +46,14 @@ namespace Boxsand.Magic
         }
         internal void Approve(SpellRecipe recipe)
         {
+            recipe.blueprints=session.plans;
             recipe.report=recipe.permit=result;
             recipe.validatedCode=recipe.lua;recipe.validatedMode=recipe.mode;
         }
         void Test(SpellRecipe recipe,int k,CancellationToken cancel)
         {
-            states.Clear();clock=0;
+            states.Clear();effects.Clear();clock=0;travel=Vector3.zero;
+            Array.Clear(drift,0,drift.Length);Array.Clear(hurt,0,hurt.Length);
             scenario=k; Player=Vector3.zero;Health=k==7?18:75;shield=guardUntil=0;
             Aim=new Vector3(0,k==3?0:1,k==6?2:8);
             targets=k==1?6:k is 3 or 4 or 5?0:1;
@@ -70,8 +72,8 @@ namespace Boxsand.Magic
                 cancel.ThrowIfCancellationRequested();
                 if(State("visibility")==0){r.conceals=true;r.hidden+=LuaCast.Step;}
                 clock=t*LuaCast.Step;
-                cast.Advance();
-                if(k==2)enemies[0].x=Mathf.Sin(t*.12f)*2;
+                StepActors();cast.Advance();
+                if(k==2)enemies[0].x=Mathf.Sin(t*.12f)*2*Factor(0,"speed");
                 if(t%10==0){
                     if(k==3||k==7)Player+=Vector3.forward*.25f;
                     cast.Signal("on_move");
@@ -91,12 +93,16 @@ namespace Boxsand.Magic
                         if(b.left<=0)continue;
                         if(k==7&&t%20==0)b.hp=Mathf.Max(0,b.hp-14);
                         if(b.hp<=0){b.left=0;continue;}
-                        if(b.settings.op==Op.Arm&&c.shape=="turret")r.armed=true;
+                        if(b.settings.op==Op.Arm&&c.shape is ("turret" or "custom"))r.armed=true;
                         if(b.settings.op==Op.Arm&&(b.next-=dt)<=0&&Nearest(c.at,b.settings.radius) is Vector3 target){
                             b.next=b.settings.duration;r.targets++;r.damage+=14;
                             if(k==0)Record(new AbilityCommand{op=Op.Line,at=c.at,direction=target,aspect=b.settings.aspect},cast.age);
                         }
                         continue;
+                    }
+                    if(c.op==Op.Figure&&b.settings.op==Op.Follow){
+                        var at=Location(cast,b.settings.count,false);
+                        if(at.HasValue)c.at=at.Value+b.settings.direction;else b.left=0;
                     }
                     if(c.op!=Op.Bolt)continue;
                     if(c.motion==PathMode.Falling)b.v.y-=12*dt;
@@ -110,7 +116,7 @@ namespace Boxsand.Magic
                         Vector3 segment=next-c.at;
                         float f=Mathf.Clamp01(Vector3.Dot(enemies[j]-c.at,segment)/(segment.sqrMagnitude+.00001f));
                         if(Vector3.Distance(enemies[j],c.at+segment*f)>c.radius+.55f)continue;
-                        next=c.at+segment*f; hit=true; r.damage+=14;r.targets++;break;
+                        next=c.at+segment*f; hit=true; HitSample(j,14);break;
                     }
                     c.at=next;
                     if(scenario==0&&t%2==0)Record(c,cast.age);
@@ -144,12 +150,37 @@ namespace Boxsand.Magic
         }
         void Record(in AbilityCommand c,float time)
         {
-            if(preview.Count<256)preview.Add(new Mark{time=time,at=c.at,id=c.id,form=c.shape,duration=c.duration,end=c.direction,radius=c.radius,color=c.aspect,op=c.op});
+            if(preview.Count<256)preview.Add(new Mark{time=time,at=c.at,id=c.id,form=c.shape,duration=c.duration,end=c.direction,radius=c.radius,spin=c.spin,tint=c.startColor,color=c.aspect,op=c.op});
         }
         public void Apply(LuaCast owner,in AbilityCommand c)
         {
-            if(scenario==0)Record(c,owner.age);
+            if(c.model!=0){
+                var model=owner.Plan(c.model);
+                if(model.overlap)r.overlap=true;
+                if(scenario==0&&c.op==Op.Figure&&model.bounds.min.y+c.at.y<-.05f)r.buried=true;
+            }
+            if(scenario==0){
+                if(c.op==Op.Remove||c.op==Op.Harm&&bodies[c.id].hp<=c.power){
+                    for(int i=preview.Count-1;i>=0;i--){
+                        var mark=preview[i];
+                        if(mark.id!=c.id||mark.op!=Op.Spawn)continue;
+                        mark.duration=Mathf.Max(.001f,owner.age-mark.time);preview[i]=mark;break;
+                    }
+                }
+                if(c.op is not (Op.Pose or Op.Arm or Op.Physics or Op.Follow or Op.Resize or Op.Shade or Op.Rotate))Record(c,owner.age);
+            }
             switch(c.op){
+                case Op.Affect:
+                    if(-c.id<=targets){effects[(-c.id-1,c.shape)]=(c.power,clock+c.duration);r.control+=c.duration*Mathf.Abs(1-c.power);}
+                    return;
+                case Op.Kick:Impart(c.id,c.direction);return;
+                case Op.Field:Field(c);return;
+                case Op.Flow:break;
+                case Op.Follow:bodies[c.id].settings=c;return;
+                case Op.Figure:
+                    int figures=0;foreach(var item in bodies)if(item.left>0&&item.spec.op==Op.Figure)figures++;
+                    if(figures>=12)throw new InvalidOperationException("동시 모델 12개 제한");
+                    bodies[c.id]=new Body{spec=c,left=c.duration};return;
                 case Op.State:states[c.shape]=(c.power,clock+c.duration);return;
                 case Op.Spawn:
                     if(c.duration>0&&c.duration<.1f)throw new InvalidOperationException("설치 시간은 최소 0.1초입니다");
@@ -167,7 +198,7 @@ namespace Boxsand.Magic
                     if(obj.hp<=0)obj.left=0;return;
                 case Op.Lift:case Op.Strike:
                     for(int j=0;j<targets;j++)if(Vector3.Distance(enemies[j],c.at)<=c.radius+.35f){
-                        if(c.op==Op.Strike){r.damage+=14;r.targets++;}else r.control+=c.power;
+                        if(c.op==Op.Strike){HitSample(j,14);}else r.control+=c.power;
                     }
                     return;
                 case Op.Bolt:case Op.Shape:
@@ -192,7 +223,7 @@ namespace Boxsand.Magic
                     for(int j=0;j<targets;j++){
                         var d=enemies[j]-c.at;
                         if(d.magnitude>c.radius+.75f)continue;
-                        if(c.op==Op.Blast){r.damage+=23;r.targets++;}
+                        if(c.op==Op.Blast){HitSample(j,23);}
                         else {
                             r.control+=c.duration+Mathf.Abs(c.power)*.25f;
                             if(c.op is Op.Draw or Op.Force)enemies[j]+=d.normalized*(c.op==Op.Draw?-c.power:c.power)*.15f;
@@ -228,7 +259,7 @@ namespace Boxsand.Magic
                 else if(p==Process.Charge&&rule.conductor)s.charged=true;
                 else if(p==Process.Convert&&s.kind==c.medium)s.kind=c.product;
                 else if(MatterRules.Motion(p)&&s.kind<=Medium.Acid){
-                    s.v=MatterRules.Adjust(s.v,s.at-c.at,c.direction,p,c.power,rule.density);s.at+=s.v*.1f;
+                    s.v=MatterRules.Adjust(s.v,s.at-c.at,c.direction,p,c.op==Op.Flow?c.direction.magnitude:c.power,rule.density);s.at+=s.v*.1f;
                 }else continue;
                 r.changed++;
             }

@@ -13,14 +13,36 @@ namespace Boxsand.Magic
         static readonly Color iron=new Color32(62,72,78,255),edge=new Color32(105,120,122,255),
             brass=new Color32(153,132,93,255),rim=new Color32(193,170,130,255),
             stone=new Color32(129,139,136,255),dark=new Color32(34,43,52,255);
-        void Face(Vector3 a,Vector3 b,Vector3 c,Color col)
+        internal void Face(Vector3 a,Vector3 b,Vector3 c,Color col)
         {
             int i=vertices.Count;vertices.Add(a);vertices.Add(b);vertices.Add(c);
             indices.Add(i);indices.Add(i+1);indices.Add(i+2);
             var ink=col.linear;colors.Add(ink);colors.Add(ink);colors.Add(ink);
         }
         // Tapered closed prism along an arbitrary axis. Split vertices preserve the planes.
-        void Band(Vector3 a,Vector3 b,float low,float high,int sides,Color col,float aspect=1)
+        internal int Triangles=>indices.Count/3;
+        internal List<Vector3> Points=>vertices;
+        internal Mesh Bake(string label,Vector3 pivot=default){
+            var m=new Mesh{name=label};
+            if(pivot==Vector3.zero)m.SetVertices(vertices);
+            else{
+                var local=new Vector3[vertices.Count];
+                for(int i=0;i<vertices.Count;i++)local[i]=vertices[i]-pivot;
+                m.vertices=local;
+            }
+            m.SetColors(colors);m.SetTriangles(indices,0);
+            m.RecalculateNormals();m.UploadMeshData(true);return m;
+        }
+        internal void Plate(Vector3 a,Vector3 b,Vector3 c,float depth,Color color){
+            var v=Cross(b-a,c-a).normalized*(depth*.5f);
+            Face(a+v,b+v,c+v,color);Face(a-v,c-v,b-v,color);
+            if(depth<=0)return;
+            void Edge(Vector3 x,Vector3 y){
+                Face(x-v,y-v,x+v,color);Face(y-v,y+v,x+v,color);
+            }
+            Edge(a,b);Edge(b,c);Edge(c,a);
+        }
+        internal void Band(Vector3 a,Vector3 b,float low,float high,int sides,Color col,float aspect=1)
         {
             var axis=(b-a).normalized;
             var u=Cross(Mathf.Abs(axis.y)>.98f?forward:up,axis).normalized;
@@ -118,9 +140,7 @@ namespace Boxsand.Magic
         {
             var builder=new ConstructMesh();
             builder.Build(form,aspect==Aspect.Frost?new Color32(115,170,186,255):SpellVisual.Tint(aspect));
-            var m=new Mesh{name="Construct "+form};
-            m.SetVertices(builder.vertices);m.SetColors(builder.colors);m.SetTriangles(builder.indices,0);
-            m.RecalculateNormals();m.UploadMeshData(true);return m;
+            return builder.Bake("Construct "+form);
         }
     }
 }

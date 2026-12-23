@@ -127,12 +127,14 @@ public sealed class AbilityPlayProbe : MonoBehaviour
             var store=gate.expedition.store;
             Require(store.Get(river).Fluid,"natural river");
             var point=store.Local(river);
+            Require(((IAbilityWorld)world).Sample(point)?.kind==Medium.Water,"live river sample");
             string code=FormattableString.Invariant($"function on_cast() alter({point.x},{point.y},{point.z},1.5,'Cool',-40) end");
             var freeze=AbilityExamples.Make("강 결빙","물 실험","active",code,Aspect.Frost);
             AbilityTrial.Run(freeze).Approve(freeze);
             caster.Motor.Vitals.Refill();
             Require(world.CastScript(freeze,caster.Motor.transform.position,Vector3.forward,point,1),"world cast");
             Require(store.Get(river).kind==Medium.Ice,"world frozen");
+            Require(((IAbilityWorld)world).Sample(point)?.kind==Medium.Ice,"updated river sample");
             gate.LeaveWorld();
         }
         if(t==190){

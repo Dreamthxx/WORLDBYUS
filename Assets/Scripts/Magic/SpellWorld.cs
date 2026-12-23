@@ -87,7 +87,7 @@ namespace Boxsand.Magic
         {
             lastStep+=delta;
             foreach(var cast in casts)cast.offset+=delta;
-            shapes.Shift(delta);
+            shapes.Shift(delta);rigs.Shift(delta);motes.Shift(delta);
             foreach(var p in placements)if(p.Alive)p.transform.position+=delta;
             foreach(var b in active)b.Shift(delta);
             for(int i=0;i<timers.Count;i++){

@@ -136,7 +136,7 @@ namespace Boxsand
         }
         internal void Restart()
         {
-            magicLeft=0;
+            conditions.Clear();magicLeft=0;
             wake.Clear();
             spells.Effects.ClearImpacts();
             player.ResetPractice();
@@ -177,6 +177,7 @@ namespace Boxsand
         void HearDash()=>Hear(player.transform.position,9*player.Factor("noise"));
         void Hear(Vector3 at,float range)
         {
+            range*=conditions.Factor("hearing");
             if(range<=0||Watching||Health<=0||player.Vitals.Defeated||Sees||!Free)return;
             var noise=at+up*.15f;
             if((noise-Eye).sqrMagnitude>range*range)return;
@@ -192,7 +193,9 @@ namespace Boxsand
             Watching=false;
             float now=Time.time;
             // Multi-shot bursts deal damage but don't restart flinch on each pellet.
-            Health=Max(0,Health-(direct?stats.directHit:stats.blastHit));
+            int injury=RoundToInt((direct?stats.directHit:stats.blastHit)*conditions.Factor("damage"));
+            if(injury<=0)return;
+            Health=Max(0,Health-injury);
             Rig.HitTint(direct?.41f:.32f);
             // A sentry, clone or blast need not be at the caster's position.
             Vector3 away=Flat(hit.HitDirection).normalized;
@@ -209,7 +212,7 @@ namespace Boxsand
             memory=now+4;alerted=true;
             if(Move is Down or Rise||now-lastHurt<(direct?.57f:.28f))return;
             lastHurt=now;
-            impulse=away*(direct?2.8f:5.4f);
+            impulse=away*(direct?2.8f:5.4f)*conditions.Factor("impact");
             Change(direct?Flinch:Down,direct?.37f:.93f);
         }
 
@@ -217,13 +220,13 @@ namespace Boxsand
         {
             Vector3 point=player.transform.position;
             Vector3 focus=point+opponent.center;
-            float sight=player.Factor("visibility");
+            float sight=player.Factor("visibility")*conditions.Factor("sight");
             float range=(player.Crouch>.6f?8:14)*sight;
             if(sight<=0)awareness=default;
             Vector3 estimate=default;
             var contact=Watching||sight<=0?CombatAwareness.Contact.Lost:
                 awareness.Sense(now,alerted,Eye,transform.forward,point,opponent.center,range,World,out estimate);
-            var lure=Watching?null:spells.Lure(Eye,contact==CombatAwareness.Contact.Visible?(point-Here).magnitude:16);
+            var lure=Watching||conditions.Factor("sight")==0?null:spells.Lure(Eye,contact==CombatAwareness.Contact.Visible?(point-Here).magnitude:16);
             if(lure){
                 estimate=point=lure.transform.position;focus=lure.Center;
                 contact=CombatAwareness.Contact.Visible;
@@ -311,16 +314,21 @@ namespace Boxsand
             return Obstacle(leftTurn,.65f)?Quaternion.Euler(0,-70*side,0)*dir:leftTurn;
         }
 
+        internal readonly AbilityStates conditions=new();
+        internal Vector3 Travel=>body.velocity;
+        internal bool Grounded=>body.isGrounded;
+        internal void Push(Vector3 v)=>impulse=ClampMagnitude(impulse+Flat(v)*conditions.Factor("impact"),16);
         float magicRate=1,magicLeft;
         internal void MagicInfluence(Vector3 at,float amount,float duration)
         {
             if(duration>0){magicRate=amount;magicLeft=duration;}
-            else impulse=ClampMagnitude(impulse+Flat(Here-at).normalized*amount,16);
+            else Push(Flat(Here-at).normalized*amount);
         }
         void Update()
         {
             float dt=Min(.08f,Time.deltaTime);
             if(player.Suspended||dt<=0)return;
+            conditions.Prune();dt*=conditions.Factor("time");if(dt<=0)return;
             if(magicLeft>0){magicLeft-=dt;dt*=magicRate;if(dt<=0)return;}
             float now=Time.time;
             Rig.FadeHit(dt);
@@ -360,8 +368,8 @@ namespace Boxsand
             if(Move==Swing&&age>.31f&&age<.51f)velocity=direction*.76f;
             if(Move==Smash&&age>.59f&&age<.79f)velocity=direction*.54f;
             var old=Here;
-            var step=(velocity+impulse)*dt;
-            impulse=MoveTowards(impulse,zero,dt*16);
+            var step=(velocity*conditions.Factor("speed")+impulse)*dt;
+            impulse=MoveTowards(impulse,zero,dt*16*conditions.Factor("grip"));
             step.y=(vertical-.5f*Gravity*dt)*dt;
             vertical-=Gravity*dt;
             var hit=body.Move(Limit(old+step)-old);

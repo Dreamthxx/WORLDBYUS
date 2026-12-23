@@ -7,9 +7,14 @@ namespace Boxsand.Magic
     [Serializable]
     internal sealed class AbilityReport
     {
-        public const int Api=2, Revision=2;
+        public const int Api=3, Revision=3;
         public bool conceals,deploys,armed,requestsLift;
         public float durability,hidden;
+        public int triangles,particles,ribbons;
+        [NonSerialized] internal ulong executed;
+        [NonSerialized] internal int modelMask;
+        [NonSerialized] internal bool buried,overlap;
+        internal bool Ran(Op op)=>(executed&(1UL<<(int)op))!=0;
         public int api=Api, revision=Revision, scenarios, commands, events, bodies, targets, changed, destroyed;
         public float damage, healing, guard, distance, control, matter, load, seconds, score, stamina, cooldown;
         public string Summary => $"기력 {stamina:0}   ·   재사용 {cooldown:0.0}초";
@@ -18,7 +23,8 @@ namespace Boxsand.Magic
             $"생성 {bodies}   ·   호출 {commands}   ·   사건 {events}\n평가 {score:0.#}   ·   {seconds:0.#}초";
         public void Merge(AbilityReport x)
         {
-            scenarios++;
+            scenarios++;buried|=x.buried;overlap|=x.overlap;modelMask|=x.modelMask;executed|=x.executed;ribbons=Math.Max(ribbons,x.ribbons);
+            triangles=Math.Max(triangles,x.triangles);particles=Math.Max(particles,x.particles);
             conceals|=x.conceals;deploys|=x.deploys;armed|=x.armed;requestsLift|=x.requestsLift;
             durability=Math.Max(durability,x.durability);hidden=Math.Max(hidden,x.hidden);
             commands=Math.Max(commands,x.commands); events=Math.Max(events,x.events);
@@ -44,7 +50,7 @@ namespace Boxsand.Magic
     }
 
     internal enum Op { Bolt, Blast, Beam, Build, Matter, Alter, Force, Stop, Warp, Heal, Guard, Dash,
-        Pop, Line, Sound, Shape, Velocity, Remove, Reflect, Buff, Draw, Time, Resize, Move, Physics, Impulse, Rotate, Shade, Spawn, Arm, Repair, Harm, State, Lift, Strike }
+        Pop, Line, Sound, Shape, Velocity, Remove, Reflect, Buff, Draw, Time, Resize, Move, Physics, Impulse, Rotate, Shade, Spawn, Arm, Repair, Harm, State, Lift, Strike, Figure, Pose, Follow, Emit, Affect, Kick, Flow, Field, Ribbon }
 
     internal struct AbilityCommand
     {
@@ -58,12 +64,17 @@ namespace Boxsand.Magic
         internal Structure structure;
         internal PathMode motion;
         internal float radius, power, duration, speed, spin;
-        internal int count, degrees, id;
+        internal int count, degrees, id,model;
+        internal Color startColor,endColor;
         internal string shape;
         internal float Weight => op switch {
+            Op.Ribbon=>1+duration*.5f, Op.Figure=>1+duration*.2f, Op.Emit=>.2f+count*duration*.06f,
+            Op.Affect=>duration*(1+Mathf.Abs(1-power)*5),
+            Op.Kick=>direction.magnitude*.5f, Op.Flow=>radius*radius+direction.magnitude*.3f,
+            Op.Field=>radius*.6f+(direction.magnitude+Mathf.Abs(power)+Mathf.Abs(spin))*.23f,
             Op.Spawn=>power*.35f+(duration==0?26:duration*.3f)+spin*3,
             Op.Arm=>12+radius*.42f+14/duration,Op.Repair=>power*.28f,
-            Op.State=>duration*(shape=="visibility"?1-power:Mathf.Abs(1-power))*5,
+            Op.State=>duration*Mathf.Abs(1-power)*(shape is "damage" or "fire"?10:5),
             Op.Lift or Op.Strike=>radius*2+power*.4f,
             Op.Blast=>4+radius*radius*1.4f, Op.Bolt=>4+radius*2+duration*(motion is PathMode.Ricochet or PathMode.Pierce?2:.3f),
             Op.Beam=>6+radius*2, Op.Build=>6+radius*radius*power,
@@ -88,6 +99,11 @@ namespace Boxsand.Magic
         float Health {get;}
         float Durability(LuaCast owner,int id);
         float State(string name);
+        int Target(LuaCast cast,Vector3 at,float range,int nth);
+        Vector3? Location(LuaCast cast,int id,bool velocity);
+        float Measure(LuaCast cast,int id,string key);
+        bool Trace(Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal);
+        MatterSample? Sample(Vector3 at);
         Vector3? Nearest(Vector3 at,float radius);
         bool Sense(Vector3 at,float radius,Medium medium,Condition condition,int degrees);
         Vector3? Position(LuaCast owner,int id);

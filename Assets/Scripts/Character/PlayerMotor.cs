@@ -88,9 +88,40 @@ namespace Boxsand
         {
             if(!Suspended&&!WaitingForGround) Vitals.Damage(fireDamagePerSecond*Time.deltaTime,DamageCause.Fire);
         }
+        readonly AbilityStates states=new();
+        ToonEntity appearance;
+        internal float Factor(string name)=>states.Factor(name);
+        internal void SetFactor(Magic.LuaCast source,string name,float value,float seconds)
+        {
+            states.Set(source,name,value,seconds);
+            ApplyVisibility();
+        }
+        void ApplyVisibility()
+        {
+            if(!appearance)appearance=GetComponentInChildren<ToonEntity>();
+            if(appearance)appearance.Conceal(1-Factor("visibility"));
+        }
+        Magic.LuaCast wardOwner,recoveryOwner;
+        float wardLeft,wardPower,recoveryLeft;
+        internal void Ward(Magic.LuaCast owner,float amount,float seconds)
+        { wardOwner=owner;wardPower=amount;wardLeft=seconds; }
+        internal void MagicPush(Vector3 v)=>shove=Vector3.ClampMagnitude(shove+v,20);
+        internal void Recover(Magic.LuaCast owner,float amount,float seconds)
+        {
+            recoveryOwner=owner;recoveryLeft=seconds;
+            Vitals.SetModifier("spell.recovery",new PlayerStats{staminaPerSecond=amount});
+        }
+        internal void EndMagic(Magic.LuaCast owner)
+        {
+            if(states.Prune(owner))ApplyVisibility();
+            if(owner==wardOwner){wardOwner=null;wardPower=0;}
+            if(owner==recoveryOwner){recoveryOwner=null;Vitals.RemoveModifier("spell.recovery");}
+        }
         internal void ReceiveHit(float damage,Vector3 impulse,Vector3 point,Vector3 stroke,DamageCause cause)
         {
             if(damage<=0||DashActive||Vitals.Defeated)return;
+            float blocked=Mathf.Min(wardPower,damage);wardPower-=blocked;damage-=blocked;
+            if(damage<=0)return;
             Vitals.Damage(damage,cause);
             shove=impulse;
             hitAt=Time.time;
@@ -162,6 +193,9 @@ namespace Boxsand
         {
             float dt = Time.deltaTime;
             if (Suspended || WaitingForGround || dt <= 0f) return;
+            if(states.Prune())ApplyVisibility();
+            if(wardOwner!=null&&(wardLeft-=dt)<=0){wardOwner=null;wardPower=0;}
+            if(recoveryOwner!=null&&(recoveryLeft-=dt)<=0){recoveryOwner=null;Vitals.RemoveModifier("spell.recovery");}
             if(!Exploring && transform.position.y < -8){Relocate(new Vector3(0,.1f,-5.47f));return;}
             var input = Vitals.Defeated?Vector2.zero:Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(), 1);
             var yaw = Quaternion.Euler(0, view ? view.eulerAngles.y : 0, 0);
@@ -199,7 +233,7 @@ namespace Boxsand
             bool boost=Vitals.Run(sprint.action.IsPressed()&&(input.sqrMagnitude>.1f||Flying)
                 && !aiming && Crouch==0 && !Shocked && !DashActive,dt);
             Sprinting=boost&&input.sqrMagnitude>.1f;
-            var desired = direction * Mathf.Lerp(Sprinting ? runSpeed : walkSpeed,crouchSpeed,Crouch);
+            var desired = direction * Factor("speed") * Mathf.Lerp(Sprinting ? runSpeed : walkSpeed,crouchSpeed,Crouch);
             bool stopping = input.sqrMagnitude < .001f || Vector3.Dot(direction, velocity) < 0;
             float response = (stopping ? braking : acceleration) * (grounded ? 1 : airControl);
             if(grounded && OnIce)response=stopping ? 3.2f : 10;

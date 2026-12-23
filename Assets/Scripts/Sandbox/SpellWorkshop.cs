@@ -35,6 +35,15 @@ namespace Boxsand
             root.style.unityFont = font;
             hud = root.Q("hud");
             editor = root.Q("editor");
+            InitHud();
+            InitAbilities();
+            Show(false);
+        }
+
+        // Retain the graph importer and historical editor probes without building the
+        // inventory, graph, gestures or tooltips in ordinary sessions.
+        void InitLegacy()
+        {
             search = root.Q<TextField>("search");
             search.textEdition.placeholder = "마법 이름 검색";
             search.RegisterValueChangedCallback(e => { if (draft!=null) DrawShelf(); });
@@ -55,7 +64,6 @@ namespace Boxsand
             InitPouch();
             RuneEtching.Frame(root.Q("bench"));
             RuneEtching.Frame(root.Q("sheet"));
-            InitHud();
             Bind("close", () => controls.Edit(false));
             Bind("new", () => Load(new SpellRecipe("새 마법"), "new"));
             Bind("undo", Undo);
@@ -85,11 +93,11 @@ namespace Boxsand
                 feedback.text = "설계도 복사 완료 · 호출하는 다른 마법은 별도로 필요합니다.";
             });
             Bind("import", Import);
-            Show(false);
         }
 
         void OnDestroy()
         {
+            CancelWork();
             if (world) { world.Struck -= OnHit; world.Cleared -= ClearHits; }
             if(world&&Ink!=null)world.Warped-=Ink.Warp;
             atlas?.Release();compass?.Release();
@@ -123,21 +131,16 @@ namespace Boxsand
             lastSlot = -1;
             if (!open)
             {
-                CloseLink();CancelGesture();StopTrace();HideTip();
+                CancelWork();CloseLink();CancelGesture();StopTrace();HideTip();
                 (root.focusController?.focusedElement as VisualElement)?.Blur();
                 return;
             }
-            Browse(false);
-            var current=book.Current;
-            book.Experiment(false);
-            if (!dirty) Load(current, current.key);
-            else Rebuild();
-            TraceButton();
+            OpenAbilities();
         }
 
         void Update()
         {
-            if (!controls.Editing || controls.HelpOpen || root == null || linkShade!=null) return;
+            if (forge!=null || !controls.Editing || controls.HelpOpen || root == null || linkShade!=null) return;
             AnimateTrace();
             UpdateTip();
             var k = UnityEngine.InputSystem.Keyboard.current;
@@ -217,6 +220,7 @@ namespace Boxsand
 
         void Load(SpellRecipe recipe, string token)
         {
+            if(tree==null)InitLegacy();
             if (dirty && pending != token)
             {
                 feedback.text = "저장하지 않은 변경을 버리려면 한 번 더 선택하세요.";

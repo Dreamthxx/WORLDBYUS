@@ -1,0 +1,160 @@
+#if UNITY_EDITOR
+using System;
+using UnityEngine;
+using UnityEditor;
+using UnityEngine.UIElements;
+using Boxsand;
+using Boxsand.Environment;
+using Boxsand.Magic;
+
+public sealed class ConstructProbe:MonoBehaviour
+{
+    bool captured;
+    int frame,shots;
+    float hiddenAt;bool reset;
+    SpellWorld world;
+    RangeGate gate;
+    PlayerMotor motor;
+    LabControls controls;
+    SpellWorkshop workshop;
+    RenderTexture board;
+    Construct tower;
+    static void Check(bool ok,string message)
+    {
+        if(!ok)throw new Exception("ABILITY_CHECK failed "+message);
+        Debug.Log("ABILITY_CHECK "+message);
+    }
+    void Start()
+    {
+        Time.captureFramerate=30;UnityEngine.Random.InitState(882);
+        world=FindFirstObjectByType<SpellWorld>();gate=FindFirstObjectByType<RangeGate>();
+        motor=FindFirstObjectByType<SpellCaster>().Motor;controls=FindFirstObjectByType<LabControls>();
+        workshop=FindFirstObjectByType<SpellWorkshop>();
+    }
+    void Cast(SpellRecipe s){
+        var trial=AbilityTrial.Run(s);trial.Approve(s);trial.Warm(world);
+        motor.Vitals.Refill();
+        Check(world.CastScript(s,motor.transform.position+Vector3.up,Vector3.forward,Vector3.zero,1),s.title+" "+world.AbilityNotice);
+    }
+    static void Capture(string name,RenderTexture texture){
+        var prev=RenderTexture.active;RenderTexture.active=texture;
+        var image=new Texture2D(texture.width,texture.height,TextureFormat.RGB24,false);
+        image.ReadPixels(new Rect(0,0,texture.width,texture.height),0,0);image.Apply();
+        System.IO.File.WriteAllBytes("Logs/"+name+".png",image.EncodeToPNG());Destroy(image);
+        RenderTexture.active=prev;
+    }
+    void Shot(string name){
+        var camera=new GameObject("Sample").AddComponent<Camera>();
+        camera.CopyFrom(Camera.main);camera.enabled=false;
+        var focus=motor.transform.position+new Vector3(0,.85f,1.42f);
+        camera.transform.position=focus+new Vector3(4.7f,2.4f,1.92f);
+        camera.transform.LookAt(focus);
+        camera.fieldOfView=32;camera.aspect=1.6f;
+        var tex=RenderTexture.GetTemporary(1152,720,24);
+        camera.targetTexture=tex;camera.Render();Capture(name,tex);
+        if(name=="FrostSentry"){
+            var body=tower.hull.GetComponent<MeshFilter>().sharedMesh;
+            var head=tower.crown.GetComponent<MeshFilter>().sharedMesh;
+            Check(tower.hull.sharedMaterial==tower.crown.sharedMaterial,"shared palette");
+            Debug.Log($"ABILITY_CHECK mesh triangles {(body.GetIndexCount(0)+head.GetIndexCount(0))/3}, vertices {body.vertexCount+head.vertexCount}");
+            // Alternate visibility at identical game time, camera, seed and resolution.
+            // Median CPU submission overhead in the editor, not GPU frame time.
+            var baseline=new double[11];var placed=new double[11];
+            var timer=new System.Diagnostics.Stopwatch();
+            for(int i=0;i<22;i++){
+                bool show=(i%4) is 1 or 2;
+                tower.hull.enabled=tower.crown.enabled=show;
+                timer.Restart();camera.Render();timer.Stop();
+                (show?placed:baseline)[i/2]=timer.Elapsed.TotalMilliseconds;
+            }
+            tower.hull.enabled=tower.crown.enabled=true;
+            Array.Sort(baseline);Array.Sort(placed);
+            Debug.Log($"ABILITY_CHECK Render CPU median ms {baseline[5]:0.000} vs {placed[5]:0.000}");
+        }
+        camera.targetTexture=null;RenderTexture.ReleaseTemporary(tex);Destroy(camera.gameObject);
+    }
+    void Update(){
+        try{Run(++frame);}catch(Exception e){Debug.LogException(e);enabled=false;EditorApplication.Exit(1);}
+    }
+    void Run(int t){
+        if(t==950)throw new Exception("timeout "+(Time.time-hiddenAt)+" scale "+Time.timeScale);
+        if(t==5){
+            board=RenderTexture.GetTemporary(1440,900,24);
+            workshop.GetComponent<UIDocument>().panelSettings.targetTexture=board;
+            controls.Edit(true);workshop.CheckBuiltin();
+        }
+        if(t==30){
+            Capture("Mirror",board);
+            workshop.GetComponent<UIDocument>().panelSettings.targetTexture=null;
+            RenderTexture.ReleaseTemporary(board);controls.Edit(false);
+            motor.Relocate(new Vector3(0,.05f,-4));
+        }
+        if(t==38)Shot("Before");
+        if(t==40){
+            shots=world.Launched;Cast(AbilityExamples.Sentry());
+            tower=world.Placements[0];Check(tower.hp==80&&tower.box.enabled&&tower.crown.enabled,"solid turret");
+        }
+        if(t==64)Shot("FrostSentry");
+        if(t>=68&&t<94&&world.Active>0&&!captured){Shot("FrostVolley");captured=true;}
+        if(t==66)Shot("FrostShot");
+        if(t==87)Check(world.Launched>shots,"automatic shots");
+        if(t==510){
+            Check(tower.Alive,"survives script end");shots=world.Launched;
+        }
+        if(t==555){
+            Check(world.Launched>shots,"continues after 15 seconds");
+            var beam=new SpellRecipe("check");beam.Add(Rune.Beam);
+            world.Cast(beam,tower.Center-Vector3.right*2,Vector3.right,tower.Center);
+            Check(tower.hp==66,"beam damage");
+            for(int i=0;i<3;i++){var blast=new SpellRecipe("test");blast.Add(Rune.Blast).radius=2;world.Cast(blast,tower.Center,Vector3.up,tower.Center);}
+        }
+        if(t==560){Check(!tower.Alive&&!tower.box.enabled,"destroyed");shots=world.Launched;}
+        if(t==601){
+            Check(shots==world.Launched,"destroyed turret stops firing");world.Clear();gate.ToggleDuel();
+        }
+        if(t==623){
+            Check(gate.Opponent.Sees,"seen before");
+            Cast(AbilityExamples.Make("단독 은신","test","active","function on_cast() state('visibility',0,0.4) end",Aspect.Void));
+        }
+        if(t==630)Check(!gate.Opponent.Sees&&!tower.Alive,"stealth without decoy");
+        if(t==644){
+            Check(gate.Opponent.Sees,"sight restored without decoy");
+            hiddenAt=Time.time;Cast(AbilityExamples.Veil());
+        }
+        if(t==659){
+            Debug.Log($"ABILITY_CHECK test time {Time.time-hiddenAt} dt {Time.deltaTime}");
+            Check(!gate.Opponent.Sees&&motor.Factor("visibility")==0&&motor.Factor("noise")==0,"hidden");
+            Check(motor.GetComponentInChildren<ToonEntity>().Cutaway>.7f,"robe fade");
+        }
+        if(t>659&&!reset&&Time.time-hiddenAt>1.64f){
+            reset=true;
+            Debug.Log("ABILITY_CHECK elapsed "+(Time.time-hiddenAt)+" frame "+t+" scale "+Time.timeScale);
+            Check(motor.Factor("visibility")==1&&motor.Factor("noise")==1,"stealth timeout");
+            world.Clear();Check(!world.Placements[0].Alive,"reset removes decoy");
+        }
+        if(t>659&&Time.time-hiddenAt>2.4f){
+            Check(gate.Opponent.Sees,"sight restored");
+            var cover=AbilityExamples.Make("구조물 피격","test","active","function on_cast() local x,y,z=player() spawn(x+2,y,z,'wall',32,0,'Frost',1) end",Aspect.Frost);
+            Cast(cover);
+            var wall=world.Placements[0];Check(world.ClubHit(wall.Center,wall.Center+Vector3.up*.5f,.1f,14)&&wall.hp==18,"melee damage");
+            world.Clear();
+            Debug.Log("ABILITY_CHECK construct passed");EditorApplication.Exit(0);
+        }
+    }
+}
+namespace Boxsand
+{
+    public sealed partial class SpellWorkshop
+    {
+        internal void CheckBuiltin(){
+            foreach(var s in book.Examples){
+                SelectDesign(s);
+                if(description.text.Length<8||report.text.Length<5)throw new Exception("missing description "+s.key);
+            }
+            SelectDesign(book.Lookup("starter-mirror"));
+            chartStart=Time.unscaledTime-1.75f;
+            Debug.Log("ABILITY_CHECK builtin descriptions "+book.Examples.Count);
+        }
+    }
+}
+#endif

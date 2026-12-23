@@ -240,3 +240,25 @@ Toggle .unity-toggle__checkmark { width:22px; height:22px; }
 .worldLabel { font-size:17px; margin-bottom:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .worldError,.seedHint.invalid { font-size:14px; color:#f1a989; }
 .worldError { margin-top:8px; }
+
+#forge { width:96%; height:92%; max-width:1540px; max-height:920px; background-color:#151c1b; border-width:1px; border-color:#9d895a; }
+.forgeHead { height:60px; padding:8px 12px; border-bottom-width:1px; border-color:#594e38; }
+.forgeMain { flex-grow:1; flex-basis:0; min-height:0; align-items:stretch; }
+#abilityShelf { width:19%; padding:6px 10px; background-color:#1c2321; }
+#abilityShelf Button { -unity-text-align:middle-left; margin-bottom:3px; overflow:hidden; text-overflow:ellipsis; }
+#abilityWork { flex-grow:1; flex-basis:0; min-width:0; padding:16px; }
+#abilityChart { flex-grow:1; flex-basis:0; min-height:60px; margin-top:12px; background-color:#111715; overflow:hidden; }
+#abilityPrompt { height:88px; margin:10px 0; font-size:16px; white-space:normal; }
+#abilityDetail { width:26%; padding:6px 14px; background-color:#1c2321; }
+#abilityDetail .section, #abilityShelf .section { margin:12px 4px 8px 4px; }
+#abilityDetail .muted { margin:6px 0 9px 0; }
+#abilityDetail Toggle Label { color:#cdc5b0; font-size:14px; }
+#abilityKey { margin:10px 0 0 0; height:32px; }
+#abilityLua { height:290px; white-space:normal; font-size:13px; }
+#abilityStatus { min-height:36px; margin:0; padding:8px 16px; border-top-width:1px; border-color:#594e38; color:#cfbd99; }
+#abilityPrompt .unity-text-field__input { flex-grow:1; -unity-text-align:upper-left; }
+#abilityPrompt .unity-scroll-view { flex-grow:1; }
+#abilityDetail .unity-foldout__toggle { margin:8px 0; }
+.constructHP { position:absolute; left:0; top:0; width:68px; height:24px; justify-content:flex-end; }
+.constructTrack { height:6px; background-color:rgba(30,27,25,.58); overflow:hidden; }
+.constructValue { -unity-text-align:middle-center; font-size:12px; color:#f2e7d1; background-color:rgba(20,25,24,.78); }

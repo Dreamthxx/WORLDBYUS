@@ -136,6 +136,7 @@ namespace Boxsand
         }
         internal void Restart()
         {
+            magicLeft=0;
             wake.Clear();
             spells.Effects.ClearImpacts();
             player.ResetPractice();
@@ -173,10 +174,10 @@ namespace Boxsand
         }
         void HearCast(Vector3 at)=>Hear(at,13);
         void HearBlast(Vector3 at,float radius,Aspect aspect)=>Hear(at,15+radius);
-        void HearDash()=>Hear(player.transform.position,9);
+        void HearDash()=>Hear(player.transform.position,9*player.Factor("noise"));
         void Hear(Vector3 at,float range)
         {
-            if(Watching||Health<=0||player.Vitals.Defeated||Sees||!Free)return;
+            if(range<=0||Watching||Health<=0||player.Vitals.Defeated||Sees||!Free)return;
             var noise=at+up*.15f;
             if((noise-Eye).sqrMagnitude>range*range)return;
             if(Physics.Linecast(Eye,noise,World,QueryTriggerInteraction.Ignore))range*=.55f;
@@ -193,7 +194,9 @@ namespace Boxsand
             // Multi-shot bursts deal damage but don't restart flinch on each pellet.
             Health=Max(0,Health-(direct?stats.directHit:stats.blastHit));
             Rig.HitTint(direct?.41f:.32f);
-            Vector3 away=Flat(Here-player.transform.position).normalized;
+            // A sentry, clone or blast need not be at the caster's position.
+            Vector3 away=Flat(hit.HitDirection).normalized;
+            if(away.sqrMagnitude<.01f)away=-transform.forward;
             if(Health==0){
                 target.Defeated=true;
                 impulse=away*3.8f;
@@ -201,7 +204,7 @@ namespace Boxsand
                 // Don't remove from TrainingTarget.All inside the blast enumeration.
                 return;
             }
-            if(Sees)goal=player.transform.position;
+            if(Sees&&player.Factor("visibility")>0)goal=player.transform.position;
             else if(now>=memory)goal=Limit(Here-away*2);
             memory=now+4;alerted=true;
             if(Move is Down or Rise||now-lastHurt<(direct?.57f:.28f))return;
@@ -214,16 +217,24 @@ namespace Boxsand
         {
             Vector3 point=player.transform.position;
             Vector3 focus=point+opponent.center;
-            float range=player.Crouch>.6f?8:14;
+            float sight=player.Factor("visibility");
+            float range=(player.Crouch>.6f?8:14)*sight;
+            if(sight<=0)awareness=default;
             Vector3 estimate=default;
-            var contact=Watching?CombatAwareness.Contact.Lost:
+            var contact=Watching||sight<=0?CombatAwareness.Contact.Lost:
                 awareness.Sense(now,alerted,Eye,transform.forward,point,opponent.center,range,World,out estimate);
-            Sees=contact==CombatAwareness.Contact.Visible;
+            var lure=Watching?null:spells.Lure(Eye,contact==CombatAwareness.Contact.Visible?(point-Here).magnitude:16);
+            if(lure){
+                estimate=point=lure.transform.position;focus=lure.Center;
+                contact=CombatAwareness.Contact.Visible;
+            }
+            Sees=!lure&&contact==CombatAwareness.Contact.Visible;
+            bool locked=Sees||lure;
             if(contact!=CombatAwareness.Contact.Lost){
                 goal=estimate;memory=now+3.6f;
             }else if(player.Grounded&&player.Speed>1&&player.Crouch<.4f)
-                Hear(point,player.Sprinting?9:4.4f);
-            if(Sees){
+                Hear(point,(player.Sprinting?9:4.4f)*player.Factor("noise"));
+            if(locked){
                 if(Move==Throw&&age<.63f)throwAim=focus;
                 if(Move==Threat&&age>.19f&&Flat(point-Here).sqrMagnitude<.81f){
                     direction=-transform.forward;
@@ -231,15 +242,15 @@ namespace Boxsand
                 }
             }
             if(!Free&&Move!=Listen)return;
-            if(Sees&&!alerted){
+            if(locked&&!alerted){
                 alerted=true;heard=false;
                 Change(Alarm,.56f);nextAttack=now+.86f;return;
             }
             if(Move==Listen)return;
             float distance=Flat(goal-Here).magnitude;
             var toward=Flat(goal-Here).normalized;
-            if(Sees){
-                if(now>=nextDodge&&player.Aiming&&distance>2&&distance<8&&
+            if(locked){
+                if(!lure&&now>=nextDodge&&player.Aiming&&distance>2&&distance<8&&
                    Dot(player.transform.forward,-toward)>.9f&&body.isGrounded){
                     side=-side;
                     direction=Cross(up,toward)*side;
@@ -300,10 +311,17 @@ namespace Boxsand
             return Obstacle(leftTurn,.65f)?Quaternion.Euler(0,-70*side,0)*dir:leftTurn;
         }
 
+        float magicRate=1,magicLeft;
+        internal void MagicInfluence(Vector3 at,float amount,float duration)
+        {
+            if(duration>0){magicRate=amount;magicLeft=duration;}
+            else impulse=ClampMagnitude(impulse+Flat(Here-at).normalized*amount,16);
+        }
         void Update()
         {
             float dt=Min(.08f,Time.deltaTime);
             if(player.Suspended||dt<=0)return;
+            if(magicLeft>0){magicLeft-=dt;dt*=magicRate;if(dt<=0)return;}
             float now=Time.time;
             Rig.FadeHit(dt);
             if(flying)FlyStone(dt);
@@ -401,6 +419,9 @@ namespace Boxsand
                 float blend=(float)i/n;
                 var end=Lerp(priorTip,tip,blend);
                 var start=Inner(Lerp(priorHand,hand,blend),end);
+                if(spells.ClubHit(start,end,ClubRadius,Move==Swing?stats.swing:Move==Leap?stats.leap:stats.smash)){
+                    struck=true;return;
+                }
                 if(!Physics.CheckCapsule(start,end,ClubRadius,Player,QueryTriggerInteraction.Ignore)){
                     if(grazeStroke==zero&&Physics.CheckCapsule(start,end,ClubRadius+GrazeMargin,Player,QueryTriggerInteraction.Ignore)
                         &&!Physics.Linecast(Eye,player.transform.position+opponent.center,World,QueryTriggerInteraction.Ignore)){
@@ -439,6 +460,7 @@ namespace Boxsand
             Vector3 delta=(rockSpeed-.5f*Gravity*dt*up)*dt;
             rockSpeed-=up*(Gravity*dt);flight+=dt;
             if(Physics.SphereCast(stone.transform.position,.08f,delta.normalized,out var hit,delta.magnitude,World|Player,QueryTriggerInteraction.Ignore)){
+                if(hit.collider.TryGetComponent<Construct>(out var obj))obj.Damage(stats.stone);
                 if(hit.collider==opponent)HitPlayer(hit.point,rockSpeed,Flat(rockSpeed).normalized,2.5f,stats.stone,DamageCause.GoblinStone);
                 flying=false;
             }else stone.transform.position+=delta;

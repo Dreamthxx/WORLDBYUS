@@ -283,6 +283,7 @@ namespace Boxsand
             press |= pad?.rightTrigger.wasPressedThisFrame == true;
             held |= pad?.rightTrigger.isPressed == true;
             if (press || held) caster.Queue(book.Current,press);
+            else caster.ReleaseCharge();
         }
     }
 }

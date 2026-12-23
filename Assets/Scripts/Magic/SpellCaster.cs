@@ -13,7 +13,15 @@ namespace Boxsand.Magic
         OrbitCamera orbit;
         Vector3 aim;
         float cycle = .16f, nextCast, queuedUntil, lastShot = -1;
-        SpellRecipe queued;
+        SpellRecipe queued,charging;
+        float chargeStart,heldPower=1;
+        internal Vector3 AbilityAim=>aim;
+        public void ReleaseCharge()
+        {
+            if(charging==null)return;
+            heldPower=Mathf.Clamp01((Time.time-chargeStart)/2);
+            queued=charging;charging=null;queuedUntil=Time.time+.125f;
+        }
         public Vector2 Reticle { get; private set; }
         public bool OverTarget { get; private set; }
         public float Recovery => Mathf.Clamp01((nextCast - Time.time) / cycle);
@@ -31,13 +39,18 @@ namespace Boxsand.Magic
 
         public void Queue(SpellRecipe recipe, bool pressed)
         {
+            if(recipe.Scripted){
+                if(!pressed)return;
+                if(recipe.mode=="charge"){charging=recipe;chargeStart=Time.time;return;}
+                heldPower=1;
+            }
             if (!pressed && (Time.time < nextCast || recipe.nodes.Exists(n =>
                 n.rune is Rune.Field or Rune.Warp or Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter || n.motion == PathMode.Orbit))) return;
             queued = recipe;
             queuedUntil = Time.time + .125f;
         }
 
-        public void Cancel() => queued = null;
+        public void Cancel() => charging = queued = null;
 
         public void Aim()
         {
@@ -67,7 +80,9 @@ namespace Boxsand.Magic
             var at = actor.position + facing * OriginOffset;
             if (Physics.Linecast(actor.position + Vector3.up*(1.2f-motor.Drop), at, out var obstruction, world.SolidMask))
                 at = obstruction.point + obstruction.normal*.25f;
-            world.Cast(recipe, at, (aim - at).normalized, aim);
+            if(recipe.Scripted){
+                if(!world.CastScript(recipe,at,(aim-at).normalized,aim,heldPower)){nextCast=Time.time;return;}
+            }else world.Cast(recipe, at, (aim - at).normalized, aim);
             orbit.Recoil();
         }
 

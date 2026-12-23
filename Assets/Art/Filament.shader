@@ -18,7 +18,7 @@ Shader "Boxsand/Filament"
    half4 frag(Output i):SV_Target {
     float v=1-abs(i.uv.y*2-1);
     float core = pow(saturate(v),5);
-    return half4(i.color.rgb*(.38 + 4.6*core),saturate(v*1.8)*i.color.a);
+    return half4(i.color.rgb*(.52 + .80*core),saturate(v*1.8)*i.color.a);
    }
    ENDHLSL
   }

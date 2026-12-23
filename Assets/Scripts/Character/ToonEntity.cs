@@ -17,8 +17,12 @@ namespace Boxsand
         internal float Cutaway {get;private set;}
         // Only the actor's own material copies take the screen-door variant.
         // All layers of the robe discard the same pixels, including the hood.
-        internal void RevealBehind(float amount)
+        float occlusion,concealed;
+        internal void RevealBehind(float amount){occlusion=amount;Fade();}
+        internal void Conceal(float amount){concealed=amount;Fade();}
+        void Fade()
         {
+            float amount=Mathf.Max(occlusion,.81f*concealed);
             amount=Mathf.Round(Mathf.Clamp01(amount)*16)/16;
             if(amount==Cutaway)return;
             foreach(var paint in paints.Values){
@@ -80,11 +84,11 @@ namespace Boxsand
                 if(source.name=="Hood")parts=Mathf.Min(2,parts);
                 pieces.Add((source,parts,cloth));
             }
-            Visible.Add(this);
+            Visible.Add(this);Fade();
         }
         void OnDisable()
         {
-            Cutaway=0;
+            occlusion=Cutaway=0;
             Visible.Remove(this);
             foreach(var (source,colors,filter,mesh) in saved){
                 if(source)source.sharedMaterials=colors;

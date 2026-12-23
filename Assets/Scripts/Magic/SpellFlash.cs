@@ -42,7 +42,9 @@ namespace Boxsand.Magic
             var main = sparks.main;
             main.startColor = tint;
             main.startSpeed = new ParticleSystem.MinMaxCurve(2, Mathf.Max(3, size*5));
-            sparks.Emit(laser ? 6 : 18);
+            main.startLifetime=new ParticleSystem.MinMaxCurve(.09f,.24f);
+            main.startSize=new ParticleSystem.MinMaxCurve(.028f,.092f);
+            sparks.Emit(laser ? 4 : size<.45f ? 4 : 12);
             Update();
         }
 
@@ -76,7 +78,7 @@ namespace Boxsand.Magic
                 line.startColor = line.endColor = c;
             }
             if (!beam) line.transform.localScale = Vector3.one * width * (1-(1-t)*(1-t));
-            line.widthMultiplier = (beam ? width*1.85f : strike ? .125f : .18f) * (1-t);
+            line.widthMultiplier = (beam ? width*1.24f : strike ? .085f : Mathf.Min(.105f,width*.12f)) * (1-t);
             if (t >= 1) gameObject.SetActive(false);
         }
     }

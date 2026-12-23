@@ -86,6 +86,9 @@ namespace Boxsand.Magic
         internal void Shift(Vector3 delta)
         {
             lastStep+=delta;
+            foreach(var cast in casts)cast.offset+=delta;
+            shapes.Shift(delta);
+            foreach(var p in placements)if(p.Alive)p.transform.position+=delta;
             foreach(var b in active)b.Shift(delta);
             for(int i=0;i<timers.Count;i++){
                 var item=timers[i];item.frame.at+=delta;item.frame.aim+=delta;timers[i]=item;
@@ -103,6 +106,7 @@ namespace Boxsand.Magic
 
         void Start()
         {
+            InitMagic();
             // Warm the pool before the first fan or impact.
             for (int i = 0; i < Mathf.Min(12,maxBodies); i++)
             {
@@ -126,6 +130,7 @@ namespace Boxsand.Magic
 
         public void Clear()
         {
+            ClearMagic();
             foreach (var b in active) Return(b);
             active.Clear();
             timers.Clear();
@@ -143,6 +148,7 @@ namespace Boxsand.Magic
 
         public void Cast(SpellRecipe recipe, Vector3 muzzle, Vector3 forward, Vector3 aim)
         {
+            if(recipe.Scripted){CastScript(recipe,muzzle,forward,aim,1);return;}
             echo = lastSpell;
             if (!recipe.nodes.Exists(n => n.rune == Rune.Echo)) lastSpell = recipe;
             Record("시전  ·  " + recipe.title);
@@ -156,6 +162,7 @@ namespace Boxsand.Magic
 
         public void Signal(Rune kind)
         {
+            if(kind==Rune.OnMove)Notify("on_move");else if(kind==Rune.Signal)Notify("on_signal");
             int count = active.Count;
             for (int i = 0; i < count; i++)
                 if (!active[i].dead && active[i].frozen <= 0) Fire(active[i], kind);
@@ -180,7 +187,7 @@ namespace Boxsand.Magic
             Hits++;
             Chain = ChainLife > 0 ? Chain + 1 : 1;
             lastHit = Time.time;
-            target.Strike(direct);
+            target.Strike(direct,direction);
             effects.Confirm(target.Mobile?point:target.Point, color, direct, target.Mobile,direction);
             Struck?.Invoke(target, direct);
         }
@@ -193,6 +200,7 @@ namespace Boxsand.Magic
             var at=contact.point;
             var hit=contact.collider;
             var color=node.aspect;
+            if(hit.TryGetComponent<Construct>(out var placed))placed.Damage(14);
             var target = hit.GetComponentInParent<TrainingTarget>();
             Layer surface=target?Layer.Metal:Layer.Rock;
             if(!target && hit.gameObject.layer==4)surface=Layer.Water;
@@ -208,6 +216,7 @@ namespace Boxsand.Magic
         {
             if (b.dead) return;
             b.dead = true;
+            ScriptContact(b,b.Position,true);
             Fire(b, Rune.Expire);
             foreach (var extra in b.injections) Children(extra.recipe, extra.node, Context(b));
             if (b.Field)
@@ -257,6 +266,7 @@ namespace Boxsand.Magic
                 lastStep = player.position;
                 Signal(Rune.OnMove);
             }
+            StepMagic(Mathf.Min(Time.deltaTime,.1f));
             int steps = Mathf.Clamp(Mathf.CeilToInt(Time.deltaTime * 60), 1, 6);
             float dt = Mathf.Min(Time.deltaTime, .1f) / steps;
             for (int step = 0; step < steps; step++) Simulate(dt);
@@ -265,6 +275,7 @@ namespace Boxsand.Magic
 
         void OnDisable()
         {
+            ClearMagic();
             if(effects && effects.Audio!=null)Sounds.Clear();
         }
 

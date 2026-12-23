@@ -119,7 +119,7 @@ namespace Boxsand.Magic
         {
             glow.transform.position = at;
             glow.color = SpellVisual.Tint(style);
-            glow.intensity = 6;
+            glow.intensity = 2.4f;
             glow.enabled = true;
         }
 

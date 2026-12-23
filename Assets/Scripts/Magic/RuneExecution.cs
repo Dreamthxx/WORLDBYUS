@@ -95,6 +95,7 @@ namespace Boxsand.Magic
                     Sounds.Play(SoundEvent.Blast,f.at,n);
                     effects.Explosion(f.at, n.aspect, n.Radius);
                     Contact?.Invoke(f.at,f.forward,n);
+                    ImpactPlacements(f.at,n.Radius);
                     Exploded?.Invoke(f.at,n.Radius,n.aspect);
                     foreach (var t in TrainingTarget.All)
                         if (Vector3.Distance(t.Point, f.at) < n.Radius + .75f) Strike(t, false, n.aspect,t.Point,t.Point-f.at);

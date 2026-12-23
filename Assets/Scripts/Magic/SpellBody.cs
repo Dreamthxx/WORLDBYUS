@@ -7,6 +7,11 @@ namespace Boxsand.Magic
     public sealed class SpellBody : MonoBehaviour
     {
         [SerializeField] SpellVisual visual;
+        internal Material CoreMaterial=>visual.CoreMaterial;
+        internal LuaCast script;
+        internal int handle;
+        internal AbilityCommand physicsSpec;
+        internal float rate=1,rateLeft;
         internal SpellRecipe recipe;
         internal Inscription node;
         internal Vector3 direction, previous, aim, pivot;
@@ -65,6 +70,7 @@ namespace Boxsand.Magic
             memory.Clear();
             injections.Clear();
             pierced.Clear();
+            script=null;handle=0;physicsSpec=default;rate=1;rateLeft=0;
             recipe = null;
             node = null;
             gameObject.SetActive(false);
@@ -73,6 +79,7 @@ namespace Boxsand.Magic
         internal void Tick(SpellWorld world, float dt)
         {
             previous = Position;
+            if(rateLeft>0){rateLeft-=dt;dt*=rate;if(dt<=0)return;}
             if (frozen > 0)
             {
                 frozen -= dt;
@@ -123,6 +130,10 @@ namespace Boxsand.Magic
                     direction = velocity.normalized;
                     break;
             }
+            if(physicsSpec.power>0){
+                var v=physicsSpec.BodyStep(direction*speed,dt);
+                speed=v.magnitude;direction=v.normalized;
+            }
             Vector3 next = Position + direction * (speed * dt);
             if (node.motion == PathMode.Orbit)
             {
@@ -142,11 +153,13 @@ namespace Boxsand.Magic
                 var kind=node.motion==PathMode.Ricochet || rebounds>0 ? SoundEvent.Bounce :
                     node.motion==PathMode.Pierce || passes>0 ? SoundEvent.Pierce : SoundEvent.Hit;
                 world.Impact(hit,node,direction,this,kind);
+                world.ScriptContact(this,hit.point,false);
                 world.Fire(this, Rune.Hit, point:hit.point);
                 if (node.motion == PathMode.Ricochet || rebounds>0)
                 {
                     if (rebounds>0) rebounds--;
                     direction = Vector3.Reflect(direction, hit.normal);
+                    if(physicsSpec.power>0)speed*=physicsSpec.spin;
                     world.Fire(this, Rune.Bounce);
                     return;
                 }

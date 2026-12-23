@@ -242,7 +242,7 @@ namespace Boxsand
                 var recipe = book.Equipped(i);
                 var color = Accent(recipe);
                 tile.glyph.Set(SpellGlyph.Shape(recipe),color);
-                if(on)equipped.text=recipe.title+"    ·    "+Hint(recipe);
+                if(on)equipped.text=recipe.title+"    ·    "+(recipe.Scripted?recipe.description:Hint(recipe));
                 tile.box.EnableInClassList("active",on);
                 tile.box.MarkDirtyRepaint();
                 tile.fill.style.backgroundColor = color;
@@ -262,6 +262,38 @@ namespace Boxsand
             };
         }
 
+        readonly VisualElement[] objectBars=new VisualElement[4];
+        readonly HealthBar[] objectFills=new HealthBar[4];
+        readonly Label[] objectValues=new Label[4];
+        void DrawConstructs(Vector2 size)
+        {
+            var view=caster.View;
+            var live=world.Placements;
+            for(int i=0;i<live.Count;i++){
+                var obj=live[i];
+                var box=objectBars[i];
+                bool show=obj.Alive&&(controls.Readouts||obj.showUntil>Time.time);
+                Vector3 pos=default;
+                if(show){
+                    var top=obj.Center+Vector3.up*(obj.box.size.y*.5f+.24f);
+                    pos=view.WorldToViewportPoint(top);
+                    show=pos.z>view.nearClipPlane&&pos.x>0&&pos.x<1&&pos.y>0&&pos.y<1&&
+                        (!Physics.Linecast(view.transform.position,top,out var hit,1,QueryTriggerInteraction.Ignore)||hit.collider==obj.box);
+                }
+                if(!show){if(box!=null&&box.style.display.value!=DisplayStyle.None)Display(box,false);continue;}
+                if(box==null){
+                    box=objectBars[i]=Box(hud,"constructHP");box.pickingMode=PickingMode.Ignore;
+                    objectValues[i]=Text(box,"","constructValue");
+                    var track=Box(box,"constructTrack");var loss=Box(track,"damageLoss");
+                    var fill=Box(track,"resourceFill");fill.style.backgroundColor=(Color)new Color32(206,98,78,255);
+                    objectFills[i]=new HealthBar(fill,loss);
+                }
+                Display(box,true);Display(objectValues[i],controls.Readouts);
+                if(controls.Readouts)objectValues[i].text=$"{obj.hp:0}/{obj.maxHp:0}";
+                objectFills[i].Update(obj.hp,obj.maxHp);
+                box.style.translate=new Translate(Mathf.Round(pos.x*size.x-34),Mathf.Round((1-pos.y)*size.y-24));
+            }
+        }
         void DrawHealth(Vector2 size)
         {
             var v=caster.Motor.Vitals;
@@ -365,7 +397,7 @@ namespace Boxsand
             if (lastSlot != book.Slot || experimentBar!=book.Experimenting || displayedSpell!=book.Current) SelectSlot();
             float now = Time.unscaledTime;
             var size = new Vector2(hud.resolvedStyle.width, hud.resolvedStyle.height);
-            DrawHealth(size);
+            DrawHealth(size);DrawConstructs(size);
             Vector2 point = caster.Reticle;
             cross.style.left = point.x*size.x/Screen.width - 36;
             cross.style.top = (1-point.y/Screen.height)*size.y - 36;
@@ -385,7 +417,8 @@ namespace Boxsand
                 pop.label.style.scale = new Scale(Vector3.one*(1+.31f*Mathf.Exp(-t*10)));
             }
             var active = belt[book.Slot];
-            active.fill.style.width = Length.Percent((1-caster.Recovery)*100);
+            float reload=book.Current.Approved?Mathf.Clamp01(world.Remaining(book.Current)/book.Current.permit.cooldown):caster.Recovery;
+            active.fill.style.width = Length.Percent((1-reload)*100);
             active.box.style.scale = new Scale(Vector3.one*(1-.045f*Mathf.Exp(-(now-switchTime)*18)));
             dashBar.style.width = Length.Percent(100*caster.Motor.DashReady);
             Display(chain,world.ChainLife>0);
@@ -411,8 +444,8 @@ namespace Boxsand
             chainCount.text = $"{world.Chain}   COMBO";
             dashLabel.text = !vitals.CanDash?"기력 부족":caster.Motor.DashReady >= 1 ? "Q   대시" : "회복 중";
             Display(history,controls.Readouts);
-            if (controls.Readouts) history.text = world.History + (gate && gate.Exploring?"\nR   시전 정리      P   일시 정지      T   감속":"\nR   초기화      P   일시 정지      T   감속");
-            notice.text = shownEnemy&&shownEnemy.Health==0 ? "승리    R  다시 시작    F6  종료" :
+            if (controls.Readouts) history.text = world.AbilityLog + world.History + (gate && gate.Exploring?"\nR   시전 정리      P   일시 정지      T   감속":"\nR   초기화      P   일시 정지      T   감속");
+            notice.text = world.AbilityNotice!=null ? world.AbilityNotice : shownEnemy&&shownEnemy.Health==0 ? "승리    R  다시 시작    F6  종료" :
                 world.Limited ? "실행 한도 도달    R  초기화" :
                 controls.Paused ? "일시 정지    .  한 프레임    P  재개" :
                 gate && gate.Hint!=null ? gate.Hint :
@@ -441,7 +474,7 @@ namespace Boxsand
             Key("우클릭  /  C","조준 / 앉기·공중 급강하");
             Key("휠 · 1 – 5  /  E","슬롯 선택  /  직전 슬롯");
             Key("F  /  R","수동 발동  /  초기화");
-            Key("Tab","마법 공방");
+            Key("Tab","능력 공방");
             Key("T  /  P  /  .","감속  /  정지  /  한 프레임");
             Key("F6  /  Shift + F6","고블린 소환·종료  /  순찰 관찰");
             Key("F7  /  M","월드 선택·복귀  /  탐사 지도");

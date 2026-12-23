@@ -23,12 +23,12 @@ namespace Boxsand.Magic
         readonly int[] models=new int[25];
         readonly Op[] types=new Op[25];
         bool watches,grounded,dashing;
-        int tracked;
+        int tracked,link;
         readonly bool[] live=new bool[25];
         internal void ResetSystems(){
             Array.Clear(actors,0,actors.Length);Array.Clear(cells,0,cells.Length);
             Array.Clear(models,0,models.Length);Array.Clear(live,0,live.Length);
-            Array.Clear(types,0,types.Length);tracked=0;watches=false;
+            Array.Clear(types,0,types.Length);tracked=link=0;watches=false;
         }
         internal int Remember(TrainingTarget t){
             for(int i=0;i<actors.Length;i++){
@@ -44,6 +44,13 @@ namespace Boxsand.Magic
             grounded=world.Measure(this,0,"grounded")>0;dashing=world.Measure(this,0,"dash")>0;
         }
         void DispatchChanges(){
+            if(link!=0&&world.Durability(this,link)<=0){
+                // Deliver the break event once, even when the owner supplied no tick handler.
+                int lost=link;
+                live[lost]=false;
+                Call(vm.Globals.Get("on_break"),lost);
+                if(link==lost){stopping=true;return;}
+            }
             if(!watches)return;
             bool down=world.Measure(this,0,"grounded")>0,dash=world.Measure(this,0,"dash")>0;
             if(down&&!grounded)Signal("on_land");
@@ -84,7 +91,7 @@ namespace Boxsand.Magic
             Bind("stat",a=>{
                 int h=Handle(a,0);
                 string key=a[1].String;
-                if(key is not ("hp" or "grounded" or "dash" or "stamina" or "flight" or "ice" or "shock" or "alive" or "sees"))
+                if(key is not ("hp" or "grounded" or "dash" or "stamina" or "flight" or "ice" or "shock" or "alive" or "sees" or "heat" or "charge" or "mass" or "clock" or "rate" or "blocked"))
                     throw Fault("알 수 없는 측정값");
                 return N(world.Measure(this,h,key));
             });
@@ -116,7 +123,7 @@ namespace Boxsand.Magic
             });
             Bind("kick",a=>{
                 int h=Handle(a,0);
-                if(h>0&&types[h]!=Op.Bolt)throw Fault("kick은 시전자, 적, 투사체에만 적용됩니다");
+                if(h>0&&types[h] is not (Op.Spawn or Op.Bolt))throw Fault("충격에는 물리 객체가 필요합니다");
                 return Submit(new AbilityCommand{op=Op.Kick,id=h,direction=Limited(a,1,18)});
             });
             Bind("flow",a=>Submit(new AbilityCommand{op=Op.Flow,at=Point(a),radius=Num(a,3,.1f,3),
@@ -127,9 +134,20 @@ namespace Boxsand.Magic
             Bind("figure",a=>Submit(new AbilityCommand{op=Op.Figure,at=Point(a),model=Index(a,3,1,4),
                 duration=Num(a,4,.1f,Lifetime-age+.001f),spin=Num(a,5,-720,720,0)}));
             Bind("follow",a=>{
-                int h=Index(a,0,1,24),to=Handle(a,1);
+                int h=Index(a,0,0,24),to=Handle(a,1);
+                if(h==0){
+                    if(to<=0||types[to]!=Op.Spawn)throw Fault("신체 연결에는 물리 객체가 필요합니다");
+                    return Submit(new AbilityCommand{op=Op.Follow,id=0,count=to,direction=Limited(a,2,3)});
+                }
                 if(types[h]!=Op.Figure||to==h||to>0&&types[to]==Op.Figure)throw Fault("figure는 시전자, 적, 투사체 또는 설치물만 추적합니다");
                 return Submit(new AbilityCommand{op=Op.Follow,id=h,count=to,direction=Limited(a,2,5)});
+            });
+            Bind("offset",a=>{
+                int h=Index(a,0,1,24);
+                if(models[h]==0)throw Fault("모델 ID가 필요합니다");
+                var model=Plan(models[h]);
+                return Submit(new AbilityCommand{op=Op.Offset,id=h,count=Index(a,1,1,model.count),
+                    direction=Limited(a,2,1),duration=Num(a,5,0,4,0)});
             });
             Bind("pose",a=>{
                 int h=Index(a,0,1,24);
@@ -137,7 +155,7 @@ namespace Boxsand.Magic
                 int j=Index(a,1,1,Plan(models[h]).count);
                 var joint=Plan(models[h]).parts[j];
                 if(joint.frequency>0)throw Fault("수동 관절 주파수를 0으로 설정하세요");
-                return Submit(new AbilityCommand{op=Op.Pose,id=h,count=j,power=Num(a,2,joint.low,joint.high)});
+                return Submit(new AbilityCommand{op=Op.Pose,id=h,count=j,power=Num(a,2,joint.low,joint.high),duration=Num(a,3,0,4,0)});
             });
             Bind("ribbon",a=>{
                 var axis=Vec(a,3).normalized;

@@ -12,47 +12,44 @@ public static class AbilityChecks
         if(!System.IO.Directory.Exists(path))path=System.IO.Path.GetFullPath("../../../Build/AbilityAI");
         using(var generator=new AbilityGenerator(path)){
             try{
-                string input,raw;
-                if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-objectOnly")<0){
-                    input="시전하면 기력을 쓰고 체력을 10 회복한 다음, 1초 후에 한 번 더 5 회복해 줘.";
-                    raw=await generator.Request("",input,default);
-                    Debug.Log("ABILITY_CHECK generated "+raw);
-                    var recipe=AbilityGenerator.Parse(raw,input);
-                    var trial=AbilityTrial.Run(recipe);
-                    Debug.Log("ABILITY_CHECK local "+trial.result.Details);
-                    if(trial.result.healing!=15)throw new Exception("expected 15 healing");
-                    input="체력 80인 서리 포탑을 설치해줘. 시간이 지나도 사라지지 않고 적을 자동으로 조준해서 서리탄을 발사해.";
-                    string original=input;
+                async System.Threading.Tasks.Task Verify(string prompt,Action<SpellRecipe,AbilityReport> check,string output=null){
+                    string input=prompt;
                     for(int attempt=0;attempt<2;attempt++){
-                        raw=await generator.Request("",input,default);
-                        Debug.Log("ABILITY_CHECK turret "+raw);
+                        string raw=await generator.Request("",input,default);
+                        Debug.Log("ABILITY_CHECK generated "+raw);
                         try{
-                            recipe=AbilityGenerator.Parse(raw,original);
-                            var turret=AbilityTrial.Run(recipe).result;
-                            AbilityGenerator.VerifyIntent(original,recipe,turret);
-                            if(turret.durability!=80||turret.damage<=0)throw new Exception("local sentry");
-                            break;
+                            var recipe=AbilityGenerator.Parse(raw,prompt,local:true);
+                            var r=AbilityTrial.Run(recipe).result;
+                            AbilityGenerator.VerifyIntent(prompt,recipe,r);
+                            check(recipe,r);
+                            if(output!=null)System.IO.File.WriteAllText(output,raw);
+                            Debug.Log("ABILITY_CHECK local "+r.Details);
+                            return;
                         }catch(Exception e)when(attempt==0){
+                            Debug.Log("ABILITY_CHECK repair "+e.Message);
                             input+="\nRepair this failed program:\n"+raw+"\nValidation: "+e.Message;
                         }
                     }
                 }
-                input="나무 손잡이에 황동 테두리를 두른 쇠망치를 캐릭터 앞에 2초 띄우고, 사라질 때 불씨가 튀도록 만들어줘. 직접 모양을 설계해줘.";
-                string request=input;
-                for(int attempt=0;attempt<2;attempt++){
-                    raw=await generator.Request("",request,default);
-                    Debug.Log("ABILITY_CHECK local design "+raw);
-                    try{
-                        var custom=AbilityGenerator.Parse(raw,input);
-                        var art=AbilityTrial.Run(custom).result;
-                        AbilityGenerator.VerifyIntent(input,custom,art);
-                        if(art.triangles<=0||art.particles==0)throw new Exception("use design, figure and emit");
-                        System.IO.File.WriteAllText("Logs/GeneratedObject.lua",raw);
-                        Debug.Log("ABILITY_CHECK local model triangles "+art.triangles+" particles "+art.particles);
-                        break;
-                    }catch(Exception e)when(attempt==0){
-                        request+="\nRepair this failed program:\n"+raw+"\nValidation: "+e.Message;
+                if(Array.IndexOf(Environment.GetCommandLineArgs(),"-controlsOnly")>=0){
+                    await Verify("탑승하여 직접 운전하고 좌클릭으로 공격 가능한 탱크를 만들어 줘.",(s,r)=>{
+                        if(!r.linked||!r.driven||!r.manualFire)throw new Exception("local controls");
+                        Debug.Log($"ABILITY_CHECK local controls {r.linked} {r.driven} {r.manualFire} {r.triangles} tris");
+                    });
+                }else{
+                    if(Array.IndexOf(Environment.GetCommandLineArgs(),"-objectOnly")<0){
+                        await Verify("시전하면 기력을 쓰고 체력을 10 회복한 다음, 1초 후에 한 번 더 5 회복해 줘.",(s,r)=>{
+                            if(Boxsand.SpellGlyph.Design(s)==null)throw new Exception("missing local icon");
+                            if(r.healing!=15)throw new Exception("expected 15 healing");
+                        });
+                        await Verify("체력 80인 서리 포탑을 설치해줘. 시간이 지나도 사라지지 않고 적을 자동으로 조준해서 서리탄을 발사해.",(s,r)=>{
+                            if(r.durability!=80||r.damage<=0)throw new Exception("local sentry");
+                        });
                     }
+                    await Verify("나무 손잡이에 황동 테두리를 두른 쇠망치를 캐릭터 앞에 2초 띄우고, 사라질 때 불씨가 튀도록 만들어줘. 직접 모양을 설계해줘.",(s,r)=>{
+                        if(r.triangles<=0||r.particles==0)throw new Exception("use design, figure and emit");
+                        Debug.Log("ABILITY_CHECK local model triangles "+r.triangles+" particles "+r.particles);
+                    },"Logs/GeneratedObject.lua");
                 }
                 Debug.Log("ABILITY_CHECK local passed");
                 result=0;
@@ -60,9 +57,129 @@ public static class AbilityChecks
         }
         UnityEditor.EditorApplication.Exit(result);
     }
+    static void CheckCloud()
+    {
+        var ids=new[]{"gpt-6-luna","gpt-6.1-terra","gpt-6.1-sol"};
+        for(int i=0;i<ids.Length;i++){
+            using var client=new AbilityGenerator("",i);
+            string json=client.CloudRequest("test");
+            if(!json.Contains("\"model\":\""+ids[i]+"\"")||!json.Contains("\"effort\":\"low\"")||
+                !json.Contains("\"max_output_tokens\":6144")||!json.Contains("\"store\":false")||
+                AbilityGenerator.ModelIndex(ids[i])!=i)throw new Exception("cloud settings "+ids[i]);
+        }
+        if(AbilityGenerator.ModelIndex("retired")!=0)throw new Exception("unknown model preference");
+        void Reject(string json,string hint){
+            try{AbilityGenerator.Extract(json,true);}
+            catch(InvalidOperationException e)when(e.Message.Contains(hint)){return;}
+            throw new Exception("expected cloud diagnostic "+hint);
+        }
+        Reject("{\"status\":\"incomplete\",\"incomplete_details\":{\"reason\":\"max_output_tokens\"},\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"function on_cast(\"}]}]}","출력 한도");
+        Reject("{\"status\":\"incomplete\",\"incomplete_details\":{\"reason\":\"content_filter\"}}","콘텐츠 필터");
+        Reject("{\"status\":\"failed\",\"error\":{\"code\":\"model_not_found\"}}","접근 권한");
+        Reject("{\"status\":\"completed\",\"output\":[{\"content\":[{\"type\":\"refusal\"}]}]}","거절");
+        Reject("{\"status\":\"completed\",\"output\":[{\"type\":\"reasoning\"}]}","코드가 없습니다");
+        string parts="{\"status\":\"completed\",\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"fun\"},{\"type\":\"output_text\",\"text\":\"ction\"}]}]}";
+        if(AbilityGenerator.Extract(parts,true)!="function"||
+           AbilityGenerator.Extract("{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}",false)!="ok")
+            throw new Exception("response text assembly");
+        Debug.Log("ABILITY_CHECK three cloud models and response diagnostics passed");
+    }
+    static void CheckLanguage()
+    {
+        var file=System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath,"../기술언어.md"));
+        // The batch probe runs from Temp/AbilityBuild/UnityProbe.
+        if(!System.IO.File.Exists(file))file=System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath,"../../../../기술언어.md"));
+        var doc=System.IO.File.ReadAllText(file).Replace("\r","");
+        if(!doc.Contains(AbilityGenerator.ControlExample.Replace("\r",""))||!doc.Contains(LuaCast.Manual.Replace("\r",""))||!doc.Contains(AbilityExamples.CrawlerCode.Replace("\r","")))
+            throw new Exception("기술언어.md의 명령 명세 또는 전차 예제를 갱신하세요.");
+        if(!AbilityGenerator.CloudGuide.Contains(LuaCast.Manual)||AbilityGenerator.CloudGuide.Contains(AbilityExamples.CrawlerCode))
+            throw new Exception("GPT must receive the full language without a preset program");
+        CheckCloud();
+        var samples=System.Text.RegularExpressions.Regex.Matches(doc,@"(?s)```lua\n(.*?)\n```");
+        if(samples.Count<4)throw new Exception("기술언어.md 예제 누락");
+        foreach(System.Text.RegularExpressions.Match sample in samples){
+            var recipe=AbilityExamples.Make("문서","실행 예제","active",sample.Groups[1].Value,Aspect.Arcane);
+            var report=AbilityTrial.Run(recipe).result;
+            if(recipe.lua.Contains("delta(b,'charge'")&&(report.changed==0||report.distance<1))
+                throw new Exception("documented charge transfer did not reach world matter");
+        }
+        Debug.Log($"ABILITY_CHECK language manual and {samples.Count} programs passed");
+    }
+    static void CheckActions()
+    {
+        void Expect(string prompt,string lua,bool valid){
+            var recipe=AbilityExamples.Make("test",prompt,"active",lua,Aspect.Wind);
+            var report=AbilityTrial.Run(recipe).result;
+            try{AbilityGenerator.VerifyIntent(prompt,recipe,report);}
+            catch(InvalidOperationException)when(!valid){return;}
+            if(!valid)throw new Exception("false promise accepted "+prompt);
+        }
+        Expect("적 조종","function on_cast() kick(-1,1,0,0) end",false);
+        Expect("적 조종","function on_cast() local h=mobile_target(0,0,0,12) if h then possess(h,8) end end",true);
+        Expect("본체와 분신 회전","function on_cast() spawn(0,0,0,'decoy',10,2) spin(0,360,1) end",false);
+        Expect("본체와 분신 회전",AbilityExamples.Veil().lua,true);
+        foreach(string command in new[]{"lift(","spin(","dash(","durability(","state('visibility'","'decoy'"})
+            if(!AbilityGenerator.CloudGuide.Contains(command))throw new Exception("model missing "+command);
+        var combo=AbilityGenerator.Parse("\uFEFF-- 바람의 장막 | 분신과 함께 회전하며 적을 띄웁니다 | Active | Wind\n"+AbilityExamples.Veil().lua,"분신과 함께 회전");
+        var combined=AbilityTrial.Run(combo).result;
+        AbilityGenerator.VerifyIntent(combo.prompt,combo,combined);
+        if(!combined.conceals||!combined.spinSelf||!combined.spinClone||!combined.requestsLift)
+            throw new Exception("combo actions");
+        Debug.Log("ABILITY_CHECK clone, spin, conceal and lift contract passed");
+        foreach(bool live in new[]{true,false}){
+            string api=live?"forward":"initial_forward";
+            Expect("전방 연속 발사","function on_cast() every(0.5,4,function() local x,y,z=muzzle() local a,b,c="+api+"() bolt(x,y,z,a,b,c,22,0.2,2,'Fire') end) end",live);
+        }
+        Expect("직접 발사","function on_cast() capture('primary',1) local q=input('primary') bolt(0,1,0,0,0,1,20,0.1,1,'Fire') end",false);
+        Expect("직접 발사","function on_cast() capture('primary',1) end function on_tick(dt,t) if input('primary')>0 then beam(0,1,0,0,0,1,0.1,'Fire') finish() end end",true);
+        Expect("적 조종","function on_cast() capture('move',1) end function on_tick() local h=mobile_target(0,0,0,12) if h then velocity(h,input('x'),0,input('z')) end end",true);
+        Expect("적 조종","function on_cast() capture('move',1) local x=input('x') velocity(-1,1,0,0) end",false);
+        Debug.Log("ABILITY_CHECK possession, spin, retargeting and false promises passed");
+    }
     public static void Run()
     {
         try{
+            CheckLanguage();
+            var scout=AbilityTrial.Run(AbilityExamples.Scout()).result;
+            if(scout.skins!=1||!scout.Ran(Op.Motion)||!scout.Ran(Op.Bone)||scout.damage<=0)throw new Exception("scout simulation");
+            var gun=AbilityTrial.Run(AbilityExamples.Artillery()).result;
+            if(!gun.manualFire||!gun.Ran(Op.Offset))throw new Exception("artillery simulation");
+            var material=AbilityExamples.Make("물질 표본","검사","active",@"
+function on_cast()
+ matter(0,0,0,'Water',1,24,'Pool',1,5)
+ alter(0,0,0,1,'Charge',1)
+ local m,t,x,y,z,q=sample(0,0,0)
+ if m~='Water' or t~=24 or q~=1 then heal(500) end
+ after(3.1,function()
+  local a,b,c,d,e,f=sample(0,0,0)
+  if f~=0 then heal(500) end
+  alter(0,0,0,1,'Cool',-40)
+  local ice,temperature=sample(0,0,0)
+  if ice~='Ice' or temperature~=-40 then heal(500) end
+ end)
+end",Aspect.Storm);
+            AbilityTrial.Run(material);
+            Debug.Log("ABILITY_CHECK charge expiry and freezing passed");
+            var crawler=AbilityExamples.Crawler();
+            var rig=AbilityTrial.Run(crawler);
+            Debug.Log($"ABILITY_CHECK composed inputs {rig.result.linked} {rig.result.driven} {rig.result.manualFire} {rig.result.Details}");
+            if(!rig.result.linked||!rig.result.driven||!rig.result.manualFire||rig.result.damage<=0)throw new Exception("composed controls");
+            AbilityGenerator.VerifyIntent("탑승하여 공격가능한 탱크",crawler,rig.result);
+            const string longTitle="체력 80인 서리 포탑을 설치해줘. 시간이 지나도 사라지지 않고 적을 자동으로 조준해서 서리탄을 발사해.";
+            var echoed=AbilityGenerator.Parse(longTitle+" | 서리 포탑 | active | Frost\n"+AbilityExamples.Sentry().lua,longTitle,local:true);
+            if(echoed.title.Length>32||echoed.prompt!=longTitle)throw new Exception("echoed title");
+            AbilityGenerator.VerifyIntent(longTitle,echoed,AbilityTrial.Run(echoed).result);
+            var marked=AbilityGenerator.Parse("-- 별 | 회복 | active | Wind\n-- requires: heal\n-- icon: 27 81 d7 8d 27 / 86 89\nfunction on_cast() heal(2) end","회복");
+            var copy=JsonUtility.FromJson<SpellRecipe>(JsonUtility.ToJson(marked.Clone()));
+            var mark=Boxsand.SpellGlyph.ReadMark(copy.lua);
+            if(mark==null||mark.Length!=2||mark[0][2]!=new Vector2(13,7)||
+                AbilityTrial.Run(copy).result.healing!=2)throw new Exception("icon round trip");
+            foreach(var bad in new[]{"00 ff","07 08 09 0a","xy ff aa bb","00 ff / 55 aa / 11 ee / 11 ee / 66 77"}){
+                copy.lua="-- icon: "+bad+"\nfunction on_cast() heal(1) end";
+                if(Boxsand.SpellGlyph.ReadMark(copy.lua)!=null||Boxsand.SpellGlyph.Design(copy)==null)
+                    throw new Exception("icon fallback "+bad);
+            }
+            Debug.Log("ABILITY_CHECK spell icon round trip and fallback");
             foreach(var art in new[]{AbilityExamples.Ballista(),AbilityExamples.Wings()}){
                 var run=AbilityTrial.Run(art);run.Approve(art);
                 if(run.result.triangles<=0||run.result.particles==0||run.result.damage<=0)throw new Exception("design "+art.title);
@@ -119,7 +236,18 @@ function on_cast()
 end",Aspect.Wind);
             var pose=AbilityTrial.Run(axes).result;
             if(pose.triangles!=8||!pose.Ran(Op.Follow)||!pose.Ran(Op.Pose))throw new Exception("manual pose");
+            axes.lua=@"function on_cast()
+ local x,y,z,a,b,c=solve(0,0.6,0,0,1,0,0.5,0.5)
+ if abs(distance(x,y,z,0,0,0)-0.5)>0.001 or abs(distance(x,y,z,a,b,c)-0.5)>0.001 or abs(b-0.6)>0.001 then heal(500) end
+ heal(1)
+end";
+            AbilityTrial.Run(axes);
             foreach(var invalid in new[]{
+                "function design() model(1) skin('goblin',0) joint(1,0,0,0,0,0,1,0,-90,90,0,0) socket(1,'unknown',0,0,0) end function on_cast() heal(1) end",
+                "function design() model(1) bevel(0,'iron',0,0,0,1,0.1,1,0.09) end function on_cast() heal(1) end",
+                "function design() model(1) skin('goblin',0) end function on_cast() for i=1,3 do figure(i,0,0,1,2,0) end end",
+                "function design() model(1) oval(0,'jade',0,0,0,1,1,1,8) end function on_cast() local h=figure(0,0,0,1,2,0) animate(h,'Idle',1,0) end",
+                "function design() model(1) block(1,'iron',0,0,0,1,1,1) end function on_cast() heal(1) end",
                 "function design() model(1) heal(1) end function on_cast() heal(1) end",
                 "function design() model(1) symmetry(16,1) curve(0,'ink',0,0,0,1,0,0,0,2,0,1,1,16) end function on_cast() heal(1) end",
                 "function on_cast() figure(0,0,0,4,1) end","function on_cast() put(65,1) end",
@@ -129,6 +257,7 @@ end",Aspect.Wind);
                 throw new Exception("design limits "+invalid);
             }
             Debug.Log("ABILITY_CHECK sensors, events, design limits passed");
+            CheckActions();
             var seed=AbilityExamples.Gravity();
             var trial=AbilityTrial.Run(seed);
             trial.Approve(seed);

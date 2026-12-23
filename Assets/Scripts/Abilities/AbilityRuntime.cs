@@ -60,6 +60,7 @@ namespace Boxsand.Magic
         void ScriptHurt(Vector3 point,Vector3 stroke,float power,Vector3 source)=>Notify("on_hurt");
         void OnDestroy()
         {
+            ReleaseActions(null);
             if(wizard)wizard.Struck-=ScriptHurt;
             DisposePlacements();shapes.Dispose();rigs.Dispose();motes.Dispose();
         }
@@ -67,7 +68,7 @@ namespace Boxsand.Magic
         {
             cast.Close(error.Message);
             if(toggle==cast.recipe.key)toggle=null;
-            Record("Lua   "+error.Message);
+            Record($"Lua   {cast.recipe.title}   {cast.age:0.00}초   {error.Message}");
             Inform(error.Message.StartsWith("설치")?error.Message:"능력 중단 · F3에서 사유 확인");
         }
         void Notify(string name)
@@ -76,6 +77,10 @@ namespace Boxsand.Magic
                 var c=casts[i];
                 try{c.Signal(name);}catch(Exception e){Abort(c,e);}
             }
+        }
+        static bool HasMobileEnemy(){
+            foreach(var t in TrainingTarget.All)if(t&&!t.Defeated&&t.Mobile&&t.TryGetComponent<GoblinDuel>(out var g)&&g.isActiveAndEnabled)return true;
+            return false;
         }
         internal bool CastScript(SpellRecipe recipe,Vector3 at,Vector3 dir,Vector3 aim,float charge,bool auto=false)
         {
@@ -88,6 +93,9 @@ namespace Boxsand.Magic
             if(Remaining(recipe)>0){if(!auto)Inform("재사용 대기 중");return false;}
             if(casts.Count>=8){Inform("동시 시전 한도");return false;}
             var cost=recipe.permit;
+            if(cost.steered&&!HasMobileEnemy()){
+                if(!auto)Inform("조종할 수 있는 적이 없습니다");return false;
+            }
             if(cost.deploys&&placements.Count==Capacity){
                 bool full=true;foreach(var p in placements)if(!p.gameObject.activeSelf)full=false;
                 if(full){if(!auto)Inform("설치물 한도 4개");return false;}
@@ -122,17 +130,22 @@ namespace Boxsand.Magic
             if(!wizard||wizard.Vitals.Defeated){if(casts.Count!=0||placements.Count!=0)ClearMagic();return;}
             var selected=book.Current;
             if(toggle!=selected.key)toggle=null;
-            if(selected.Approved&&(selected.mode=="passive"||toggle==selected.key)&&Time.time>=passiveCheck){
+            if(!wizard.Piloting&&!PrimaryCaptured&&selected.Approved&&(selected.mode=="passive"||toggle==selected.key)&&Time.time>=passiveCheck){
                 passiveCheck=Time.time+.25f;
                 bool running=false;
                 foreach(var cast in casts)if(!cast.ended&&cast.recipe==selected)running=true;
                 if(!running&&Remaining(selected)<=0){
-                    var origin=player.position+Vector3.up*1.3f;
-                    CastScript(selected,origin,controller.AimDirection,controller.AbilityAim,1,true);
+                    var origin=controller.Muzzle;
+                    CastScript(selected,origin,(controller.AbilityAim-origin).normalized,controller.AbilityAim,1,true);
                 }
             }
-            UpdatePlacements(dt);rigs.Tick(this,dt);motes.Tick(dt);
+            UpdatePlacements(dt);SyncBindings();rigs.Tick(this,dt);StepActions();motes.Tick(dt);
+            foreach(var p in placements)if(p.Alive&&p.form=="decoy"){
+                bool visible=!rigs.Replaces(p);
+                if(visible!=p.hull.enabled)p.hull.enabled=visible;
+            }
             if(casts.Count==0)return;
+            SamplePrimary();
             shapes.Tick(dt);
             elapsed+=dt;
             while(elapsed>=LuaCast.Step){
@@ -146,6 +159,7 @@ namespace Boxsand.Magic
                         Prepare(c);
                     }
                 }
+                pressed=false;
             }
         }
         internal void ScriptContact(SpellBody b,Vector3 point,bool expired)
@@ -157,6 +171,7 @@ namespace Boxsand.Magic
 
         Vector3 IAbilityWorld.Player=>player.position;
         Vector3 IAbilityWorld.Aim=>controller.AbilityAim;
+        Vector3 IAbilityWorld.Muzzle=>controller.Muzzle;
         float IAbilityWorld.State(string name)=>wizard.Factor(name);
         float IAbilityWorld.Health=>wizard.Vitals.Health;
         Vector3? IAbilityWorld.Nearest(Vector3 at,float radius)=>Closest(at,radius)?.Point;
@@ -170,10 +185,11 @@ namespace Boxsand.Magic
         Vector3? IAbilityWorld.Position(LuaCast owner,int id)=>Owned(owner,id)?.Position??OwnedPlacement(owner,id)?.transform.position??rigs.Position(owner,id)??shapes.Position(owner,id);
         void IAbilityWorld.End(LuaCast owner)
         {
+            ReleaseBindings(owner);
             if(owner.error!=null||owner.recipe.mode is "toggle" or "passive")
                 foreach(var p in placements)if(p.serial==owner.serialId)Retire(p);
             shapes.Clear(owner);rigs.Clear(owner);
-            EndConditions(owner);
+            EndConditions(owner);ReleaseActions(owner);
             if(wizard)wizard.EndMagic(owner);
             foreach(var b in active)if(b.script==owner){b.dead=true;b.script=null;}
         }
@@ -184,10 +200,18 @@ namespace Boxsand.Magic
             if(commandCount>64||!Allow(1))throw new InvalidOperationException("프레임 연산 한도");
             var f=new CastFrame{at=c.at,forward=c.direction,aim=c.at,castId=latestCastId};
             switch(c.op){
+                case Op.Capture:case Op.Focus:case Op.Detach:case Op.Follow when c.id==0:
+                    BindControl(owner,c);break;
+                case Op.Rate:case Op.Delta:case Op.Angular:case Op.Velocity:
+                    Properties(owner,c);break;
+                case Op.Kick when c.id>0&&OwnedPlacement(owner,c.id):
+                    Properties(owner,c);break;
+                case Op.Possess:TakeControl(owner,c);break;
+                case Op.Spin:StartSpin(owner,c);break;
                 case Op.Affect:case Op.Kick:case Op.Flow:case Op.Field:ContactSystem(owner,c);break;
                 case Op.Figure:rigs.Add(this,owner,c);break;
                 case Op.Ribbon:case Op.Emit:motes.Burst(transform,c);break;
-                case Op.Pose:case Op.Follow:rigs.Change(owner,c);break;
+                case Op.Motion:case Op.Bone:case Op.Offset:case Op.Pose:case Op.Follow:rigs.Change(owner,c);break;
                 case Op.Spawn:Place(owner,c);break;
                 case Op.Arm:case Op.Harm:case Op.Repair:
                     var p=OwnedPlacement(owner,c.id);if(!p)break;
@@ -226,7 +250,10 @@ namespace Boxsand.Magic
                 case Op.Sound:Sounds.Play(SoundEvent.Hit,c.at,c.Spec(Rune.Bolt));break;
                 case Op.Shape:shapes.Add(owner,c,transform);break;
                 case Op.Impulse:case Op.Physics:case Op.Rotate:case Op.Shade:
-                case Op.Resize:case Op.Remove:case Op.Move:case Op.Velocity:
+                case Op.Resize:case Op.Remove:case Op.Move:
+                    if(c.op is Op.Physics or Op.Impulse&&OwnedPlacement(owner,c.id)){
+                        Properties(owner,c);break;
+                    }
                     if(c.op==Op.Remove&&OwnedPlacement(owner,c.id) is Construct placed){placed.Damage(placed.hp);break;}
                     if(rigs.Change(owner,c))break;
                     var body=Owned(owner,c.id);
@@ -238,7 +265,6 @@ namespace Boxsand.Magic
                     }
                     if(c.op==Op.Remove){body.dead=true;owner.Forget(c.id);}
                     if(c.op==Op.Move)body.transform.position=c.at;
-                    if(c.op==Op.Velocity){body.direction=c.direction.normalized;body.speed=c.direction.magnitude;}
                     break;
                 default:Area(c);break;
             }

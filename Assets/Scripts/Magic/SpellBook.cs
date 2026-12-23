@@ -16,6 +16,13 @@ namespace Boxsand.Magic
         }
 
         Library library;
+        readonly Dictionary<SpellRecipe,SpellRecipe> adapted=new();
+        internal SpellRecipe Playable(SpellRecipe source)
+        {
+            if(source==null||!source.Scripted)return source;
+            if(!adapted.TryGetValue(source,out var copy))adapted[source]=copy=AbilityCompatibility.Adapt(source);
+            return copy;
+        }
         string path;
         static readonly string[] Experiments={"lab-water","lab-storm","lab-ice","lab-wall","starter-comet"};
         public bool Experimenting {get;private set;}
@@ -90,7 +97,7 @@ namespace Boxsand.Magic
         public SpellRecipe Lookup(string key)
         {
             if (string.IsNullOrEmpty(key)) return null;
-            foreach (var item in library.saved) if (item.key == key) return item;
+            foreach (var item in library.saved) if (item.key == key) return Playable(item);
             foreach (var item in examples.recipes) if (item.key == key) return item;
             return null;
         }

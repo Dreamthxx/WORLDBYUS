@@ -60,11 +60,20 @@ public sealed class ConstructProbe:MonoBehaviour
             focus=motor.transform.position+(bow?new Vector3(.05f,.82f,2.05f):new Vector3(0,1.39f,1.65f));
             camera.transform.position=focus+(bow?new Vector3(3.18f,3.78f,4.98f):new Vector3(4.76f,1.37f,5.85f));
         }
+        if(name.StartsWith("Scout")){
+            focus=tower.transform.position+new Vector3(0,.63f,0);
+            camera.transform.position=focus+new Vector3(1.85f,.77f,2.74f);
+        }
+        if(name=="FieldGun"){
+            focus=tower.transform.position+Vector3.up*.68f;
+            camera.transform.position=focus+new Vector3(3.2f,1.53f,2.33f);
+        }
+        using var contour=new Boxsand.Frontier.ContourPass(camera);
         camera.transform.LookAt(focus);
         camera.fieldOfView=32;camera.aspect=1.6f;
         var tex=RenderTexture.GetTemporary(1152,720,24);
         camera.targetTexture=tex;camera.Render();Capture(name,tex);
-        if(name=="Ballista"||name=="FrostSentry"){
+        if(name=="Ballista"||name=="FrostSentry"||name=="FieldGun"){
             if(name=="FrostSentry"){
             var body=tower.hull.GetComponent<MeshFilter>().sharedMesh;
             var head=tower.crown.GetComponent<MeshFilter>().sharedMesh;
@@ -95,6 +104,40 @@ public sealed class ConstructProbe:MonoBehaviour
         try{Run(++frame);}catch(Exception e){Debug.LogException(e);enabled=false;EditorApplication.Exit(1);}
     }
     void Designs(int t){
+        if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-artCheck")>=0){
+            if(t==2)AbilityChecks.Run();
+            if(t==3){motor.Relocate(new Vector3(0,.05f,-4));Cast(AbilityExamples.Artillery());tower=world.Placements[0];}
+            if(t==12){
+                tower.rig.Pose(1,0);tower.rig.Pose(2,-9);
+                Shot("FieldGun");
+                Debug.Log("ABILITY_CHECK sculpture "+tower.rig.data.plan.triangles);
+                tower.rig.SlideTo(3,new Vector3(0,0,-.2f),.12f);
+            }
+            if(t==18){
+                Check(tower.rig.pivots[3].localPosition.z<-.19f,"local recoil");
+                world.Clear();
+                Cast(AbilityExamples.Scout());tower=world.Placements[0];
+                Check(tower.rig.actor!=null&&tower.rig.pivots[1].parent==tower.rig.actor.hands[1],"equipment attached to animated hand");
+                Debug.Log("ABILITY_CHECK rig triangles "+tower.rig.actor.root.GetComponent<SkinnedMeshRenderer>().sharedMesh.GetIndexCount(0)/3);
+            }
+            if(t==28){
+                Shot("Scout");
+                wingAngle=tower.rig.actor.hands[1].rotation;
+                tower.rig.Animate(new AbilityCommand{op=Op.Motion,count=(int)GoblinMove.Swing,speed=1});
+            }
+            if(t>=29&&t<=60&&t%2==0)Shot("ScoutFrame"+(t-30).ToString("D2"));
+            if(t==44)Check(Quaternion.Angle(wingAngle,tower.rig.actor.hands[1].rotation)>25,"joint swing");
+            if(t==65){
+                var avatar=tower.rig.actor;
+                world.Clear();
+                Check(!avatar.root.gameObject.activeInHierarchy,"skin hidden on reset");
+                Cast(AbilityExamples.Scout());
+                Check(avatar==world.Placements[0].rig.actor,"pooled skeleton reused");
+                Debug.Log("ABILITY_CHECK sculpture passed");
+                EditorApplication.Exit(0);
+            }
+            return;
+        }
         if(t==2){
             board=RenderTexture.GetTemporary(1440,900,24);
             workshop.GetComponent<UIDocument>().panelSettings.targetTexture=board;
@@ -160,7 +203,7 @@ public sealed class ConstructProbe:MonoBehaviour
             if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-reviewObject")<0){
                 Debug.Log("ABILITY_CHECK design passed");EditorApplication.Exit(0);return;
             }
-            var generated=AbilityGenerator.Parse(System.IO.File.ReadAllText("Logs/GeneratedObject.lua"),"preview");
+            var generated=AbilityGenerator.Parse(System.IO.File.ReadAllText("Logs/GeneratedObject.lua"),"preview",local:true);
             Cast(generated);
         }
         if(t==310)Shot("Generated");
@@ -242,9 +285,12 @@ namespace Boxsand
     {
         internal void OpenDesignSample()=>SelectDesign(AbilityExamples.Wings());
         internal void VerifyModel(){
-            if(displayed==null||modelImage.image==null||page!=1)throw new Exception("model UI "+statusLine.text);
+            if(theatre==null||modelImage.image==null||page!=0)throw new Exception("stage UI "+statusLine.text);
+            SetPage(1);RenderPage();
+            if(displayed==null||page!=1)throw new Exception("model UI "+statusLine.text);
             SetPage(2);
-            if(page!=0)throw new Exception("diagram UI");
+            if(page!=0)throw new Exception("stage UI");
+            chartStart=Time.unscaledTime-.7f;RenderPage();
         }
         internal void CheckBuiltin(){
             foreach(var s in book.Examples){

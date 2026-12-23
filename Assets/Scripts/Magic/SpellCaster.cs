@@ -60,16 +60,27 @@ namespace Boxsand.Magic
             var ray = view.ScreenPointToRay(Reticle);
             OverTarget = false;
             aim = ray.GetPoint(world.Exploring?24:55);
-            if (!Physics.Raycast(ray, out var hit, world.Exploring?52:90, world.SpellMask, QueryTriggerInteraction.Ignore)) return;
+            if (!world.AimRay(ray,world.Exploring?52:90,out var hit)) return;
             var target = hit.collider.GetComponentInParent<TrainingTarget>();
             if(target&&target.Defeated)target=null;
             OverTarget = target;
             aim = target ? Vector3.Lerp(hit.point, target.Point, .16f) : hit.point;
         }
 
+        internal Vector3 Muzzle {
+            get {
+                var delta=Vector3.ProjectOnPlane(aim-actor.position,Vector3.up);
+                var facing=delta.sqrMagnitude>.01f?Quaternion.LookRotation(delta):actor.rotation;
+                var chest=actor.position+Vector3.up*(1.2f-motor.Drop);
+                var at=actor.position+facing*OriginOffset;
+                if(Physics.Linecast(chest,at,out var hit,world.SolidMask))at=hit.point+hit.normal*.25f;
+                return Vector3.Dot(aim-at,aim-chest)<=0?chest:at;
+            }
+        }
+
         public void Shoot(SpellRecipe recipe)
         {
-            if (motor.Vitals.Defeated || Time.time < nextCast) return;
+            if (motor.Piloting || motor.Vitals.Defeated || Time.time < nextCast) return;
             lastShot = Time.time;
             cycle = Mathf.Max(.05f, castInterval * (1 - recipe.Root.Faster * .01f));
             nextCast = lastShot + cycle;
@@ -77,9 +88,7 @@ namespace Boxsand.Magic
             Quaternion facing = flat.sqrMagnitude > .01f ? Quaternion.LookRotation(flat) : actor.rotation;
             motor.Face(facing * Vector3.forward, .34f);
             // Keep fire responsive even on the first frame of a 180-degree turn.
-            var at = actor.position + facing * OriginOffset;
-            if (Physics.Linecast(actor.position + Vector3.up*(1.2f-motor.Drop), at, out var obstruction, world.SolidMask))
-                at = obstruction.point + obstruction.normal*.25f;
+            var at = Muzzle;
             if(recipe.Scripted){
                 if(!world.CastScript(recipe,at,(aim-at).normalized,aim,heldPower)){nextCast=Time.time;return;}
             }else world.Cast(recipe, at, (aim - at).normalized, aim);

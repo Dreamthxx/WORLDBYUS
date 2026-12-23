@@ -8,6 +8,7 @@ namespace Boxsand.Magic
     internal sealed class Construct : MonoBehaviour
     {
         internal int serial,id;
+        internal Dynamics dynamics;
         internal string form;
         internal float hp,maxHp,life,threat,flash;
         internal Transform head;
@@ -71,11 +72,13 @@ namespace Boxsand.Magic
             }
             c.hull=Part("Foundation",out _);
             c.crown=Part("Pivot",out c.head);
+            var group=ToonEntity.Palette(root.transform);
+            group.pieces.Add((c.hull,1,false));group.pieces.Add((c.crown,1,false));
             placements.Add(c);return c;
         }
         Construct OwnedPlacement(LuaCast owner,int id)
         {
-            foreach(var p in placements)if(p.Alive&&p.serial==owner.serialId&&p.id==id)return p;
+            foreach(var p in placements)if(p&&p.Alive&&p.serial==owner.serialId&&p.id==id)return p;
             return null;
         }
         float IAbilityWorld.Durability(LuaCast owner,int id)=>OwnedPlacement(owner,id)?.hp??0;
@@ -107,10 +110,10 @@ namespace Boxsand.Magic
                 if(placements.Count>=Capacity)throw new System.InvalidOperationException("설치물 한도 4개");
                 obj=CreatePlacement();
             }
-            obj.serial=owner.serialId;obj.id=spec.id;obj.form=spec.shape;obj.aspect=spec.aspect;
+            obj.dynamics=default;obj.serial=owner.serialId;obj.id=spec.id;obj.form=spec.shape;obj.aspect=spec.aspect;
             obj.transform.SetPositionAndRotation(at,rot);
             rigs.Release(obj.rig);obj.rig=null;
-            obj.hull.enabled=!custom;
+            obj.hull.enabled=!custom;obj.hull.transform.localRotation=Quaternion.identity;
             if(custom)obj.rig=rigs.Add(this,owner,spec,obj);
             else obj.hull.GetComponent<MeshFilter>().sharedMesh=Piece(spec.shape,spec.aspect);
             obj.crown.enabled=spec.shape=="turret";
@@ -157,7 +160,8 @@ namespace Boxsand.Magic
         {
             foreach(var p in placements){
                 if(!p.gameObject.activeSelf)continue;
-                if((p.supportCheck-=dt)<=0){
+                if(p.Alive)Integrate(p,dt);
+                if(!p.dynamics.free&&(p.supportCheck-=dt)<=0){
                     p.supportCheck=.45f;
                     // A toppled foundation cannot leave an airborne turret firing forever.
                     if(!Physics.Raycast(p.transform.position+Vector3.up*.2f,Vector3.down,.82f,1,QueryTriggerInteraction.Ignore))
@@ -194,6 +198,7 @@ namespace Boxsand.Magic
             }
         }
         void Retire(Construct p){
+            if(anchor==p&&linkOwner!=null)Unlink();
             rigs.Release(p.rig);p.rig=null;p.tracked=null;p.gameObject.SetActive(false);
         }
         void ClearPlacements()

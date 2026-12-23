@@ -36,7 +36,7 @@ namespace Boxsand
             hud = root.Q("hud");
             editor = root.Q("editor");
             InitHud();
-            InitAbilities();
+            InitAbilities();Inputs();
             Show(false);
         }
 
@@ -97,6 +97,7 @@ namespace Boxsand
 
         void OnDestroy()
         {
+            ClearPointer();if(beam)Destroy(beam);
             CancelWork();DisposePreview();
             if (world) { world.Struck -= OnHit; world.Cleared -= ClearHits; }
             if(world&&Ink!=null)world.Warped-=Ink.Warp;
@@ -126,8 +127,9 @@ namespace Boxsand
         public void Show(bool open)
         {
             if (root == null) return;
+            ClearPointer();
             hud.style.display = open ? DisplayStyle.None : DisplayStyle.Flex;
-            editor.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+            forgeMotion.Set(open);
             lastSlot = -1;
             if (!open)
             {
@@ -140,6 +142,7 @@ namespace Boxsand
 
         void Update()
         {
+            AnimateMenus();
             if (forge!=null || !controls.Editing || controls.HelpOpen || root == null || linkShade!=null) return;
             AnimateTrace();
             UpdateTip();

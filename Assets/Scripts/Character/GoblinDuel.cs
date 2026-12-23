@@ -93,8 +93,24 @@ namespace Boxsand
             player.Dashed+=HearDash;
             Restart();
         }
+        internal Magic.LuaCast motionSource;
+        internal Vector3 motionCommand;
+        internal void ChangeHealth(int amount){
+            if(Health<=0)return;
+            Health=Clamp(Health+amount,0,MaxHealth);
+            if(amount<0)Rig.HitTint(.32f);
+            if(Health==0){target.Defeated=true;Change(Dead,float.PositiveInfinity);}
+        }
+        internal void Direct(bool active)
+        {
+            if(Health<=0)return;
+            if(Move is not (Down or Rise or Flinch))Change(Idle,0);
+            velocity=wanted=zero;goal=Here;nextSense=0;Sees=false;
+            if(active){wake.Clear();if(flying){stone.SetActive(false);flying=false;}}
+        }
         void OnDisable()
         {
+            if(player&&player.Pilot==this&&spells)spells.ReleaseControl();
             wake?.Clear();
             if(robe)robe.RevealBehind(0);
             if(spells){
@@ -136,6 +152,7 @@ namespace Boxsand
         }
         internal void Restart()
         {
+            if(player.Pilot==this)spells.ReleaseControl();
             conditions.Clear();magicLeft=0;
             wake.Clear();
             spells.Effects.ClearImpacts();
@@ -147,7 +164,7 @@ namespace Boxsand
             body.height=1.22f;body.center=up*.61f;body.enabled=true;
             target.Defeated=false;target.LocalAim=up*.74f;
             target.enabled=true;target.ResetHits();
-            Health=MaxHealth;HitsTaken=sequence=0;side=1;
+            motionSource=null;Health=MaxHealth;HitsTaken=sequence=0;side=1;
             barHeight=1.42f;
             Rig.HitTint(0);
             impulse=wanted=velocity=zero;goal=home;vertical=0;
@@ -178,7 +195,7 @@ namespace Boxsand
         void Hear(Vector3 at,float range)
         {
             range*=conditions.Factor("hearing");
-            if(range<=0||Watching||Health<=0||player.Vitals.Defeated||Sees||!Free)return;
+            if(player.Pilot==this||range<=0||Watching||Health<=0||player.Vitals.Defeated||Sees||!Free)return;
             var noise=at+up*.15f;
             if((noise-Eye).sqrMagnitude>range*range)return;
             if(Physics.Linecast(Eye,noise,World,QueryTriggerInteraction.Ignore))range*=.55f;
@@ -351,7 +368,17 @@ namespace Boxsand
                     Change(finished?Idle:Search,0);nextSense=0;
                 }
             }
-            if(!finished&&now>=nextSense&&Health>0){nextSense=now+.1f;Observe(now);}
+            bool directed=motionSource!=null||player.Pilot==this&&player.Piloting;
+            if(directed){
+                if(Free){
+                    var input=motionSource!=null?motionCommand/4.3f:player.MoveInput;
+                    var next=input.sqrMagnitude>.001f?Chase:Idle;
+                    if(Move!=next)Change(next,0);
+                    goal=Here+input*3;
+                    wanted=input*4.3f;
+                }
+            }
+            else if(!finished&&now>=nextSense&&Health>0){nextSense=now+.1f;Observe(now);}
             float before=age;
             age+=dt;
             var face=Flat(goal-Here);
@@ -360,7 +387,7 @@ namespace Boxsand
             }
             float gaze=face.sqrMagnitude<.04f||Move==Idle?0:SignedAngle(transform.forward,face,up);
             if(!Free&&Move!=Listen&&Move!=Alarm)gaze=0;
-            if(Free&&Dot(wanted,transform.forward)<-.05f&&Move!=Circle)wanted=zero;
+            if(!directed&&Free&&Dot(wanted,transform.forward)<-.05f&&Move!=Circle)wanted=zero;
             velocity=MoveTowards(velocity,wanted,dt*24);
             if(Move==Dodge)velocity=direction*(5.5f*Sin(PI*age/.50f));
             if(Move==Leap&&before<.22f&&age>=.22f){vertical=4.9f;airborne=true;}

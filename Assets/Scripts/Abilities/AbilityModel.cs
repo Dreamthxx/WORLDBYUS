@@ -7,11 +7,13 @@ namespace Boxsand.Magic
     [Serializable]
     internal sealed class AbilityReport
     {
-        public const int Api=3, Revision=3;
+        public const int Api=5, Revision=6;
         public bool conceals,deploys,armed,requestsLift;
         public float durability,hidden;
-        public int triangles,particles,ribbons;
+        public int triangles,particles,ribbons,skins;
         [NonSerialized] internal ulong executed;
+        [NonSerialized] internal bool linked,manualFire,driven,decoy,spinSelf,spinClone,steered,offAxis;
+        [NonSerialized] internal int shots;
         [NonSerialized] internal int modelMask;
         [NonSerialized] internal bool buried,overlap;
         internal bool Ran(Op op)=>(executed&(1UL<<(int)op))!=0;
@@ -23,7 +25,11 @@ namespace Boxsand.Magic
             $"생성 {bodies}   ·   호출 {commands}   ·   사건 {events}\n평가 {score:0.#}   ·   {seconds:0.#}초";
         public void Merge(AbilityReport x)
         {
-            scenarios++;buried|=x.buried;overlap|=x.overlap;modelMask|=x.modelMask;executed|=x.executed;ribbons=Math.Max(ribbons,x.ribbons);
+            scenarios++;
+            linked|=x.linked;manualFire|=x.manualFire;driven|=x.driven;
+            decoy|=x.decoy;spinSelf|=x.spinSelf;spinClone|=x.spinClone;
+            steered|=x.steered;offAxis|=x.offAxis;shots=Math.Max(shots,x.shots);buried|=x.buried;overlap|=x.overlap;modelMask|=x.modelMask;executed|=x.executed;ribbons=Math.Max(ribbons,x.ribbons);
+            skins=Math.Max(skins,x.skins);
             triangles=Math.Max(triangles,x.triangles);particles=Math.Max(particles,x.particles);
             conceals|=x.conceals;deploys|=x.deploys;armed|=x.armed;requestsLift|=x.requestsLift;
             durability=Math.Max(durability,x.durability);hidden=Math.Max(hidden,x.hidden);
@@ -50,7 +56,7 @@ namespace Boxsand.Magic
     }
 
     internal enum Op { Bolt, Blast, Beam, Build, Matter, Alter, Force, Stop, Warp, Heal, Guard, Dash,
-        Pop, Line, Sound, Shape, Velocity, Remove, Reflect, Buff, Draw, Time, Resize, Move, Physics, Impulse, Rotate, Shade, Spawn, Arm, Repair, Harm, State, Lift, Strike, Figure, Pose, Follow, Emit, Affect, Kick, Flow, Field, Ribbon }
+        Pop, Line, Sound, Shape, Velocity, Remove, Reflect, Buff, Draw, Time, Resize, Move, Physics, Impulse, Rotate, Shade, Spawn, Arm, Repair, Harm, State, Lift, Strike, Figure, Pose, Follow, Emit, Affect, Kick, Flow, Field, Ribbon, Possess, Spin, Capture, Focus, Detach, Angular, Rate, Delta, Offset, Motion, Bone }
 
     internal struct AbilityCommand
     {
@@ -68,7 +74,10 @@ namespace Boxsand.Magic
         internal Color startColor,endColor;
         internal string shape;
         internal float Weight => op switch {
-            Op.Ribbon=>1+duration*.5f, Op.Figure=>1+duration*.2f, Op.Emit=>.2f+count*duration*.06f,
+            Op.Delta=>Mathf.Abs(power)*(shape=="heat"?.01f:.45f),Op.Rate=>duration*Mathf.Abs(1-power),
+            Op.Capture or Op.Focus=>2, Op.Follow when id==0=>8,
+            Op.Velocity or Op.Angular or Op.Pose or Op.Offset or Op.Bone or Op.Motion or Op.Shade or Op.Rotate=>.06f,
+            Op.Possess=>duration*7, Op.Spin=>duration*.5f, Op.Ribbon=>1+duration*.5f, Op.Figure=>1+duration*.2f, Op.Emit=>.2f+count*duration*.06f,
             Op.Affect=>duration*(1+Mathf.Abs(1-power)*5),
             Op.Kick=>direction.magnitude*.5f, Op.Flow=>radius*radius+direction.magnitude*.3f,
             Op.Field=>radius*.6f+(direction.magnitude+Mathf.Abs(power)+Mathf.Abs(spin))*.23f,
@@ -94,12 +103,15 @@ namespace Boxsand.Magic
 
     internal interface IAbilityWorld
     {
+        float Axis(string key);
+        Quaternion Rotation(LuaCast owner,int id);
         Vector3 Player {get;}
         Vector3 Aim {get;}
+        Vector3 Muzzle {get;}
         float Health {get;}
         float Durability(LuaCast owner,int id);
         float State(string name);
-        int Target(LuaCast cast,Vector3 at,float range,int nth);
+        int Target(LuaCast cast,Vector3 at,float range,int nth,bool mobile=false);
         Vector3? Location(LuaCast cast,int id,bool velocity);
         float Measure(LuaCast cast,int id,string key);
         bool Trace(Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal);

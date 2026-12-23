@@ -7,6 +7,7 @@ namespace Boxsand.Magic
     public sealed class SpellBody : MonoBehaviour
     {
         [SerializeField] SpellVisual visual;
+        internal SpellVisual Display=>visual;
         internal Material CoreMaterial=>visual.CoreMaterial;
         internal LuaCast script;
         internal int handle;

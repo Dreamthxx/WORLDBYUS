@@ -11,7 +11,7 @@ namespace Boxsand.Magic
         readonly System.Collections.Generic.Dictionary<(int,string),(float value,float end)> effects=new();
         Vector3 travel;
         float Factor(int index,string name)=>effects.TryGetValue((index,name),out var e)&&clock<e.end?e.value:1;
-        public int Target(LuaCast cast,Vector3 at,float range,int nth){
+        public int Target(LuaCast cast,Vector3 at,float range,int nth,bool mobile=false){
             int count=0;
             for(int i=0;i<targets;i++){
                 float d=(enemies[i]-at).sqrMagnitude;
@@ -29,14 +29,14 @@ namespace Boxsand.Magic
                 return velocity?drift[-id-1]:enemies[-id-1];
             }
             if(bodies[id].left<=0)return null;
-            return velocity?bodies[id].v:bodies[id].spec.at;
+            return velocity?(bodies[id].spec.op==Op.Spawn?bodies[id].motion.velocity:bodies[id].v):bodies[id].spec.at;
         }
         public float Measure(LuaCast cast,int id,string key){
             if(id==0)return key switch{
-                "hp"=>Health,"alive"=>1,"stamina"=>scenario==7?12:90,"flight"=>2,
+                "hp"=>Health,"alive"=>1,"stamina"=>stamina,"flight"=>2,
                 "grounded"=>scenario==2&&clock<.55f||Player.y>.1f?0:1,"dash"=>scenario==2&&clock>=1&&clock<1.15f?1:0,
                 "ice"=>scenario==7?1:0,"shock"=>scenario==5?1:0,_=>0};
-            if(id>0)return key=="hp"?Durability(cast,id):key=="alive"&&bodies[id].left>0?1:0;
+            if(id>0)return key=="hp"?Durability(cast,id):key=="alive"?(bodies[id].left>0?1:0):bodies[id].motion.Read(key);
             if(-id>targets)return 0;
             return key switch{"hp"=>Mathf.Max(0,100-hurt[-id-1]),"alive" or "grounded"=>1,
                 "sees"=>State("visibility")*Factor(-id-1,"sight")>0?1:0,_=>0};
@@ -54,9 +54,9 @@ namespace Boxsand.Magic
         }
         public MatterSample? Sample(Vector3 at){
             int x=Mathf.RoundToInt(at.x)+5,y=Mathf.RoundToInt(at.y)+1,z=Mathf.RoundToInt(at.z)+5;
-            if(x<0||x>=11||z<0||z>=11||y<0||y>1)return null;
-            var s=cells[x+11*z+121*y];
-            return s.gone?null:new MatterSample(s.kind,s.hot?420:s.kind==Medium.Ice?-20:s.kind==Medium.Lava?900:18,s.v,s.charged,s.hot);
+            if(x<0||x>=GridWidth||z<0||z>=GridDepth||y<0||y>1)return null;
+            var s=cells[x+GridWidth*z+Slice*y];
+            return s.gone?null:new MatterSample(s.kind,s.temperature,s.v,s.chargedUntil>clock,s.hot);
         }
         void StepActors(){
             float dt=LuaCast.Step;

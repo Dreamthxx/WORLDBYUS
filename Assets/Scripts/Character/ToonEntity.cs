@@ -35,8 +35,17 @@ namespace Boxsand
             Cutaway=amount;
         }
 
-        void Start(){started=true;Dress();}
-        void OnEnable(){if(started)Dress();}
+        // Pooled assemblies already use EntityCel. Keep their renderer list across
+        // toggles, including when the workshop switches the preview layer off.
+        bool palette;
+        internal static ToonEntity Palette(Transform root){
+            var group=root.gameObject.AddComponent<ToonEntity>();
+            group.palette=true;
+            if(group.isActiveAndEnabled)Visible.Add(group);
+            return group;
+        }
+        void Start(){started=true;if(!palette)Dress();}
+        void OnEnable(){if(palette)Visible.Add(this);else if(started)Dress();}
         void Dress()
         {
             var shader=Resources.Load<Shader>("EntityCel");
@@ -90,6 +99,7 @@ namespace Boxsand
         {
             occlusion=Cutaway=0;
             Visible.Remove(this);
+            if(palette)return;
             foreach(var (source,colors,filter,mesh) in saved){
                 if(source)source.sharedMaterials=colors;
                 if(filter&&mesh)filter.sharedMesh=mesh;

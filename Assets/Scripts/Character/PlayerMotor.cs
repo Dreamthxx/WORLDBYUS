@@ -33,6 +33,38 @@ namespace Boxsand
         [SerializeField] float liftSpeed=5.6f, liftAcceleration=34;
         public bool LimitPracticeFlight { get; set; }=true;
         internal bool Dueling;
+        internal GoblinDuel Pilot;
+        internal bool Linked,MoveCaptured;
+        internal Vector3? ViewAnchor;
+        internal Vector2 Axes=>Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(),1);
+        internal bool JumpHeld=>jump.action.IsPressed();
+        internal bool SprintHeld=>sprint.action.IsPressed();
+        internal void LinkBody(bool on,Vector3 position){
+            Linked=on;
+            controller.enabled=false;
+            transform.position=position;
+            controller.enabled=!on;
+            velocity=shove=Vector3.zero;
+            vertical=Speed=dashLeft=hold=glide=0;
+            Flying=Sprinting=false;
+            lastJumpPressed=float.NegativeInfinity;
+        }
+        internal void SetMotion(Vector3 v){
+            velocity=Vector3.ProjectOnPlane(v,Vector3.up);vertical=v.y;
+        }
+        internal bool EmptyAt(Vector3 foot){
+            var half=Vector3.up*(standingHeight*.5f-controller.radius);
+            return !Physics.CheckCapsule(foot+standingCenter-half,foot+standingCenter+half,controller.radius,
+                1|(1<<6),QueryTriggerInteraction.Ignore);
+        }
+        internal bool Piloting=>Pilot&&Pilot.isActiveAndEnabled&&Pilot.Health>0&&!Vitals.Defeated;
+        internal float SpellYaw;
+        internal Vector3 MoveInput {
+            get {
+                var input=Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(),1);
+                return Quaternion.Euler(0,view?view.eulerAngles.y:0,0)*new Vector3(input.x,0,input.y);
+            }
+        }
         public bool LimitedFlight=>Exploring||Dueling||LimitPracticeFlight;
         bool releaseThrust;
         public bool Flying { get; private set; }
@@ -61,7 +93,8 @@ namespace Boxsand
         internal bool Exploring,WaitingForGround;
         internal void Shift(Vector3 delta)
         {
-            controller.enabled=false;transform.position+=delta;controller.enabled=true;
+            controller.enabled=false;transform.position+=delta;controller.enabled=!Linked;
+            if(ViewAnchor.HasValue)ViewAnchor+=delta;
         }
         public float Landing { get; private set; }
         public Vector3 LocalVelocity => transform.InverseTransformDirection(velocity);
@@ -94,12 +127,15 @@ namespace Boxsand
         internal void SetFactor(Magic.LuaCast source,string name,float value,float seconds)
         {
             states.Set(source,name,value,seconds);
-            if(name=="visibility")ApplyVisibility();
+            if(name=="visibility"||name=="render")ApplyVisibility();
         }
         void ApplyVisibility()
         {
             if(!appearance)appearance=GetComponentInChildren<ToonEntity>();
-            if(appearance)appearance.Conceal(1-Factor("visibility"));
+            if(!appearance)return;
+            appearance.Conceal(1-Factor("visibility"));
+            bool hide=Factor("render")<=0;
+            foreach(var part in appearance.pieces)if(part.source)part.source.forceRenderingOff=hide;
         }
         Magic.LuaCast wardOwner,recoveryOwner;
         float wardLeft,wardPower,recoveryLeft;
@@ -145,7 +181,7 @@ namespace Boxsand
 
         void UpdateStance(float dt)
         {
-            bool low = !Vitals.Defeated && Grounded && Keyboard.current?.cKey.isPressed == true;
+            bool low = !MoveCaptured && !Piloting && !Vitals.Defeated && Grounded && Keyboard.current?.cKey.isPressed == true;
             if (!low && Crouch > 0)
             {
                 // Sweep only the volume above the current capsule. Ignore the player's layer.
@@ -198,7 +234,8 @@ namespace Boxsand
             if(wardOwner!=null&&(wardLeft-=dt)<=0){wardOwner=null;wardPower=0;}
             if(recoveryOwner!=null&&(recoveryLeft-=dt)<=0){recoveryOwner=null;Vitals.RemoveModifier("spell.recovery");}
             if(!Exploring && transform.position.y < -8){Relocate(new Vector3(0,.1f,-5.47f));return;}
-            var input = Vitals.Defeated?Vector2.zero:Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(), 1);
+            if(Linked){Vitals.Run(false,dt);return;}
+            var input = MoveCaptured||Piloting||Vitals.Defeated?Vector2.zero:Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(), 1);
             var yaw = Quaternion.Euler(0, view ? view.eulerAngles.y : 0, 0);
             var direction = yaw * new Vector3(input.x, 0, input.y);
             bool grounded = Grounded;
@@ -214,7 +251,7 @@ namespace Boxsand
             }
             bool dash = Keyboard.current?.qKey.wasPressedThisFrame == true ||
                         Gamepad.current?.buttonEast.wasPressedThisFrame == true;
-            if (dash && !Shocked && Time.time >= nextDash && (!airDash || Flying) && Vitals.Spend(Vitals.Stats.dashCost))
+            if (dash && !MoveCaptured && !Piloting && !Shocked && Time.time >= nextDash && (!airDash || Flying) && Vitals.Spend(Vitals.Stats.dashCost))
             {
                 dashDirection = input.sqrMagnitude > .01f ? direction.normalized : yaw * Vector3.forward;
                 dashLeft = dashTime;
@@ -224,8 +261,8 @@ namespace Boxsand
             }
 
             bool aiming = Aiming;
-            bool thrust=!Vitals.Defeated&&jump.action.IsPressed();
-            bool dive=!Vitals.Defeated&&!grounded && Keyboard.current?.cKey.isPressed==true;
+            bool thrust=!MoveCaptured&&!Piloting&&!Vitals.Defeated&&jump.action.IsPressed();
+            bool dive=!MoveCaptured&&!Piloting&&!Vitals.Defeated&&!grounded && Keyboard.current?.cKey.isPressed==true;
             if(!thrust)releaseThrust=false;
             hold=thrust ? hold+dt : 0;
             bool liftRequested=!releaseThrust&&!dive&&thrust&&(hold>.14f||!grounded&&vertical<=0);
@@ -246,7 +283,7 @@ namespace Boxsand
             if (look.sqrMagnitude > .001f)
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(look), turnSpeed * Factor("turn") * dt);
 
-            if (!Vitals.Defeated&&jump.action.WasPressedThisFrame()) lastJumpPressed = Time.time;
+            if (!MoveCaptured&&!Piloting&&!Vitals.Defeated&&jump.action.WasPressedThisFrame()) lastJumpPressed = Time.time;
             if (!Vitals.Defeated&&Time.time - lastJumpPressed <= jumpBuffer && Time.time - lastGrounded <= coyoteTime)
             {
                 vertical = Mathf.Sqrt(2 * gravity * jumpHeight * Factor("jump"));

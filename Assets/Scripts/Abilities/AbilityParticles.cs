@@ -71,7 +71,7 @@ namespace Boxsand.Magic
             int capacity=18*Limit+arcs.Length*128;
             vertices=new(capacity);normals=new(capacity);colors=new(capacity);
             indices=new(18*Limit+arcs.Length*192);
-            var go=new GameObject("Ability fragments");go.transform.SetParent(root,false);
+            var go=new GameObject("Ability fragments");go.transform.SetParent(root,false);if(root.gameObject.layer==31)go.layer=31;
             mesh=new Mesh{name="Ability fragments"};mesh.MarkDynamic();
             go.AddComponent<MeshFilter>().sharedMesh=mesh;
             renderer=go.AddComponent<MeshRenderer>();

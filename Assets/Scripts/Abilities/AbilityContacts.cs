@@ -13,10 +13,10 @@ namespace Boxsand.Magic
         }
         readonly TrainingTarget[] ranked=new TrainingTarget[16];
         readonly float[] distances=new float[16];
-        int IAbilityWorld.Target(LuaCast cast,Vector3 at,float range,int nth){
+        int IAbilityWorld.Target(LuaCast cast,Vector3 at,float range,int nth,bool mobile){
             int count=0;
             foreach(var candidate in TrainingTarget.All){
-                if(!candidate||candidate.Defeated)continue;
+                if(!candidate||candidate.Defeated||mobile&&!candidate.TryGetComponent<GoblinDuel>(out _))continue;
                 float d=(candidate.Point-at).sqrMagnitude;
                 if(d>range*range||(candidate.Point-player.position).sqrMagnitude>3600)continue;
                 int k=count;
@@ -36,6 +36,7 @@ namespace Boxsand.Magic
             if(id==0)return velocity?wizard.Travel:player.position;
             if(id>0){
                 if(!velocity)return ((IAbilityWorld)this).Position(cast,id);
+                if(OwnedPlacement(cast,id) is Construct p)return p.dynamics.velocity;
                 var b=Owned(cast,id);if(b)return b.direction*b.speed;
                 return ((IAbilityWorld)this).Position(cast,id).HasValue?Vector3.zero:null;
             }
@@ -49,6 +50,7 @@ namespace Boxsand.Magic
                 "hp"=>wizard.Vitals.Health,"stamina"=>wizard.Vitals.Stamina,"flight"=>wizard.Vitals.Flight,
                 "grounded"=>wizard.Grounded?1:0,"dash"=>wizard.DashActive?1:0,"ice"=>wizard.OnIce?1:0,
                 "shock"=>wizard.Shocked?1:0,"alive"=>wizard.Vitals.Defeated?0:1,_=>0};
+            if(id>0&&OwnedPlacement(cast,id) is Construct p&&key is not ("hp" or "alive"))return p.dynamics.Read(key);
             if(id>0)return key switch{"hp"=>((IAbilityWorld)this).Durability(cast,id),
                 "alive"=>((IAbilityWorld)this).Position(cast,id).HasValue?1:0,_=>0};
             var actor=Actor(cast,id);

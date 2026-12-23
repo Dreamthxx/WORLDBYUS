@@ -61,6 +61,7 @@ namespace Boxsand.Magic
             Audio.Post(cue,level/Mathf.Sqrt(1+delta.sqrMagnitude*.0012f),pan);
         }
 
+        internal SpellFlash PreviewFlash=>flashPrefab;
         public void Explosion(Vector3 at,Aspect style,float size)
         {
             Next().Play(at,at,style,size,false);

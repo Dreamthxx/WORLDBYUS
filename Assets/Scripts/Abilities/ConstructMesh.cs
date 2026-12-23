@@ -5,7 +5,7 @@ using static UnityEngine.Vector3;
 namespace Boxsand.Magic
 {
     // One baked vertex palette and two meshes per turret, irrespective of the number of bands or bolts.
-    internal sealed class ConstructMesh
+    internal sealed partial class ConstructMesh
     {
         readonly List<Vector3> vertices=new();
         readonly List<Color> colors=new();
@@ -31,7 +31,7 @@ namespace Boxsand.Magic
                 m.vertices=local;
             }
             m.SetColors(colors);m.SetTriangles(indices,0);
-            m.RecalculateNormals();m.UploadMeshData(true);return m;
+            m.RecalculateNormals();InkNormals(m);m.UploadMeshData(true);return m;
         }
         internal void Plate(Vector3 a,Vector3 b,Vector3 c,float depth,Color color){
             var v=Cross(b-a,c-a).normalized*(depth*.5f);

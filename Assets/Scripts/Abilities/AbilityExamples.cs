@@ -26,7 +26,8 @@ end";
             return s;
         }
         internal static SpellRecipe Sentry()=>Make("서리 포탑 · 수호대","체력 80의 포탑을 세웁니다. 파괴되거나 60m 밖으로 벗어날 때까지 적을 추적합니다.","active",
-@"function on_cast()
+@"-- icon: 4e 59 b9 ce 4e / 79 66 83 b5 99 / 95 d2 e4 b7
+function on_cast()
  local x,y,z=player()
  local dx,dy,dz=forward()
  dx,dy,dz=normalize(dx,0,dz)
@@ -35,7 +36,8 @@ end";
 end",Aspect.Frost);
 
         internal static SpellRecipe Veil()=>Make("서리 분신 연계","분신을 남기고 1.5초간 은신합니다. 두 차례 회전 공격을 합니다. 고블린은 현재 밀려납니다.","active",
-@"local cx,cy,cz,decoy
+@"-- icon: 78 43 18 4d 78 / 98 c3 f8 cd 98 / 15 52 a2 / 6e be eb
+local cx,cy,cz,decoy
 local function sweep(x,y,z)
  local ring=shape(x,y+0.55,z,'ring',3.8,0.13,3.8,'Frost',0.48,170)
  shade(ring,0.48,0.69,0.78,0.48)
@@ -43,6 +45,8 @@ local function sweep(x,y,z)
  lift(x,y,z,2.5,4)
 end
 local function turn()
+ spin(0,540,1.33)
+ if durability(decoy)>0 then spin(decoy,540,1.33) end
  local x,y,z=player()
  sweep(x,y,z)
  if durability(decoy)>0 then sweep(cx,cy,cz) end
@@ -58,6 +62,6 @@ function on_cast()
  after(1.9,turn)
 end",Aspect.Frost);
 
-        internal static SpellRecipe Gravity()=>Make("중력의 씨앗","돌과 물을 끌어당기고 얼린 뒤 폭발합니다.","active",Seed,Aspect.Void);
+        internal static SpellRecipe Gravity()=>Make("중력의 씨앗","돌과 물을 끌어당기고 얼린 뒤 폭발합니다.","active","-- icon: 8e 2b 26 62 c3 e8 bb 7b 58 85 a8 / 8e de\n"+Seed,Aspect.Void);
     }
 }

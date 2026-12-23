@@ -28,7 +28,7 @@ namespace Boxsand.Magic
         internal bool ended;
         internal string error;
         int serial, apiCalls, work, callbacks;
-        float tick, limit;
+        float tick;
         Vector3[] history;
         int historyIndex;
         bool executing;
@@ -65,7 +65,7 @@ namespace Boxsand.Magic
             recipe=source; world=host; random=new System.Random(seed);
             CheckSource(source.lua);
             vm=new Script(CoreModules.None);
-            Register();RegisterDesign();RegisterSystems();
+            Register();RegisterDesign();RegisterSystems();RegisterPrimitives();RegisterActors();
             // One reusable coroutine per cast. Every resume has a VM instruction quota,
             // including the top level. Never expose the dispatcher or yield to user code.
             var loop=vm.LoadString(@"local wait=...
@@ -85,8 +85,8 @@ namespace Boxsand.Magic
         {
             if(!Reusable(recipe))throw Fault("재사용할 수 없는 Lua 상태");
             random=new System.Random(seed);
-            ResetSystems();
-            age=tick=limit=charge=0;
+            ResetSystems();stopping=false;writes=0;
+            age=tick=charge=0;
             serial=apiCalls=work=callbacks=historyIndex=0;
             executing=ended=false; offset=Vector3.zero;
             metrics=new AbilityReport();
@@ -110,7 +110,6 @@ namespace Boxsand.Magic
             }
             executing=true;
             Watch();
-            limit=recipe.Approved?recipe.permit.load*1.22f+4:480;
             Call(vm.Globals.Get("on_cast"));
         }
 
@@ -118,7 +117,7 @@ namespace Boxsand.Magic
         static DynValue Triple(Vector3 p)=>DynValue.NewTuple(N(p.x),N(p.y),N(p.z));
         void Call(DynValue fn,float a=0,float b=0,float c=0,float d=0)
         {
-            if(fn==null||fn.IsNil()||ended)return;
+            if(fn==null||fn.IsNil()||stopping||ended)return;
             if(fn.Type!=DataType.Function||++metrics.events>360||++callbacks>20)throw Fault("콜백 한도 초과");
             args[0]=fn;args[1]=N(a);args[2]=N(b);args[3]=N(c);args[4]=N(d);
             runner.Resume(args);
@@ -135,7 +134,7 @@ namespace Boxsand.Magic
             Call(expired?vm.Globals.Get("on_expire"):fn,p.x,p.y,p.z,id);
         }
         internal void Forget(int id)=>impacts.Remove(id);
-        internal bool Done => ended || age>=Lifetime || (timers.Count==0 && impacts.Count==0 &&
+        internal bool Done => stopping || ended || age>=Lifetime || (timers.Count==0 && impacts.Count==0 &&
             !watches && update.IsNil() && vm.Globals.Get("on_hurt").IsNil() && vm.Globals.Get("on_signal").IsNil() &&
             vm.Globals.Get("on_move").IsNil() && age>=tick);
         internal void Advance()
@@ -164,8 +163,14 @@ namespace Boxsand.Magic
         {
             var callback=DynValue.NewCallback((_,a)=>{
                 if(designing?name is not ("sin" or "cos" or "min" or "max" or "abs" or "sqrt" or "turn" or "cross" or "normalize" or "lerp"):!executing)throw Fault("함수 안에서만 API를 호출하세요");
-                if(designing?++designCalls>180:++apiCalls>2600||++work>96)throw Fault("API 호출 한도 초과");
-                return action(a);
+                if(designing){
+                    if(++designCalls>180)throw Fault(name+" · 설계 호출 180회 초과");
+                }else{
+                    if(++apiCalls>7800)throw Fault(name+" · 시전당 API 호출 7,800회 초과");
+                    if(++work>96)throw Fault(name+" · 한 틱 연산 한도 초과");
+                }
+                try{return action(a);}
+                catch(InvalidOperationException e){throw new InvalidOperationException(name+" · "+e.Message,e);}
             });
             api.Add(name,callback);vm.Globals.Set(name,callback);
         }
@@ -175,7 +180,7 @@ namespace Boxsand.Magic
             if(i>=a.Count||a[i].Type!=DataType.Number||!float.IsFinite((float)a[i].Number))
                 throw Fault($"{i+1}번째 인수에 유한한 수 필요");
             var n=(float)a[i].Number;
-            if(n<lo||n>hi)throw Fault($"{i+1}번째 인수 범위 {lo} ~ {hi}");
+            if(n<lo||n>hi)throw Fault($"{i+1}번째 인수 {n:0.####} · 허용 범위 {lo:0.####} ~ {hi:0.####}");
             return n;
         }
         static Vector3 Vec(CallbackArguments a,int i)=>new(Num(a,i),Num(a,i+1),Num(a,i+2));
@@ -205,6 +210,12 @@ namespace Boxsand.Magic
 
         DynValue Submit(AbilityCommand c,DynValue hit=null)
         {
+            if(stopping)return DynValue.Nil;
+            if(c.op==Op.Follow&&c.id==0)link=c.count;
+            if(c.op==Op.Detach)link=0;
+            if(c.op is Op.Capture or Op.Focus||link!=0)tick=Lifetime;
+            if(c.op is Op.Angular or Op.Velocity or Op.Impulse or Op.Kick or Op.Physics &&
+               c.id>0&&types[c.id]==Op.Spawn)tick=Lifetime;
             bool projectile=c.op==Op.Bolt;
             if(projectile||c.op is Op.Shape or Op.Spawn or Op.Figure){
                 if(++metrics.bodies>24)throw Fault("생성 한도 24개");
@@ -217,7 +228,7 @@ namespace Boxsand.Magic
                 }
             }
             if(c.op==Op.Remove)impacts.Remove(c.id);
-            if(c.op is Op.Shape or Op.Buff or Op.Guard or Op.Figure or Op.Affect)tick=Mathf.Max(tick,age+c.duration);
+            if(c.op is Op.Rate or Op.Shape or Op.Buff or Op.Guard or Op.Figure or Op.Affect or Op.Spin or Op.Possess or Op.Ribbon or Op.Emit)tick=Mathf.Max(tick,age+c.duration);
             if(c.op==Op.State){
                 tick=Mathf.Max(tick,age+c.duration);
             }
@@ -230,6 +241,10 @@ namespace Boxsand.Magic
             }
             if(c.model!=0){
                 var plan=Plan(c.model);
+                if(plan.actor){
+                    if(++metrics.skins>2)throw Fault("시전당 캐릭터 모델 2개 제한");
+                    metrics.load+=24;
+                }
                 metrics.modelMask|=1<<c.model;
                 metrics.triangles+=plan.triangles;
                 if(metrics.triangles>12288)throw Fault("시전당 삼각형 12288개 제한");
@@ -240,7 +255,14 @@ namespace Boxsand.Magic
             if(c.op==Op.Emit&&(metrics.particles+=c.count)>512)throw Fault("시전당 파편 512개 제한");
             metrics.load+=c.Weight;
             work+=c.op is Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Force or Op.Draw or Op.Flow or Op.Field?16:2;
-            if(++metrics.commands>440||work>100||metrics.load>Mathf.Min(limit,480))throw Fault("능력의 검증 범위 또는 연산 한도 초과");
+            // Trial load is a price estimate. Motion, collision and input may differ during play.
+            // Changing a transform or actuator does not create another world effect.
+            if(c.op is Op.Velocity or Op.Angular or Op.Pose or Op.Offset or Op.Bone or Op.Motion or Op.Shade or Op.Rotate||c.op==Op.Move&&types[c.id]!=Op.Bolt){
+                if(++writes>1500)throw Fault("시전당 연속 제어 1500회 초과");
+            }
+            if(++metrics.commands-writes>440)throw Fault("시전당 효과 명령 440개 초과");
+            if(work>100)throw Fault("한 틱 연산량 100 초과 · 무거운 명령을 여러 틱으로 나누세요");
+            if(metrics.load>480)throw Fault("시전당 부하 480 초과 · 범위 또는 반복 횟수를 줄이세요");
             world.Apply(this,c);
             return c.id!=0?N(c.id):DynValue.Nil;
         }

@@ -23,7 +23,8 @@ namespace Boxsand
         [SerializeField] Environment.RangeGate gate;
         readonly Tile[] belt = new Tile[5];
         readonly Popup[] popups = new Popup[8];
-        Label equipped;
+        Label equipped,equippedText;
+        VisualElement slotCard;
         VisualElement guide,manual,movement,monitor,duelHint;
         Label hits, stats, history, notice, chainCount, dashLabel;
         VisualElement cross, chain, chainBar, dashBar;
@@ -31,7 +32,7 @@ namespace Boxsand
         Label resourceDetails;
         int lastStamina=-1,lastFlight=-1;
         VisualElement enemyPlate,healthLine;
-        const float EnemyWidth=68,EnemyHeight=6;
+        const float EnemyWidth=80,EnemyHeight=7;
         const float EnemyDuration=1.6f,EnemyFade=.35f;
         float hideEnemyAt;
         GoblinDuel shownEnemy;
@@ -70,7 +71,6 @@ namespace Boxsand
         bool experimentBar;
         SpellRecipe displayedSpell;
         int lastSlot = -1, targetSlot;
-        string tip;
         static readonly Color ReticleInk = new(.12f,.18f,.22f);
         static readonly Color Jade = new(.47f,.86f,.76f);
 
@@ -95,7 +95,10 @@ namespace Boxsand
             deathScreen=root.Q("deathScreen");
             Bind("retry",controls.Retry);
             root.Q<Button>("mainMenu").SetEnabled(false);
+            slotCard=root.Q("slotCard");
             equipped=root.Q<Label>("equippedName");
+            equippedText=root.Q<Label>("equippedText");
+            equipped.enableRichText=equippedText.enableRichText=false;
             duelHint=root.Q("duelHint");
             guide=root.Q("guide");manual=root.Q("manual");movement=root.Q("movement");monitor=root.Q("monitor");
             hits = root.Q<Label>("hits");
@@ -123,15 +126,15 @@ namespace Boxsand
                 new(11,1),new(19,1),new(12,9),new(19,9),new(5,22),new(9,12),new(3,12));
             VitalMark("wingMark",new Color32(143,212,232,255),
                 new(2,20),new(5,7),new(22,2),new(19,7),new(9,10),new(18,9),new(15,13),new(7,14),new(13,15),new(10,18));
-            root.Q("dashIcon").Add(new SpellGlyph("dash",RuneEtching.Gold,24));
-            root.Q("scopeIcon").Add(new SpellGlyph("target",Jade,26));
+            root.Q("dashIcon").Add(new SpellGlyph("dash",RuneEtching.Gold,20));
+            root.Q("scopeIcon").Add(new SpellGlyph("target",Jade,21));
             root.Q("brand").Add(new SpellGlyph("mirror",RuneEtching.Gold,36));
             for (int i=0;i<belt.Length;i++)
             {
                 var tile = belt[i] = new Tile();
                 tile.box = Box(root.Q("slots"),"slot");
                 RuneEtching.Plate(tile.box,RuneEtching.Gold,true);
-                tile.glyph = new SpellGlyph("spark",Color.white,34);
+                tile.glyph = new SpellGlyph("spark",Color.white,27);
                 tile.box.Add(tile.glyph);
                 Text(tile.box,(i+1).ToString(),"number");
                 tile.fill = Box(Box(tile.box,"cooldown"),"progress");
@@ -222,27 +225,18 @@ namespace Boxsand
             displayedSpell=book.Current;
             lastSlot = book.Slot;
             switchTime = Time.unscaledTime;
-            tip = book.Current.key switch
-            {
-                "lab-water" => "조준점에 물구슬을 만들어 떨어뜨립니다",
-                "lab-storm" => "물에 맞히면 연결된 웅덩이 전체에 전기가 퍼집니다",
-                "lab-ice" => "냉기 -25°C   ·   물과 지면을 얼립니다",
-                "lab-wall" => "빈 지면을 조준하면 석벽이 생깁니다",
-                "starter-mirror" => "거울을 설치한 뒤 투사체를 통과시키세요",
-                "starter-vault" => "투사체를 저장한 뒤 F로 방출하세요",
-                "starter-time" => "영역에 진입한 탄을 3초 동안 정지합니다",
-                "starter-inject" => "통과한 탄이 소멸할 때 서리 파편이 나옵니다",
-                "starter-echo" => "직전에 쓴 마법을 다시 시전합니다",
-                _ => ""
-            };
+            var current=displayedSpell;
+            equipped.text=current.Scripted?current.title:current.title+"    ·    "+Hint(current);
+            equippedText.text=!string.IsNullOrWhiteSpace(current.description)?current.description:
+                current.Scripted?"Lua로 만든 능력입니다.":RuneSummary(current);
+            Display(slotCard,true);slotCard.style.opacity=1;
             for (int i=0; i<5; i++)
             {
                 bool on = lastSlot == i;
                 var tile = belt[i];
                 var recipe = book.Equipped(i);
                 var color = Accent(recipe);
-                tile.glyph.Set(SpellGlyph.Shape(recipe),color);
-                if(on)equipped.text=recipe.title+"    ·    "+(recipe.Scripted?recipe.description:Hint(recipe));
+                tile.glyph.Set(recipe,color);
                 tile.box.EnableInClassList("active",on);
                 tile.box.MarkDirtyRepaint();
                 tile.fill.style.backgroundColor = color;
@@ -424,6 +418,11 @@ namespace Boxsand
             Display(chain,world.ChainLife>0);
             chain.EnableInClassList("recording",controls.Readouts);
             chainBar.style.width = Length.Percent(world.ChainLife*100);
+            float since=now-switchTime;
+            if(controls.Readouts||since<2.8f){
+                if(slotCard.style.display.value!=DisplayStyle.Flex)Display(slotCard,true);
+                slotCard.style.opacity=controls.Readouts?1:Mathf.SmoothStep(1,0,(since-2.55f)*4);
+            }else if(slotCard.style.display.value!=DisplayStyle.None)Display(slotCard,false);
             if (now < refresh&&(history.style.display.value==DisplayStyle.Flex)==controls.Readouts) return;
             refresh = now+.08f;
             DrawVitals();
@@ -431,10 +430,9 @@ namespace Boxsand
             bool guideOn=controls.Readouts || now<7;
             Display(guide,guideOn&&!CanMap);
             Display(duelHint,gate&&!gate.Exploring&&!gate.Inside&&!gate.Opponent);
-            Display(monitor,controls.Readouts||(!CanMap&&(shownEnemy?shownEnemy.Watching:guideOn||now-hitTime<2.7f||gate&&gate.Inside&&now-switchTime<3)));
+            Display(monitor,controls.Readouts);
             Display(manual,controls.Readouts || world.Stored>0 || book.Current.nodes.Exists(n=>n.rune==Rune.Signal));
             Display(movement,!vitals.Defeated&&(guideOn || caster.Motor.DashReady<1 || !vitals.CanDash));
-            Display(equipped,controls.Readouts || now-switchTime<2.8f);
             hits.text = world.Hits.ToString("D2");
             if(monitor.style.display.value!=DisplayStyle.None)stats.text = gate && gate.Opponent ?
                 gate.Opponent.Watching ? $"고블린 관찰    {gate.Opponent.Label}    Shift + F6  전투    F6  종료" :
@@ -445,7 +443,7 @@ namespace Boxsand
             dashLabel.text = !vitals.CanDash?"기력 부족":caster.Motor.DashReady >= 1 ? "Q   대시" : "회복 중";
             Display(history,controls.Readouts);
             if (controls.Readouts) history.text = world.AbilityLog + world.History + (gate && gate.Exploring?"\nR   시전 정리      P   일시 정지      T   감속":"\nR   초기화      P   일시 정지      T   감속");
-            notice.text = world.AbilityNotice!=null ? world.AbilityNotice : shownEnemy&&shownEnemy.Health==0 ? "승리    R  다시 시작    F6  종료" :
+            notice.text = world.AbilityNotice??world.ControlHint??(caster.Motor.Piloting ? "적 조종 중     WASD  이동       F  해제" : shownEnemy&&shownEnemy.Health==0 ? "승리    R  다시 시작    F6  종료" :
                 world.Limited ? "실행 한도 도달    R  초기화" :
                 controls.Paused ? "일시 정지    .  한 프레임    P  재개" :
                 gate && gate.Hint!=null ? gate.Hint :
@@ -454,7 +452,7 @@ namespace Boxsand
                 world.Frozen > 0 ? $"시간 정지  {world.Frozen}" :
                 book.Testing ? "임시 시험    Tab  편집 계속" :
                 Time.timeScale < .99f && Time.timeScale >= .1f && HitPulse == 0 && !life.Fresh ? $"×{Time.timeScale:0.##}    T  시간 조절" :
-                now-switchTime < 3 ? tip : "";
+                "");
             Display(notice,notice.text.Length>0);
         }
 
@@ -463,6 +461,7 @@ namespace Boxsand
             var grid = root.Q("settings");
             var keys = Box(grid,"settingsColumn");
             var options = Box(grid,"settingsColumn");
+            Text(keys,"조작 키","section");Text(options,"화면과 소리","section");
             void Key(string name,string action)
             {
                 var row = Box(keys,"shortcut");
@@ -487,11 +486,15 @@ namespace Boxsand
                 var label = Text(options,$"{name}     {value:P0}","section");
                 var slider = new Slider(min,max) { value = value };
                 slider.RegisterValueChangedCallback(e => { label.text = $"{name}     {e.newValue:P0}"; apply(e.newValue); });
-                options.Add(slider);
+                options.Add(slider);Gauge(slider);
             }
             void Switch(string name,bool state,System.Action<bool> apply)
             {
                 var toggle = new Toggle(name) { value = state };
+                toggle.AddToClassList("switch");
+                var rail=Box(toggle,"switchTrack");
+                rail.pickingMode=PickingMode.Ignore;
+                Box(rail,"switchKnob").pickingMode=PickingMode.Ignore;
                 toggle.RegisterValueChangedCallback(e => apply(e.newValue));
                 options.Add(toggle);
             }
@@ -507,6 +510,10 @@ namespace Boxsand
             Bind("resume",()=>controls.Help(false));
         }
 
-        public void ShowHelp(bool active) => Display(root.Q("help"),active);
+        public void ShowHelp(bool active)
+        {
+            helpMotion.Set(active);
+            Display(hud,!active&&!controls.Editing&&!controls.Mapping&&!controls.ChoosingWorld&&!controls.DeathOpen);
+        }
     }
 }

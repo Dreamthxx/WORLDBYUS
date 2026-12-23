@@ -59,10 +59,10 @@ namespace Boxsand.Magic
         internal void Add(LuaCast owner,in AbilityCommand c,Transform root)
         {
             Part p=null;
-            foreach(var candidate in pool)if(candidate.owner==null){p=candidate;break;}
+            foreach(var candidate in pool)if(!candidate.t.gameObject.activeSelf){p=candidate;break;}
             if(p==null){
                 if(pool.Count>=48)throw new System.InvalidOperationException("외형 한도");
-                var go=new GameObject("Ability visual");go.transform.SetParent(root,false);
+                var go=new GameObject("Ability visual");go.transform.SetParent(root,false);if(owner==null)go.layer=31;
                 p=new Part{t=go.transform,renderer=go.AddComponent<MeshRenderer>(),mesh=go.AddComponent<MeshFilter>()};
                 if(!paint){
                     paint=new Material(Resources.Load<Shader>("EntityCel"));
@@ -73,7 +73,7 @@ namespace Boxsand.Magic
             }
             p.owner=owner;p.id=c.id;p.life=c.duration;p.spin=c.spin;
             p.t.gameObject.SetActive(true);p.mesh.sharedMesh=Form(c.shape);
-            var facing=Vector3.ProjectOnPlane(owner.forward,Vector3.up);
+            var facing=Vector3.ProjectOnPlane(owner?.forward??Vector3.forward,Vector3.up);
             p.t.SetPositionAndRotation(c.at,Quaternion.LookRotation(facing.sqrMagnitude>.001f?facing:Vector3.forward));
             p.t.localScale=c.size;
             tint??=new MaterialPropertyBlock();
@@ -83,13 +83,13 @@ namespace Boxsand.Magic
         }
         internal Vector3? Position(LuaCast owner,int id)
         {
-            foreach(var p in pool)if(p.owner==owner&&p.id==id)return p.t.position;
+            foreach(var p in pool)if(p.t.gameObject.activeSelf&&p.owner==owner&&p.id==id)return p.t.position;
             return null;
         }
         static void Hide(Part p){p.owner=null;p.t.gameObject.SetActive(false);}
         internal void Change(LuaCast owner,in AbilityCommand c)
         {
-            foreach(var p in pool)if(p.owner==owner&&p.id==c.id){
+            foreach(var p in pool)if(p.t.gameObject.activeSelf&&p.owner==owner&&p.id==c.id){
                 if(c.op==Op.Rotate)p.t.rotation=Quaternion.Euler(c.direction);
                 if(c.op==Op.Shade){
                     p.renderer.GetPropertyBlock(tint);
@@ -107,7 +107,7 @@ namespace Boxsand.Magic
         internal void Shift(Vector3 d){foreach(var p in pool)if(p.owner!=null)p.t.position+=d;}
         internal void Tick(float dt)
         {
-            foreach(var p in pool)if(p.owner!=null){
+            foreach(var p in pool)if(p.t.gameObject.activeSelf){
                 if((p.life-=dt)<=0)Hide(p);else if(p.spin!=0)p.t.Rotate(0,p.spin*dt,0);
             }
         }

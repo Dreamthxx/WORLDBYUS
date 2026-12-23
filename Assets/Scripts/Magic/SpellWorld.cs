@@ -67,6 +67,8 @@ namespace Boxsand.Magic
         public event System.Action Cleared;
         public event System.Action<Vector3,float,Aspect> Exploded;
         public SpellEffects Effects => effects;
+        internal SpellBody PreviewBody=>bodyPrefab;
+        internal Mesh PreviewPiece(string form,Aspect aspect)=>Piece(form,aspect);
         public int Chain { get; private set; }
         public float ChainLife => Mathf.Clamp01(1 - (Time.time - lastHit) / 1.65f);
         float lastHit = -10;

@@ -67,9 +67,11 @@ namespace Boxsand.Magic
             }
         }
 
-        void Update()
+        void Update()=>Tick(Time.deltaTime);
+        internal void Tick(float dt)
         {
-            age += Time.deltaTime;
+            if(!enabled&&dt>0)sparks.Simulate(dt,true,false,false);
+            age += dt;
             float t = Mathf.Clamp01(age / span);
             if (strike)
             {

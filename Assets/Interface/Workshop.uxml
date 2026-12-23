@@ -12,9 +12,9 @@
                     <ui:Label text="적중" class="minor" />
                     <ui:Label name="hits" class="bold" />
                     <ui:VisualElement class="divider" />
-                    <ui:Label name="stats" class="minor" />
+                    <ui:Label name="resourceDetails" class="minor" />
                 </ui:VisualElement>
-                <ui:Label name="resourceDetails" class="minor" />
+                <ui:Label name="stats" class="minor" />
                 <ui:Label name="history" class="muted" />
             </ui:VisualElement>
             <ui:VisualElement name="chain">
@@ -54,7 +54,10 @@
                     <ui:VisualElement class="rail"><ui:VisualElement name="dashBar" /></ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Label name="equippedName"/>
+            <ui:VisualElement name="slotCard" picking-mode="Ignore">
+                <ui:Label name="equippedName" picking-mode="Ignore"/>
+                <ui:Label name="equippedText" picking-mode="Ignore"/>
+            </ui:VisualElement>
             <ui:VisualElement name="slots" class="horizontal" />
             <ui:VisualElement name="manual" class="horizontal">
                 <ui:Label text="F" class="key" /><ui:Label text="수동 발동" />

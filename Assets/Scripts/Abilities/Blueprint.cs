@@ -11,11 +11,14 @@ namespace Boxsand.Magic
         {
             internal readonly ConstructMesh geometry=new();
             internal int parent;
+            internal RigSocket? socket;
+            internal Vector3 anchor;
             internal Vector3 pivot,axis=Vector3.up;
             internal float low,high,frequency,phase;
         }
         internal readonly Joint[] parts=new Joint[9];
         internal int count,triangles;
+        internal bool actor,club;
         internal int number;
         internal Bounds bounds;
         internal readonly System.Collections.Generic.HashSet<(int,Vector3,Vector3,Quaternion)> blocks=new();
@@ -36,12 +39,21 @@ namespace Boxsand.Magic
                 }
                 parts[0].geometry.Band(Vector3.up*min,Vector3.up*max,post.radius,post.radius,8,post.color);
             }
-            bool any=false;
+            bool any=actor;
+            if(actor){
+                bounds=new Bounds(new Vector3(0,.695f,0),new Vector3(1.55f,1.39f,1.65f));
+                if(collision.y<=0)collision=new Vector3(.68f,1.24f,.68f);
+            }
             for(int j=0;j<=count;j++){
                 var g=parts[j].geometry;
                 triangles+=g.Triangles;
                 foreach(var point in g.Points){
-                    if(!any){bounds=new Bounds(point,Vector3.zero);any=true;}
+                    var part=parts[j];
+                    if(part.socket.HasValue){
+                        float radius=(point-part.pivot).magnitude+part.anchor.magnitude;
+                        bounds.Encapsulate(new Vector3(.5f+radius,1.3f+radius,.5f+radius));
+                        bounds.Encapsulate(new Vector3(-.5f-radius,0,-.5f-radius));
+                    }else if(!any){bounds=new Bounds(point,Vector3.zero);any=true;}
                     else bounds.Encapsulate(point);
                 }
             }
@@ -114,7 +126,8 @@ namespace Boxsand.Magic
             var callback=DynValue.NewCallback((_,a)=>{
                 if(!designing||++designCalls>180)throw Fault("design 함수 안에서만 설계 가능 · 최대 180회");
                 if(name!="model"&&drawing==null)throw Fault("model 번호를 먼저 선언하세요");
-                action(a);return DynValue.Nil;
+                try{action(a);return DynValue.Nil;}
+                catch(InvalidOperationException e){throw new InvalidOperationException(name+" · "+e.Message,e);}
             });
             api.Add(name,callback);vm.Globals.Set(name,callback);
         }
@@ -124,6 +137,7 @@ namespace Boxsand.Magic
             return p;
         }
         void RegisterDesign(){
+            RegisterSculpt();
             DesignBind("model",a=>{
                 int n=Index(a,0,1,4);
                 if(plans[n]!=null)throw Fault("중복 모델");
@@ -158,7 +172,7 @@ namespace Boxsand.Magic
             });
             DesignBind("block",a=>{
                 if(a.Count!=8&&a.Count!=11)throw Fault("block(part,P,x,y,z,width,height,depth[,pitch,yaw,roll])");
-                int part=Index(a,0,0,drawing.count);
+                int part=GeometryPart(a);
                 var g=drawing.parts[part].geometry;
                 var p=LocalPoint(a,2);
                 var half=new Vector3(Num(a,5,.005f,4),Num(a,6,.005f,4),Num(a,7,.005f,4))*.5f;
@@ -201,10 +215,16 @@ namespace Boxsand.Magic
             triangleBudget+=triangles;
             if(triangleBudget>4096)throw Fault("설계 삼각형 한도 4096개");
         }
+        int GeometryPart(CallbackArguments a){
+            int part=Index(a,0,0,8);
+            if(part>drawing.count)
+                throw Fault("고정 부품의 첫 인수는 모두 0입니다. 움직이는 부품은 먼저 joint로 정의하세요. Use part 0 for every static block, band, curve, face or plate.");
+            return part;
+        }
         void Geometry(string type,CallbackArguments args){
             if(type=="curve"&&args.Count is not (14 or 15))throw Fault("curve requires 3 xyz points: curve(part,P,ax,ay,az,cx,cy,cz,bx,by,bz,r0,r1,sides[,ratio])");
             if(type=="band"&&args.Count is not (11 or 12))throw Fault("band(part,P,ax,ay,az,bx,by,bz,r0,r1,sides[,ratio])");
-            int j=Index(args,0,0,drawing.count);
+            int j=GeometryPart(args);
             var g=drawing.parts[j].geometry;
             paint=Pigment.Get(args[1].String);
             Vector3 a=LocalPoint(args,2),b=LocalPoint(args,5);

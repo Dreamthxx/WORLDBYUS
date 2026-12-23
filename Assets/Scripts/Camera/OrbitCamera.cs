@@ -74,6 +74,7 @@ namespace Boxsand
 
         void Update()
         {
+            if(motor&&motor.Vitals.Defeated)return;
             var mouse = Mouse.current;
             if (captured && Cursor.lockState != CursorLockMode.Locked) Capture(false);
             if (Time.frameCount > ignoreUntil && Keyboard.current?.escapeKey.wasPressedThisFrame == true) { Capture(false); return; }
@@ -103,15 +104,19 @@ namespace Boxsand
             if (!target) return;
             float dt = Time.unscaledDeltaTime;
             Vector3 desired = target.position + Vector3.up * (pivotLift - (motor ? motor.Drop : 0));
+            if(motor&&motor.Vitals.Defeated)
+                desired=Vector3.Lerp(desired,motor.transform.position+Vector3.up*.65f,CollapseView);
             if ((desired - focus).sqrMagnitude > 25) { focus = desired; followVelocity = Vector3.zero; }
             focus = Vector3.SmoothDamp(focus, desired, ref followVelocity, followTime, Mathf.Infinity, dt);
             PositionCamera(dt);
         }
 
+        float CollapseView=>motor ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(.08f,1.15f,motor.FallAge)):0;
         void PositionCamera(float dt)
         {
-            transform.rotation = Quaternion.Euler(pitch, yaw, 0);
-            Vector3 offset = -transform.forward * distance + transform.right * shoulderOffset;
+            float fall=CollapseView;
+            transform.rotation = Quaternion.Euler(Mathf.Lerp(pitch,28,fall), yaw, 0);
+            Vector3 offset = -transform.forward * Mathf.Lerp(distance,4.7f,fall) + transform.right * shoulderOffset*(1-fall);
             float limit = offset.magnitude;
             Vector3 back = offset.normalized;
             if (Physics.SphereCast(focus, clearance, back, out RaycastHit hit, limit, obstacles, QueryTriggerInteraction.Ignore))

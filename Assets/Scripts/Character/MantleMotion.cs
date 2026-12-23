@@ -21,6 +21,18 @@ namespace Boxsand
         Mesh cloth;
         Transform actor;
         Vector3 previous, flow;
+        Vector3 gust, gustSide;
+        float gustTime;
+        bool wasDown;
+        internal bool Fluttering=>gustTime>0;
+        internal void Flutter(Vector3 stroke,Vector3 point)
+        {
+            gustSide=Vector3.ProjectOnPlane(actor.InverseTransformPoint(point),Vector3.up).normalized;
+            // Carry the hem past the legs even for a swing just in front of the robe.
+            gust=actor.InverseTransformDirection(stroke.normalized)-gustSide*.68f;
+            gust.y=Mathf.Max(gust.y,.64f);
+            gustTime=.24f;
+        }
         float step = 1f/90;
 
         void Awake()
@@ -47,7 +59,10 @@ namespace Boxsand
             if (dt<=0) return;
             Vector3 delta=actor.InverseTransformDirection(actor.position-previous);
             previous=actor.position;
-            bool warp=delta.sqrMagnitude>4;
+            bool warp=delta.sqrMagnitude>4||wasDown&&gait.Buckle==0;
+            wasDown=gait.Buckle>0;
+            gustTime=warp?0:Mathf.Max(0,gustTime-dt);
+            float push=gustTime*(1-Mathf.Exp(-(.24f-gustTime)*48));
             flow=Vector3.Lerp(flow,warp?Vector3.zero:Vector3.ClampMagnitude(delta/dt,12),1-Mathf.Exp(-dt*13));
             for (int j=0;j<6;j++) joints[j]=actor.InverseTransformPoint(legs[j].position);
             var body=actor.worldToLocalMatrix*transform.localToWorldMatrix;
@@ -68,6 +83,17 @@ namespace Boxsand
                 float ripple=Mathf.Sin(Time.time*9-r.x*12+t*7);
                 goal+=billow*(new Vector3(.44f*gait.Turn+.013f*ripple, .055f*speed+.014f*speed*ripple,0)-flow*.09f);
                 goal.y+=.033f*Mathf.Sin(2*Time.time+r.x*7)*billow;
+                if(wasDown){
+                    // The hem follows the legs across the floor as the torso rolls.
+                    var drape=body.MultiplyPoint3x4(r);
+                    drape.y=Mathf.Max(.032f,drape.y);
+                    goal=Vector3.Lerp(goal,drape,gait.Topple);
+                    goal.y=Mathf.Max(.032f,goal.y);
+                }
+                if(push>0&&i>=Fixed){
+                    float near=Mathf.Clamp(.83f+Vector3.Dot(r,gustSide),.48f,1);
+                    goal+=gust*(push*near*t*t*2.15f);
+                }
                 target[i]=goal;
                 if (i<Fixed || warp) pos[i]=last[i]=goal;
             }

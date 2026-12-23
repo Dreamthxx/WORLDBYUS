@@ -1,5 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using Boxsand.Magic;
 
 namespace Boxsand
@@ -13,8 +15,24 @@ namespace Boxsand
         [SerializeField] SpellCaster caster;
         [SerializeField] SpellWorkshop workshop;
         public bool Editing { get; private set; }
+        public bool Mapping { get; private set; }
+        internal bool ChoosingWorld { get; private set; }
+        internal bool Readouts { get; private set; }
+        internal void ToggleReadouts()=>Readouts=!Readouts;
+        internal void Worlds(bool open)
+        {
+            ChoosingWorld=open;
+            SyncMenu();
+        }
+        internal void WorldKey()
+        {
+            if(ChoosingWorld)workshop.CancelWorlds();
+            else if(workshop.CanMap)workshop.ReturnToRange();
+            else if(workshop.HasGate)Worlds(true);
+        }
         public bool HelpOpen { get; private set; }
-        public bool Inspecting { get; private set; }
+        internal bool DeathOpen {get;private set;}
+        float downTime;
         public OrbitCamera CameraRig => orbit;
         public bool HitPause { get; set; } = true;
         public bool Paused => paused;
@@ -22,8 +40,45 @@ namespace Boxsand
         bool paused;
         int step = -1, previousSlot = 1;
 
+        internal bool LowPower {get;private set;}
+        int originalLimit,scaledHeight;
+        UniversalRenderPipelineAsset pipeline;
+        float originalScale;
+        internal static float PowerScale(float original,int height)=>
+            Mathf.Min(original,720f/Mathf.Max(1,height));
+
+        void RefreshScale()
+        {
+            if(!pipeline)return;
+            scaledHeight=Screen.height;
+            // Only reduce the 3D render target. Never change the display mode.
+            pipeline.renderScale=LowPower?PowerScale(originalScale,scaledHeight):originalScale;
+        }
+        Frontier.ContourPass outlines;
+        internal static int FrameLimit(bool focused,bool menu,bool lowPower)=>
+            !focused?15:menu||lowPower?30:60;
+        void RefreshLimit(bool? focused=null)
+        {
+            if(Application.isBatchMode)return;
+            int target=FrameLimit(focused??Application.isFocused,Editing||HelpOpen||Mapping||ChoosingWorld||DeathOpen||paused,LowPower);
+            if(Application.targetFrameRate!=target)Application.targetFrameRate=target;
+        }
+        internal void SetLowPower(bool value){LowPower=value;RefreshLimit();RefreshScale();}
+        void OnEnable()
+        {
+            originalLimit=Application.targetFrameRate;
+            pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if(pipeline){
+                originalScale=pipeline.renderScale;
+                RefreshScale();
+            }
+            RefreshLimit();
+            outlines=new Frontier.ContourPass(caster.View);
+        }
+        void OnApplicationFocus(bool focused){if(isActiveAndEnabled)RefreshLimit(focused);}
         void Awake()
         {
+            LowPower=!Application.isBatchMode&&PlayerPrefs.GetInt("Lab.LowPower",0)==1;
             orbit.Sensitivity = PlayerPrefs.GetFloat("Lab.Sensitivity",1);
             orbit.Feedback = PlayerPrefs.GetFloat("Lab.Feedback",.78f);
             orbit.FreeAim = PlayerPrefs.GetInt("Lab.FreeAim",0) == 1;
@@ -34,8 +89,9 @@ namespace Boxsand
         void Start()
         {
             world.Effects.Gain = PlayerPrefs.GetFloat("Lab.Volume", 1);
-            caster.Motor.LimitedFlight=PlayerPrefs.GetInt("Lab.LimitedFlight",0)==1;
+            caster.Motor.LimitPracticeFlight=PlayerPrefs.GetInt("Lab.LimitedFlight",1)==1;
             caster.Motor.Dashed += OnDash;
+            caster.Motor.Struck += OnHurt;
         }
 
         void OnDash() => world.Effects.Dash(caster.Motor.transform.position + Vector3.up*.25f);
@@ -43,20 +99,37 @@ namespace Boxsand
         void OnStrike(TrainingTarget target, bool direct)
         {
             orbit.Impact(direct ? 1 : .42f);
-            if (!HitPause || !direct || paused || rate != 1 || Time.unscaledTime - lastFreeze < .28f) return;
+            if(direct)HitStop(.034f);
+        }
+        void OnHurt(Vector3 point,Vector3 stroke,float power,Vector3 source)
+        {
+            workshop.Ink.Hurt(source,point,power,caster.View);
+            orbit.Impact(.82f+.78f*power);
+            world.Effects.BodyHit(point,stroke,power);
+            HitStop(.037f+.031f*power);
+        }
+        void HitStop(float seconds)
+        {
+            if (!HitPause || paused || rate != 1 || Time.unscaledTime - lastFreeze < .28f) return;
             lastFreeze = Time.unscaledTime;
-            resumeAt = lastFreeze + .034f;
+            resumeAt = lastFreeze + seconds;
             Time.timeScale = .1f;
         }
 
         void OnDestroy()
         {
             if (world) world.Struck -= OnStrike;
-            if (caster && caster.Motor) caster.Motor.Dashed -= OnDash;
+            if (caster && caster.Motor){
+                caster.Motor.Dashed -= OnDash;
+                caster.Motor.Struck -= OnHurt;
+            }
         }
 
         void OnDisable()
         {
+            outlines?.Dispose();outlines=null;
+            if(!Application.isBatchMode)Application.targetFrameRate=originalLimit;
+            if(pipeline)pipeline.renderScale=originalScale;
             Time.timeScale = 1;
             if (orbit) orbit.enabled = true;
             Cursor.lockState = CursorLockMode.None;
@@ -77,30 +150,93 @@ namespace Boxsand
             {
                 PlayerPrefs.SetFloat("Lab.Sensitivity",orbit.Sensitivity);
                 PlayerPrefs.SetFloat("Lab.Feedback",orbit.Feedback);
+                PlayerPrefs.SetFloat("Lab.ScreenInk",workshop.Ink.Gain);
                 PlayerPrefs.SetInt("Lab.FreeAim",orbit.FreeAim ? 1 : 0);
-                PlayerPrefs.SetInt("Lab.LimitedFlight",caster.Motor.LimitedFlight?1:0);
+                PlayerPrefs.SetInt("Lab.LimitedFlight",caster.Motor.LimitPracticeFlight?1:0);
                 PlayerPrefs.SetInt("Lab.HitPause",HitPause ? 1 : 0);
                 PlayerPrefs.SetFloat("Lab.Volume", world.Effects.Gain);
+                PlayerPrefs.SetInt("Lab.LowPower",LowPower?1:0);
                 PlayerPrefs.Save();
             }
             SyncMenu();
         }
 
+        internal void Map(bool open)
+        {
+            if(open&&(!workshop.CanMap||Editing||HelpOpen))return;
+            Mapping=open;SyncMenu();
+        }
+
         void SyncMenu()
         {
-            bool menu = Editing || HelpOpen;
+            bool menu = Editing || HelpOpen || Mapping || ChoosingWorld || DeathOpen;
             caster.Cancel();
             caster.Motor.Suspended = menu;
             orbit.enabled = !menu;
             workshop.Show(Editing);
             workshop.ShowHelp(HelpOpen);
+            workshop.ShowAtlas(Mapping);
+            workshop.ShowWorlds(ChoosingWorld);
             Time.timeScale = menu || paused ? 0 : rate;
+            RefreshLimit();
+        }
+
+        internal void Retry()
+        {
+            if(!DeathOpen)return;
+            world.Clear();
+            workshop.ReturnToSpawn();
+            ResumePlay();
+        }
+
+        void ResumePlay()
+        {
+            DeathOpen=false;
+            downTime=resumeAt=0;
+            workshop.ShowDeath(false);
+            SyncMenu();
+        }
+
+        void Defeat(Keyboard keyboard)
+        {
+            if(keyboard?.f6Key.wasPressedThisFrame==true&&workshop.EndDuel()){
+                ResumePlay();
+                return;
+            }
+            if(DeathOpen){
+                if(keyboard?.rKey.wasPressedThisFrame==true)Retry();
+                return;
+            }
+            caster.Cancel();
+            paused=false;
+            rate=1;
+            Time.timeScale=Time.unscaledTime<resumeAt?.1f:1;
+            downTime+=Time.unscaledDeltaTime;
+            // Airborne deaths land before the collapse. Never trap a falling player.
+            if(caster.Motor.FallAge<1.18f&&downTime<6)return;
+            DeathOpen=true;
+            SyncMenu();
+            workshop.ShowDeath(true);
         }
 
         void Update()
         {
+            if(LowPower&&Screen.height!=scaledHeight)RefreshScale();
             var k = Keyboard.current;
             var pad = Gamepad.current;
+            if(ChoosingWorld){
+                if(k!=null&&(k.escapeKey.wasPressedThisFrame||k.f7Key.wasPressedThisFrame))workshop.CancelWorlds();
+                return;
+            }
+            if(caster.Motor.Vitals.Defeated){Defeat(k);return;}
+            if(!Editing&&!HelpOpen&&k?.f3Key.wasPressedThisFrame==true)ToggleReadouts();
+            if(!Mapping&&!Editing&&!HelpOpen&&k?.f7Key.wasPressedThisFrame==true){WorldKey();return;}
+            if(Mapping){
+                if(!workshop.CanMap||k!=null&&(k.escapeKey.wasPressedThisFrame||k.mKey.wasPressedThisFrame))Map(false);
+                else if(k?.spaceKey.wasPressedThisFrame==true)workshop.MapHome();
+                return;
+            }
+            if(!Editing&&!HelpOpen&&workshop.CanMap&&k?.mKey.wasPressedThisFrame==true){Map(true);return;}
             if (k != null && (k.f1Key.wasPressedThisFrame || HelpOpen && k.escapeKey.wasPressedThisFrame))
             {
                 Help(!HelpOpen);
@@ -114,6 +250,7 @@ namespace Boxsand
                 return;
             }
             if (Editing) return;
+            if(k?.f8Key.wasPressedThisFrame==true)outlines.Enabled=!outlines.Enabled;
 
             int slot = book.Slot;
             float wheel = Mouse.current?.scroll.ReadValue().y ?? 0;
@@ -124,10 +261,9 @@ namespace Boxsand
                     if (k[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) slot = i;
                 if (k.eKey.wasPressedThisFrame) slot = previousSlot;
                 if (k.rKey.wasPressedThisFrame) { caster.Cancel(); world.Clear(); }
-                if (k.fKey.wasPressedThisFrame) world.Signal(Rune.Signal);
-                if (k.hKey.wasPressedThisFrame) Inspecting = !Inspecting;
+                if (k.fKey.wasPressedThisFrame&&!caster.Motor.Vitals.Defeated) world.Signal(Rune.Signal);
                 if (k.tKey.wasPressedThisFrame) rate = rate > .9f ? .25f : rate > .15f ? .1f : 1;
-                if (k.pKey.wasPressedThisFrame) { paused = !paused; caster.Cancel(); }
+                if (k.pKey.wasPressedThisFrame) { paused = !paused; RefreshLimit();caster.Cancel(); }
                 if (paused && k.periodKey.wasPressedThisFrame) step = Time.frameCount;
             }
             if (pad?.rightShoulder.wasPressedThisFrame == true) slot = (slot+1)%5;
@@ -140,7 +276,7 @@ namespace Boxsand
             }
             Time.timeScale = paused ? (step == Time.frameCount ? 1 : 0) :
                 Time.unscaledTime < resumeAt ? .1f : rate;
-            if (paused || !Application.isFocused) return;
+            if (paused || !Application.isFocused || caster.Motor.Vitals.Defeated) return;
             var mouse = Mouse.current;
             bool press = mouse != null && orbit.CanFire && mouse.leftButton.wasPressedThisFrame;
             bool held = mouse != null && orbit.CanFire && mouse.leftButton.isPressed;

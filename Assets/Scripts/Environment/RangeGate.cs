@@ -22,23 +22,73 @@ namespace Boxsand.Environment
         string status;
 
         internal Frontier.Expedition expedition;
+        [SerializeField] GoblinStats goblin=new();
+        internal GoblinDuel Opponent {get;private set;}
+        internal void ToggleDuel(bool observe=false)
+        {
+            if(Inside||Exploring)return;
+            if(Opponent&&!observe){Dismiss();Report("고블린 연습 종료");return;}
+            if(!Opponent){
+                caster.Motor.Dueling=true;
+                Opponent=new GameObject("Goblin • practice").AddComponent<GoblinDuel>();
+                Opponent.Setup(caster.Motor,world,orbit,goblin);
+            }
+            if(observe)Opponent.Watch(!Opponent.Watching);
+            if(Opponent.Watching){Report("순찰 관찰    Shift + F6  전투 전환    F6  종료");return;}
+            Report("고블린 연습    F6  종료    R  다시 시작");
+        }
+        int dismissedFrame=-1;
+        void Dismiss()
+        {
+            if(!Opponent)return;
+            dismissedFrame=Time.frameCount;
+            Opponent.gameObject.SetActive(false);
+            Destroy(Opponent.gameObject);
+            Opponent=null;
+            caster.Motor.Dueling=false;
+            caster.Motor.ResetPractice();
+        }
         bool returningInside;
         public bool Exploring=>expedition && expedition.Active;
-        internal void ToggleWild(string path,bool meadow=false)
+#if UNITY_EDITOR
+        internal void ToggleWild(string path)
+        {
+            if(Exploring)LeaveWorld();
+            else EnterWorld(Frontier.WorldSlot.Legacy(path,Frontier.MeadowBasin.Seed));
+        }
+#endif
+        internal void LeaveWorld()
         {
             caster.Cancel();book.Experiment(false);
-            if(Exploring){
-                world.Clear();expedition.End();
-                targets.SetActive(!returningInside);
-                terrain.gameObject.SetActive(returningInside);
-                if(returningInside)terrain.Surface.Actor=caster.Motor.transform;
-                Hint=null;Report("연습장으로 복귀");return;
-            }
+            world.Clear();expedition.End();
+            targets.SetActive(!returningInside);
+            terrain.gameObject.SetActive(returningInside);
+            if(returningInside)terrain.Surface.Actor=caster.Motor.transform;
+            Hint=null;Report("연습장으로 복귀");
+        }
+        internal void EnterWorld(Frontier.WorldSlot slot)
+        {
+            caster.Cancel();book.Experiment(false);
+            Dismiss();
             returningInside=Inside;
             terrain.gameObject.SetActive(false);targets.SetActive(false);world.Clear();
             if(!expedition)expedition=new GameObject("Caverns").AddComponent<Frontier.Expedition>();
             expedition.gameObject.SetActive(true);
-            expedition.Begin(caster,world,orbit,path,terrain.GetComponentInChildren<SurfaceFire>(true),meadow);
+            try{
+                expedition.Begin(caster,world,orbit,slot,terrain.GetComponentInChildren<SurfaceFire>(true));
+            }catch{
+                expedition.AbortLoad();
+                targets.SetActive(!returningInside);
+                terrain.gameObject.SetActive(returningInside);
+                throw;
+            }
+        }
+
+        string ToggleExperiments()
+        {
+            caster.Cancel();
+            book.Experiment(!book.Experimenting);
+            return book.Experimenting ? "1  물     2  번개     3  냉기     4  석벽     5  화염" : "내 마법으로 복귀";
         }
 
         void Report(string value)
@@ -140,6 +190,7 @@ namespace Boxsand.Environment
         }
         void OnDisable()
         {
+            Dismiss();
             world.Sense=null;
             world.Contact-=OnContact;
             world.Exploded-=OnExplosion;
@@ -166,6 +217,8 @@ namespace Boxsand.Environment
 
         void Restore()
         {
+            if(Opponent)Opponent.Restart();
+            else if(!Exploring)caster.Motor.ResetPractice();
             if(!Inside)return;
             terrain.ResetGround();
             announcement=nextShock=0;
@@ -180,19 +233,15 @@ namespace Boxsand.Environment
 
         void Update()
         {
-            if(caster.Motor.Suspended || Time.deltaTime<=0)return;
-            if(Keyboard.current?.f6Key.wasPressedThisFrame==true){ToggleWild(Application.persistentDataPath);return;}
-            if(Keyboard.current?.f7Key.wasPressedThisFrame==true){ToggleWild(Application.persistentDataPath,true);return;}
+            if(caster.Motor.Suspended || caster.Motor.Vitals.Defeated || Time.deltaTime<=0||dismissedFrame==Time.frameCount)return;
             if(Exploring){
-                if(Keyboard.current?.gKey.wasPressedThisFrame==true){
-                    caster.Cancel();book.Experiment(!book.Experimenting);
-                    expedition.Notice(book.Experimenting?"1  물     2  번개     3  냉기     4  석벽     5  화염":"내 마법으로 복귀");
-                }
+                if(Keyboard.current?.gKey.wasPressedThisFrame==true)expedition.Notice(ToggleExperiments());
                 Hint=expedition.Status;return;
             }
             Vector3 p=transform.InverseTransformPoint(caster.Motor.transform.position);
             if(Mathf.Abs(p.x)<1.98f && Mathf.Abs(p.z)<.82f && p.y<3.85f)
             {
+                Dismiss();
                 bool enter=!Inside;
                 caster.Cancel();
                 world.Clear();
@@ -210,6 +259,10 @@ namespace Boxsand.Environment
                 Hint=null;
                 return;
             }
+            if(Keyboard.current?.f6Key.wasPressedThisFrame==true){
+                if(Inside)Report("고블린은 01 표적 연습장에서 소환할 수 있습니다");
+                else ToggleDuel(Keyboard.current.shiftKey.isPressed);
+            }
             var motor=caster.Motor;
             if(Inside)
             {
@@ -223,13 +276,9 @@ namespace Boxsand.Environment
                     }
                     else Report("R로 복원 후 시작 지점에서 B를 누르세요");
                 }
-                if(Keyboard.current?.gKey.wasPressedThisFrame==true)
-                {
-                    caster.Cancel();
-                    book.Experiment(!book.Experimenting);
-                    Report(book.Experimenting ? "1  물     2  번개     3  냉기     4  석벽     5  화염" : "내 마법으로 복귀");
-                }
+                if(Keyboard.current?.gKey.wasPressedThisFrame==true)Report(ToggleExperiments());
                 terrain.Surface.Footing(motor.transform.position,out bool ice,out bool shock);
+                if(terrain.TouchesFire(motor.transform.position))motor.TouchFire();
                 motor.OnIce=ice;
                 motor.Shocked=shock;
                 if(shock && Time.time>=nextShock)

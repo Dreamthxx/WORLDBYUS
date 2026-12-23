@@ -7,11 +7,13 @@ namespace Boxsand.Frontier
 {
     // Rebuilt only with the owning rock mesh. One vertex buffer per populated
     // chunk, no grass objects or per-frame placement queries.
-    internal sealed class MeadowCover
+    internal sealed partial class MeadowCover
     {
         readonly List<Vector3> vertices=new();
         readonly List<Vector4> colors=new();
-        readonly List<int> faces=new();
+        readonly List<int> faces=new(),details=new();
+        bool fine;
+        internal int DetailCount=>details.Count;
 
         readonly Vector3[] ring=new Vector3[12];
         static readonly Vector3 Up=Vector3.up;
@@ -29,11 +31,19 @@ namespace Boxsand.Frontier
         {
             vertices.Add(p);colors.Add(new Vector4(col.x,col.y,col.z,wave));return vertices.Count-1;
         }
-        void Tri(int i,int j,int k){faces.Add(i);faces.Add(j);faces.Add(k);}
+        void Tri(int i,int j,int k){
+            var target=fine?details:faces;
+            target.Add(i);target.Add(j);target.Add(k);
+        }
         void Face(Vector3 a,Vector3 b,Vector3 c,Vector3 col,float wave=0)
         {
             var n=Vector3.Cross(b-a,c-a).normalized;
             float light=.85f+.26f*n.y-.12f*n.x-.08f*n.z;
+            // A softer version of the character ramp, baked once per crown face.
+            if(HasCrown){
+                float sun=.32f*n.x+.77f*n.y-.55f*n.z;
+                light=light*.46f+.54f*(sun<-.24f?.52f:sun<.43f?.85f:1.21f);
+            }
             int i=V(a,col*light,wave);V(b,col*light,wave);V(c,col*light,wave);Tri(i,i+1,i+2);
         }
         // A broken two-tier silhouette gives outcrops and crowns a common facet scale.
@@ -72,12 +82,21 @@ namespace Boxsand.Frontier
                 Face(a+e*w,b+e*end,b+d*end,bark);
             }
         }
-        internal void Crown(Vector3 top,int id)
+        internal void DetachedCrown(Vector3 origin,Vector3 top,Valley.CrownSite site)
         {
+            offset=origin;
+            Crown(top,site);
+        }
+        internal bool HasCrown { get; private set; }
+        internal void Crown(Vector3 top,Valley.CrownSite site)
+        {
+            HasCrown=true;
+            int id=site.variant;
             state=(uint)(85+id*313);
-            var tree=MeadowBasin.Stand[id];
+            var tree=site.tree;
             Vector3 p=new(tree.x-offset.x,top.y-.32f,tree.z-offset.z);
             float s=tree.size;
+            if(site.species!=Species.Oak){WildCrown(p,s,site.species);return;}
             Vector3 foliage=id%5==3?new Vector3(.61f,.34f,.098f):id%3==0?new Vector3(.265f,.345f,.09f):new Vector3(.107f,.26f,.14f);
             for(int j=0;j<8;j++){
                 var dir=Dir(j*2.4f+id);
@@ -93,6 +112,7 @@ namespace Boxsand.Frontier
                     var tip=branch+scatter;
                     var tint=tone*(.8f+.72f*R());
                     Mass(tip,width,width*.6f,width,tint,.28f);
+                    fine=true;
                     // Small leaf sprays break up the broad crown silhouette.
                     for(int l=0;l<13;l++){
                         var radial=Dir(l*2.4f+k);
@@ -103,6 +123,7 @@ namespace Boxsand.Frontier
                         V(a+radial*(.22f+.32f*R())+Up*(R()*.47f-.19f),tint*1.31f,.67f);
                         Tri(v,v+1,v+2);
                     }
+                    fine=false;
                 }
                 if(j%3==0)Drape(branch+dir*s*1.36f,.75f+s*1.42f);
             }
@@ -142,6 +163,7 @@ namespace Boxsand.Frontier
         {
             int count=reed?10:6;
             for(int k=0;k<count;k++){
+                fine=k>=2;
                 var d=Dir(k*2.4f+R()*.88f);
                 var a=p+d*R()*.23f;
                 var w=new Vector3(d.z,0,-d.x)*(.018f+R()*.035f);
@@ -155,43 +177,78 @@ namespace Boxsand.Frontier
                     V(b+Up*.18f,gold*1.4f,h*1.64f);Tri(tip,tip+1,tip+2);
                 }
             }
+            fine=false;
         }
-        internal void Grow(RockMesh ground,Vector3Int id)
+        internal void Grow(RockMesh ground,Vector3Int id,Valley region,MeadowBasin.Section[] sections,Outpost lower,Outpost upper)
         {
-            vertices.Clear();faces.Clear();colors.Clear();
-            if(ground==null||id.y< -3||id.y> -1||id.x< -2||id.x>2||id.z< -1||id.z>3)return;
+            vertices.Clear();faces.Clear();details.Clear();fine=false;colors.Clear();lights.Clear();HasCrown=false;
+            if(ground==null)return;
+            if(id.y<0){CavernGarden(ground,id,lower,upper);return;}
+            if(id.y>2&&!region.Wild)return;
             offset=(Vector3)id*(N*Step);
 
             for(int j=0;j<ground.points.Count;j++)
             {
                 Vector3 p=ground.points[j],n=ground.normals[j],at=p+offset;
-                if(p.x<0||p.x>=N*Step||p.y<0||p.y>=N*Step||p.z<0||p.z>=N*Step)continue;
                 float x=at.x,z=at.z;
-                if(at.y< -35 || Abs(x-5)>32 || Abs(z-20)>34 || ground.info[j].y>.5f || ground.info[j].z>0)continue;
+                if(at.y<13 || ground.info[j].y>.5f || ground.info[j].z>0)continue;
+                // Shared edge vertices need identical trail colours on both chunks.
+                var section=sections[(int)Floor(p.x*Units)+1+((int)Floor(p.z*Units)+1)*(N+2)];
+                if(section.climate){
+                    if(at.y<section.bed-.65f)continue;
+                    var info=ground.info[j];
+                    info.y=section.birch&&info.x>12.5f?-4:-1-section.moisture;
+                    info.w=-.45f*MeadowBasin.Ramp((3-Geology.Air(section,at.y))/6);
+                    info.z=-1-section.rock;
+                    ground.info[j]=info;
+                }else if(region.home){
+                    if(Abs(x-5)>32 || Abs(z-20)>34)continue;
+                }else{
+                    if(section.weight<.98f || section.cliff<1 || at.y<section.bed-.55f)continue;
+                    var info=ground.info[j];
+                    info.w=Clamp(1.4f-section.trail,0,1)*MeadowBasin.Ramp((section.bed+2-at.y)/1.4f);
+                    ground.info[j]=info;
+                }
+                // Only the owner scatters grass and stones.
+                if(p.x<0||p.x>=N*Step||p.y<0||p.y>=N*Step||p.z<0||p.z>=N*Step)continue;
                 state=unchecked((uint)((int)(x*14)*786433 ^ (int)(z*14)*19349663 ^ 98561));
-                if(ground.info[j].x>12.5f)continue;
-                if(n.y<-.62f && R()<.022f && at.y> -21){Drape(p,1.3f+R()*4);continue;}
-                if(n.y<.64f||at.y> -19)continue;
+                if(ground.info[j].x>12.5f||lower?.UnderFootprint(at)==true||upper?.UnderFootprint(at)==true)continue;
+                if(n.y<-.62f && R()<.022f && at.y>27){Drape(p,1.3f+R()*4);continue;}
+                if(n.y<.64f||(!section.climate&&at.y>29))continue;
                 float patch=(float)(.43*Sin(x*1.45+z*.8)+.32*Cos(z*.77-x*.63)+.25*Sin(z*2.42));
-                float path=Abs(x-MeadowBasin.Trail(z))+.31f*patch;
-                bool margin=at.y< -33.91f;
+                float path=(region.home?Abs(x-MeadowBasin.Trail(z)):section.trail)+.31f*patch;
+                bool margin=at.y<14.09f;
                 p-=Up*.058f;
-                if(R()<(margin?.16f:n.y<.85f?.32f:path<1?.085f:.028f)){
-                    float w=.036f+R()*R()*(path<1?.11f:n.y<.85f?.81f:.27f);
+                float stones=margin?.16f:n.y<.85f?.32f:path<1?.085f:.028f;
+                if(section.climate)stones=stones*.46f+section.rock*(.051f+.049f*patch);
+                if(R()<stones){
+                    float w=.036f+R()*R()*(path<1?.11f:n.y<.85f?.81f:.27f+section.rock*.68f);
                     Mass(p+Up*.047f,w,w*(.41f+.6f*R()),w*1.3f,new Vector3(.36f,.337f,.28f)*(.56f+.77f*R()));
                     continue;
                 }
-                if(at.y< -34.57f || path<.88f+R()*.47f)continue;
-                if(margin){
+                if(at.y<13.43f || path<.88f+R()*.47f)continue;
+                if(margin||section.climate&&section.moisture>.82f&&section.bank<2.1f){
                     if(patch>-.15f && R()<.74f)Tuft(p,Mix(pine,leaf,R()),.62f+.56f*R(),true);
                     continue;
                 }
-                if(R()>.83f+.37f*patch)continue;
+                float density=region.habitat switch{
+                    Valley.Habitat.Gorge=>.29f,Valley.Habitat.Wetland=>.62f,Valley.Habitat.Woodland=>.7f,_=>.83f};
+                if(section.climate){
+                    density=.18f+.63f*section.soil-.19f*section.rock-.21f*section.woodland;
+                    if(Geology.Air(section,at.y)<1)density-=.23f;
+                    if(section.woodland>.46f&&section.moisture>.5f&&R()<.011f)Fern(p);
+                }
+                if(R()>density+.37f*patch)continue;
                 float tone=(float)(.5+.31*Cos(x*.51+z*.71)+.18*Sin(z*1.34));
                 var tint=tone<.6f?Mix(pine,leaf,tone/.6f):Mix(leaf,new Vector3(.56f,.49f,.135f),(tone-.6f)*2.5f);
-                Tuft(p,tint,.225f+.21f*R()+.125f*patch,false);
+                if(section.climate){
+                    float dry=1-section.moisture;
+                    tint=Mix(tint,new Vector3(.445f,.34f,.139f),dry*dry*.76f);
+                    if(Geology.Air(section,at.y)<11)tint=Mix(tint,pine,.36f);
+                }
+                Tuft(p,tint,(.225f+.21f*R()+.125f*patch)*(section.climate?.59f+.69f*section.soil:1),false);
                 if(patch>.08f)Tuft(p+Dir(R()*6.28f)*.14f,tint*.9f,.18f+.18f*R(),false);
-                if(patch>.31f && R()<.53f){
+                if(patch>.31f && R()<.53f&&(!section.climate||section.soil>.43f)){
                     Vector3 color=Sin(z*.47+x*.26)>.1?new Vector3(.56f,.37f,.77f):tone>.54f?gold:new Vector3(.93f,.83f,.57f);
                     for(int f=0;f<4;f++)Flower(p+Dir(f*2.4f)*R()*.24f,.3f+.27f*R(),color);
                 }
@@ -202,7 +259,12 @@ namespace Boxsand.Frontier
         {
             mesh.Clear();
             if(vertices.Count>65535)mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
-            mesh.SetVertices(vertices);mesh.SetUVs(0,colors);mesh.SetTriangles(faces,0);
+            mesh.SetVertices(vertices);mesh.SetUVs(0,colors);
+            // One draw in either mode. Distant tiles skip the detail index suffix.
+            int count=faces.Count;
+            faces.AddRange(details);
+            mesh.SetTriangles(faces,0);
+            faces.RemoveRange(count,details.Count);
         }
         internal bool Empty=>faces.Count==0;
     }

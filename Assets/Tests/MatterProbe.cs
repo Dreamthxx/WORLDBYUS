@@ -29,6 +29,11 @@ public sealed partial class MatterProbe:MonoBehaviour
         if(!Application.isBatchMode){enabled=false;return;}
         Time.captureFramerate=30;
         UnityEngine.Random.InitState(5319);
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinOnly")>=0)BeginGoblinTrial();
+        else BeginMatter();
+    }
+    void BeginMatter()
+    {
         var gate=FindFirstObjectByType<RangeGate>();
         Member<GameObject>(gate,"deck").SetActive(false);
         Member<GameObject>(gate,"targets").SetActive(false);
@@ -67,18 +72,125 @@ public sealed partial class MatterProbe:MonoBehaviour
         cam.fieldOfView=fov;cam.aspect=1.6f;
         var tex=RenderTexture.GetTemporary(1152,720,24);
         var previous=RenderTexture.active;
+        using var actorInk=name.StartsWith("Goblin")?new Boxsand.Frontier.ContourPass(cam):null;
         cam.targetTexture=tex;cam.Render();RenderTexture.active=tex;
         var frameTex=new Texture2D(1152,720,TextureFormat.RGB24,false);
         frameTex.ReadPixels(new Rect(0,0,1152,720),0,0);frameTex.Apply();
         System.IO.File.WriteAllBytes("Logs/"+name+".png",frameTex.EncodeToPNG());
+        if(name is "RandomBank" or "Grove0" or "TimberYard0C" or "Lodge0B" or "Depth4C" or "Lodge4" or "PoolC" or "Quarry8")
+            MeasureView(name,cam,tex,frameTex);
+        if(name=="RandomBank")CheckContours(cam,tex,frameTex);
+        if(name=="GoblinFight58"){
+            var burst=GameObject.Find("Body impact").GetComponent<MeshRenderer>();
+            Check(burst.enabled,"impact visible at contact");
+            burst.enabled=false;
+            MeasureView("GoblinNoBurst",cam,tex,frameTex);
+            burst.enabled=true;
+            MeasureView("GoblinBurst",cam,tex,frameTex);
+        }
+        if(name=="GoblinFight56"){
+            var wake=GameObject.Find("Club wake").GetComponent<MeshRenderer>();
+            Check(wake.enabled,"leap trail visible at peak");
+            wake.enabled=false;
+            MeasureView("GoblinNoWake",cam,tex,frameTex);
+            wake.enabled=true;
+            MeasureView("GoblinWake",cam,tex,frameTex);
+        }
         cam.targetTexture=null;
         RenderTexture.active=previous;RenderTexture.ReleaseTemporary(tex);
         Destroy(frameTex);Destroy(cam.gameObject);
     }
+    void MeasureView(string name,Camera camera,RenderTexture target,Texture2D shot)
+    {
+        using var outline=name.StartsWith("Goblin")?null:new Boxsand.Frontier.ContourPass(camera);
+        var times=new double[7];
+        for(int batch=-1;batch<times.Length;batch++){
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            for(int i=0;i<4;i++)camera.Render();
+            RenderTexture.active=target;
+            shot.ReadPixels(new Rect(0,0,1,1),0,0,false);
+            watch.Stop();
+            if(batch>=0)times[batch]=watch.Elapsed.TotalMilliseconds/4;
+        }
+        Array.Sort(times);
+        Debug.Log($"MAT view {name} {times[3]:F2} ms");
+    }
+    void CheckContours(Camera camera,RenderTexture target,Texture2D shot)
+    {
+        var original=shot.GetPixels32();
+        int Changed()
+        {
+            camera.Render();RenderTexture.active=target;
+            shot.ReadPixels(new Rect(0,0,target.width,target.height),0,0);shot.Apply();
+            var result=shot.GetPixels32();
+            int changed=0;
+            for(int i=0;i<result.Length;i++)
+                if(Math.Abs(original[i].g-result[i].g)>10)changed++;
+            return changed;
+        }
+        // A second actor behind the lens exercises multi-actor culling.
+        var extra=GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        extra.transform.position=camera.transform.position-camera.transform.forward*4;
+        var body=extra.GetComponent<MeshRenderer>();
+        var originalPaint=new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        body.sharedMaterial=originalPaint;
+        var actor=extra.AddComponent<Boxsand.ToonEntity>();
+        actor.SendMessage("Start");
+        Check(actor.pieces.Count==1&&body.sharedMaterial.shader.name=="Boxsand/Entity cel","second actor uses same cel shader");
+        using(new Boxsand.Frontier.ContourPass(camera)){
+            int pixels=Changed();
+            Check(pixels>400&&pixels<original.Length/40,"character silhouette coverage "+pixels);
+            System.IO.File.WriteAllBytes("Logs/ContourSample.png",shot.EncodeToPNG());
+        }
+        actor.enabled=false;
+        Check(body.sharedMaterial==originalPaint&&!Boxsand.ToonEntity.Visible.Contains(actor),"actor release restores material");
+        extra.SetActive(false);Destroy(extra);Destroy(originalPaint);
+        Check(Changed()<100,"outline disabled restores original");
+        int originalMask=camera.cullingMask;
+        camera.cullingMask&=~LayerMask.GetMask("Player");
+        Changed();
+        original=shot.GetPixels32();
+        using(new Boxsand.Frontier.ContourPass(camera))
+            Check(Changed()<100,"camera hides silhouette with player");
+        camera.cullingMask=originalMask;
+        var pose=camera.transform;
+        var focus=walker.transform.position+Vector3.up*.94f;
+        for(int i=0;i<4;i++){
+            var direction=Quaternion.Euler(0,55+i*90,0)*walker.transform.forward;
+            pose.position=focus+direction*3.24f+Vector3.up*.43f;
+            pose.LookAt(focus);
+            camera.fieldOfView=41;
+            Changed();
+            System.IO.File.WriteAllBytes("Logs/PlainRobe"+i+".png",shot.EncodeToPNG());
+            using var outline=new Boxsand.Frontier.ContourPass(camera);
+            Changed();
+            System.IO.File.WriteAllBytes("Logs/InkRobe"+i+".png",shot.EncodeToPNG());
+        }
+        var times=new[]{new double[5],new double[5]};
+        for(int batch=0;batch<5;batch++)for(int k=0;k<2;k++){
+            int mode=k^(batch&1);
+            using var pass=mode==1?new Boxsand.Frontier.ContourPass(camera):null;
+            void Sync(){
+                RenderTexture.active=target;
+                shot.ReadPixels(new Rect(0,0,1,1),0,0,false);
+            }
+            camera.Render();Sync();
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            for(int i=0;i<4;i++)camera.Render();
+            Sync();watch.Stop();
+            times[mode][batch]=watch.Elapsed.TotalMilliseconds/4;
+        }
+        Array.Sort(times[0]);Array.Sort(times[1]);
+        Debug.Log($"MAT contour time {times[0][2]:F2} -> {times[1][2]:F2} ms");
+    }
     void LateUpdate()
     {
-        int t=++frame;
         try{
+        if(duel||trialKeys!=null){
+            if(!GoblinTrial())return;
+            Debug.Log("MAT GOBLIN DONE errors="+errors);enabled=false;EditorApplication.Exit(errors);return;
+        }
+        int t=++frame;
         if(t==5)Check(world.FillTank(new Vector3(0,0,-5.5f)),"tank");
         if(t==17){
             volume=field.WaterUnits;
@@ -234,7 +346,11 @@ public sealed partial class MatterProbe:MonoBehaviour
             world.ResetGround();
         }
         if(t>=615 && t<670)FindFirstObjectByType<Boxsand.SpellWorkshop>().ProbeLinks(t-615,Check);
-        if(t>=670 && ProbeCaverns(t-670)){
+        if(t>=670&&!checkingWorlds)checkingWorlds=ProbeCaverns(t-670);
+        if(checkingWorlds&&!checkingDepth)checkingDepth=ProbeLibrary();
+        if(checkingDepth&&!checkingSites)checkingSites=ProbeDepth();
+        if(checkingSites&&!checkingLand)checkingLand=ProbeSites();
+        if(checkingLand&&ProbeLand()){
             Debug.Log("MAT DONE errors="+errors);enabled=false;EditorApplication.Exit(errors);}
         }catch(Exception e){enabled=false;Debug.LogException(e);EditorApplication.Exit(1);}
     }

@@ -14,6 +14,13 @@ namespace Boxsand.Magic
         AudioClip carrier;
         Transform listener;
         float lastBurst=-1;
+        ImpactBurst bodyHit,enemyHit;
+        internal bool BurstVisible=>bodyHit!=null&&bodyHit.Visible;
+        internal void ClearImpacts()
+        {
+            bodyHit?.Hide();
+            enemyHit?.Hide();
+        }
         public float Gain { get; set; }=1;
 
         void Awake()
@@ -40,6 +47,8 @@ namespace Boxsand.Magic
 
         void OnDestroy()
         {
+            bodyHit?.Dispose();
+            enemyHit?.Dispose();
             if(carrier)Destroy(carrier);
         }
 
@@ -64,13 +73,27 @@ namespace Boxsand.Magic
             Next().Play(point,point,Aspect.Arcane,.7f,false);
         }
 
-        public void Confirm(Vector3 at, Aspect style, bool direct, int count)
+        internal void BodyHit(Vector3 point,Vector3 stroke,float weight)
+        {
+            bodyHit??=new ImpactBurst(transform,"Body impact");
+            bodyHit.Show(point,stroke,weight,new Color(.91f,.62f,.34f));
+            // Pair the dry crack with a lower, heavier contact on the existing mixer.
+            At(SpellAudio.Cue.Strike,point,.76f+.31f*weight);
+            At(SpellAudio.Cue.Stone,point,.62f+.49f*weight);
+        }
+
+        internal void Confirm(Vector3 at, Aspect style, bool direct, bool mobile,Vector3 direction)
         {
             if (Time.unscaledTime-lastBurst >= .026f)
             {
                 lastBurst = Time.unscaledTime;
-                Next().Strike(at,style,direct);
-                Illuminate(at,style);
+                if(mobile){
+                    enemyHit??=new ImpactBurst(transform,"Spell impact");
+                    enemyHit.Show(at,direction,direct?.77f:.53f,SpellVisual.Tint(style));
+                }else{
+                    Next().Strike(at,style,direct);
+                    Illuminate(at,style);
+                }
             }
             At(SpellAudio.Cue.Strike,at,direct?1.15f:.72f);
         }
@@ -113,6 +136,8 @@ namespace Boxsand.Magic
         void Update()
         {
             Audio.Gain=volume*Gain;
+            bodyHit?.Tick();
+            enemyHit?.Tick();
             if (!glow.enabled) return;
             glow.intensity = Mathf.MoveTowards(glow.intensity,0,Time.deltaTime*21);
             if (glow.intensity <= 0) glow.enabled = false;
@@ -120,6 +145,7 @@ namespace Boxsand.Magic
 
         public void Clear()
         {
+            ClearImpacts();
             Audio.Spells.Clear();
             foreach (var v in flashes) if (v) v.gameObject.SetActive(false);
             glow.enabled = false;

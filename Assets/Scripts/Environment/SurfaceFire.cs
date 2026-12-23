@@ -19,6 +19,15 @@ namespace Boxsand.Environment
         int replacement;
         public int Count { get; private set; }
 
+        internal bool Touches(Vector3 feet)
+        {
+            for(int j=0;j<Count;j++){
+                var delta=Center(Coords(active[j].index))-feet;
+                if(delta.y>=-.35f&&delta.y<.65f&&delta.x*delta.x+delta.z*delta.z<.16f)return true;
+            }
+            return false;
+        }
+
         public void Initialize(VoxelTerrain owner,TerrainVolume volume)
         {
             terrain=owner;grid=volume;

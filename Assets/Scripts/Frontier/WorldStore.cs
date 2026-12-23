@@ -11,14 +11,18 @@ namespace Boxsand.Frontier
     {
         public Medium kind;
         public short fill,health,heat;
-        public bool built,flammable,protectedFire;
+        // Bit zero used to be a serialized bool. Keep page and body record sizes unchanged.
+        public byte construction;
+        public bool built=> (construction&1)!=0;
+        public bool fixture=> (construction&2)!=0;
+        public bool flammable,protectedFire;
         public float flame,charge,hold,gravityTime,gravity;
         public Vector3 velocity,remainder;
         public bool Solid=>health>0;
         public bool Fluid=>fill>0 && !Solid;
         public bool Gas=>Fluid && kind is Medium.Steam or Medium.Smoke or Medium.Gas;
         public bool Active=>Fluid||flame>0||charge>0;
-        public static Voxel Stone(Medium m,bool built=true)=>new(){kind=m,built=built,health=(short)Mathf.Max(1,Environment.MatterRules.Get(m).strength),heat=18};
+        public static Voxel Stone(Medium m,bool built=true)=>new(){kind=m,construction=(byte)(built?1:0),health=(short)Mathf.Max(1,Environment.MatterRules.Get(m).strength),heat=18};
         public static Voxel Liquid(Medium m,int n)=>new(){kind=m,fill=(short)n,heat=(short)(m==Medium.Lava?1180:18)};
     }
 
@@ -34,15 +38,17 @@ namespace Boxsand.Frontier
         }
         internal readonly Dictionary<Vector3Int,Page> pages=new();
         readonly string folder;
+        internal string Folder=>folder;
         internal readonly Geology map;
         internal Vector3Int anchor;
         internal Action<Vector3Int,bool> Changed;
         internal Action<Vector3Int> Wake;
         internal readonly int[] reservoir=new int[4];
-        public WorldStore(string path,int seed)
+        public WorldStore(string path,int seed=MeadowBasin.Seed):this(WorldSlot.Legacy(path,seed)){}
+        internal WorldStore(WorldSlot slot)
         {
-            map=new Geology(seed);
-            folder=Path.Combine(path,"Caverns-1-"+seed);
+            map=new Geology(slot.seed,slot.legacy,slot.shapedCaves,slot.landmarks,slot.settlements,slot.climate,slot.subsurface,slot.anchoredCaves);
+            folder=slot.folder;
             Directory.CreateDirectory(folder);
         }
         internal Vector3 Local(Vector3Int p)=>Center(p-anchor);
@@ -52,26 +58,26 @@ namespace Boxsand.Frontier
         static Vector3 Vec(BinaryReader r)=>new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
         static void Key(BinaryWriter w,Vector3Int id){w.Write(id.x);w.Write(id.y);w.Write(id.z);}
         static Vector3Int Key(BinaryReader r)=>new(r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
-        static void Write(BinaryWriter w,Voxel v)
+        internal static void Write(BinaryWriter w,Voxel v)
         {
             w.Write((byte)v.kind);w.Write(v.fill);w.Write(v.health);w.Write(v.heat);
-            w.Write(v.built);w.Write(v.flammable);w.Write(v.protectedFire);
+            w.Write(v.construction);w.Write(v.flammable);w.Write(v.protectedFire);
             w.Write(v.flame);w.Write(v.charge);w.Write(v.hold);w.Write(v.gravityTime);w.Write(v.gravity);
             Vec(w,v.velocity);Vec(w,v.remainder);
         }
-        static Voxel Read(BinaryReader r)=>new(){
+        internal static Voxel Read(BinaryReader r)=>new(){
             kind=(Medium)r.ReadByte(),fill=r.ReadInt16(),health=r.ReadInt16(),heat=r.ReadInt16(),
-            built=r.ReadBoolean(),flammable=r.ReadBoolean(),protectedFire=r.ReadBoolean(),
+            construction=r.ReadByte(),flammable=r.ReadBoolean(),protectedFire=r.ReadBoolean(),
             flame=r.ReadSingle(),charge=r.ReadSingle(),hold=r.ReadSingle(),gravityTime=r.ReadSingle(),gravity=r.ReadSingle(),
             velocity=Vec(r),remainder=Vec(r)};
-        static void Atomic(string path,Action<BinaryWriter> write)
+        internal static void Atomic(string path,Action<BinaryWriter> write)
         {
             string tmp=path+".tmp";
             using(var w=new BinaryWriter(File.Create(tmp))){w.Write(Format);write(w);}
             if(File.Exists(path))File.Replace(tmp,path,null);
             else File.Move(tmp,path);
         }
-        static void Verify(BinaryReader r){if(r.ReadInt32()!=Format)throw new InvalidDataException("Unknown cavern format");}
+        internal static void Verify(BinaryReader r){if(r.ReadInt32()!=Format)throw new InvalidDataException("Unknown cavern format");}
         static bool Edge(Vector3Int p)=>(p.x&31) is 0 or 31 || (p.y&31) is 0 or 31 || (p.z&31) is 0 or 31;
         internal Page Load(Vector3Int id)
         {

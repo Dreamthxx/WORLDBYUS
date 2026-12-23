@@ -10,6 +10,9 @@ namespace Boxsand.Magic
         [SerializeField] Material flash;
         static readonly List<TrainingTarget> targets = new();
         public static IReadOnlyList<TrainingTarget> All => targets;
+        internal bool Defeated { get; set; }
+        internal bool Mobile=>!board;
+        internal Vector3 LocalAim {set=>origin=value;}
         public Vector3 Point => transform.TransformPoint(origin);
         public int Hits { get; private set; }
         Vector3 origin;
@@ -19,6 +22,8 @@ namespace Boxsand.Magic
 
         void Awake()
         {
+            // A mobile practice opponent owns its own recoil and animation.
+            if(!board){origin=Vector3.up*.74f;return;}
             origin = board.localPosition;
             rest = board.localRotation;
             normal = center.sharedMaterial;
@@ -29,6 +34,7 @@ namespace Boxsand.Magic
         public void Strike(bool direct)
         {
             Hits++;
+            if(!board)return;
             amplitude = Mathf.Min(1.35f, amplitude * Mathf.Exp(-age*12) + (direct ? 1 : .47f));
             age = 0;
             center.sharedMaterial = flash;
@@ -38,6 +44,7 @@ namespace Boxsand.Magic
         public void ResetHits()
         {
             Hits = 0;
+            if(!board)return;
             age = 1;
             amplitude = 0;
             board.localRotation = rest;

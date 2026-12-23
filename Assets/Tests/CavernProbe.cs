@@ -15,6 +15,51 @@ public sealed partial class MatterProbe
     Vector3Int breach;
     Vector3 savedSpawn;
     int ready;
+    int burnStart;
+    void CheckStreaming(WorldStore data)
+    {
+        var stream=cavern.stream;
+        var focus=Boxsand.Frontier.Grid.Chunk(data.At(walker.transform.position));
+        Vector3 Point(Vector3Int offset)=>data.Local((focus+offset)*Boxsand.Frontier.Grid.N);
+        int across=0;
+        bool matches=true,padded=true;
+        for(int z=-4;z<=4;z++)for(int y=-4;y<=4;y++)for(int x=-4;x<=4;x++){
+            var off=new Vector3Int(x,y,z);
+            bool loaded=stream.Ready(Point(off));
+            if(loaded && y==0)across++;
+            matches&=loaded==(x*x+z*z+2*y*y<=23);
+            if(!loaded)continue;
+            var corner=new Vector3Int(Mathf.Abs(x)+1,Mathf.Abs(y)+1,Mathf.Abs(z)+1);
+            padded&=CavernStream.KeepPage(corner);
+        }
+        Check(matches && across==69 && stream.Count==339,$"flattened stream {stream.Count} chunks, horizontal {across}");
+        Check(padded && !CavernStream.KeepPage(Vector3Int.up*5),"stream retains snapshot neighbours");
+    }
+    void CheckMeadow(WorldStore data)
+    {
+        var cam=Camera.main;
+        Check(walker.Grounded && data.Get(new Vector3Int(4,26,48)).Fluid,"meadow landing and water "+walker.transform.position);
+        Shot("Meadow",cam.transform.position,cam.transform.position+cam.transform.forward*10,cam.fieldOfView);
+        Shot("MeadowShore",new Vector3(12,18,17),new Vector3(1,17,30));
+        Shot("MeadowWide",new Vector3(8,26,15),new Vector3(5,18,30));
+        Shot("MeadowBank",new Vector3(10,15.7f,22),new Vector3(2,18,34));
+        int crowns=0;
+        foreach(var site in data.map.Home)if(data.Get(site.tip).kind==Medium.Wood)crowns++;
+        Check(crowns==data.map.Home.Length,"tree connections "+crowns);
+        bool clear=true;
+        for(int y=31;y<95;y++)if(data.Get(new Vector3Int(13,y,47)).Solid)clear=false;
+        Check(clear,"open sky");
+        bool route=true;
+        int previous=36;
+        for(int z=16;z<=44;z++){
+            int x=Mathf.FloorToInt(MeadowBasin.Trail(z*.5f+.25f)*2);
+            int y=50;
+            while(y>24 && !data.Get(new Vector3Int(x,y,z)).Solid)y--;
+            if(y<=26 || Mathf.Abs(y-previous)>1)route=false;
+            previous=y;
+        }
+        Check(route,"dry route to shore");
+    }
     bool ProbeCaverns(int t)
     {
         if(t==0){
@@ -23,35 +68,32 @@ public sealed partial class MatterProbe
             portal.ToggleWild(testFolder);cavern=portal.expedition;
             Check(portal.Exploring && walker.Exploring,"enter caverns");
         }
-        if(t==1600)throw new Exception("Chunk readiness timeout");
+        if(t>=6000)throw new Exception("Chunk readiness timeout");
         if(ready==0 && (cavern.stream.Pending>0||t<28))return false;
         int k=++ready;
         var data=cavern.store;var sim=cavern.matter;
+        if(fallFrame>0)return ProbeLooseTerrain();
         if(k==1){
             var p=walker.transform.position;
-            Check(walker.Grounded && p.y< -12,"deep spawn "+p+" "+cavern.Stats);
-            Shot("Cavern",Camera.main.transform.position,Camera.main.transform.position+Camera.main.transform.forward*9);
-            Shot("CavernLake",new Vector3(11,-28,11),new Vector3(2,-31,23));
-            Shot("CavernVault",new Vector3(7,-31,12),new Vector3(7,-24,24));
-            Shot("CavernFault",new Vector3(3,-20,19),new Vector3(12,-8,34));
-            Shot("CavernDescent",new Vector3(-9,-25,22),new Vector3(-17,-46,22));
+            Check(walker.Grounded && p.y>13,"surface spawn "+p+" "+cavern.Stats);
+            CheckStreaming(data);
+            CheckMeadow(data);
             bool clear=true;
-            for(int i=-112;i<=-70;i++)if(data.Get(new Vector3Int(-30,i,44)).Solid)clear=false;
-            Check(clear,"natural passage to second layer");
-            Check(data.Get(new Vector3Int(6,-71,46)).Fluid,"natural basin");
+            for(int i=-16;i<=26;i++)if(data.Get(new Vector3Int(-30,i,44)).Solid)clear=false;
+            Check(clear,"natural passage to first cave");
             var high=new Vector3Int(10000,180,3000);
             bool air=!data.Get(high).Solid;
-            high.y=-1;
+            high.y=7;
             Check(air&&data.Get(high).Solid,"distant surface");
-            int y=-48;
-            while(!data.Get(new Vector3Int(31,y,16)).Solid && y>-100)y--;
+            int y=48;
+            while(!data.Get(new Vector3Int(31,y,16)).Solid && y>0)y--;
             breach=new Vector3Int(31,y-2,16);
             Check(data.Get(breach).Solid && data.Get(breach+Vector3Int.right).Solid,"rock across seam");
             var spell=new SpellRecipe("test");var blast=spell.Add(Rune.Blast);blast.radius=2;
             FindFirstObjectByType<SpellWorld>().Cast(spell,data.Local(breach),Vector3.down,data.Local(breach));
             Check(!data.Get(breach).Solid && !data.Get(breach+Vector3Int.right).Solid && sim.Debris>0,"blast across seam plus debris");
             // Isolated two-chunk hydraulic fixture, away from the natural pool.
-            var a=new Vector3Int(31,-50,12);
+            var a=new Vector3Int(31,46,12);
             for(int x=-2;x<=4;x++)for(int z=-1;z<=1;z++)for(int h=-1;h<=2;h++){
                 var q=a+new Vector3Int(x,h,z);
                 data.Put(q,z!=0||x==-2||x==4||h==-1?Voxel.Stone(Medium.Rock):default);
@@ -73,7 +115,7 @@ public sealed partial class MatterProbe
             Check(data.Get(wood).flame>0,"burn timber");
             sim.Blast(data.Local(wood),.8f,Aspect.Fire);
             var barrier=new Inscription(Rune.Build){structure=Structure.TimberWall,radius=1};
-            sim.Contact(data.Local(new Vector3Int(23,-49,20)),Vector3.forward,barrier);
+            sim.Contact(data.Local(new Vector3Int(23,47,20)),Vector3.forward,barrier);
             int timber=0;
             foreach(var page in data.pages.Values)foreach(var cell in page.edits.Values)if(cell.kind==Medium.Wood&&cell.Solid)timber++;
             Check(timber>=10,"cast timber wall "+timber);
@@ -84,23 +126,28 @@ public sealed partial class MatterProbe
             Check(!data.Get(support+Vector3Int.up).Solid,"unsupported structure fell");
         }
         if(k==14){
-            var pond=data.Local(new Vector3Int(6,-71,46));
+            var pond=data.Local(new Vector3Int(4,26,48));
             sim.Contact(pond,Vector3.down,new Inscription(Rune.Beam){aspect=Aspect.Storm});
-            Check(data.Get(new Vector3Int(7,-71,46)).charge>0,"natural lake charged");
+            Check(data.Get(new Vector3Int(5,26,48)).charge>0,"natural lake charged");
         }
         if(k==22){
             savedSpawn=walker.transform.position;
-            cavern.Save();portal.ToggleWild(testFolder);portal.ToggleWild(testFolder);
+            var v=walker.Vitals;
+            v.Damage(17);v.Spend(24);v.Lift(true,false,true,1.25f);
+            portal.ToggleWild(testFolder);
+            Check(v.Health==100&&v.Stamina==100&&v.Flight==3.5f,"practice resources independent of world");
+            portal.ToggleWild(testFolder);
+            Check(walker.LimitedFlight&&v.Health==83&&v.Stamina==76&&v.Flight==2.25f,"restore resources with world");
             Check((walker.transform.position-savedSpawn).sqrMagnitude<.01f&&!cavern.store.Get(breach).Solid,"restore position and edits");
         }
-        if(k==26)Check(data.Get(new Vector3Int(7,-71,46)).charge>0,"restore lake charge");
+        if(k==26)Check(data.Get(new Vector3Int(5,26,48)).charge>0,"restore lake charge");
         if(k==32){
             walker.Relocate(new Vector3(-311,21,247));var global=data.At(walker.transform.position);
             cavern.Recenter();
             Check(global==data.At(walker.transform.position) && walker.transform.position.magnitude<30,"origin rebased");
             cavern.stream.Centre(Boxsand.Frontier.Grid.Chunk(global));
             sim.observer=global;
-            var remote=new Vector3Int(16,-43,16);
+            var remote=new Vector3Int(16,53,16);
             data.Put(remote,Voxel.Liquid(Medium.Oil,800));
             cavern.stream.Evict();
             Check(cavern.stream.Remote>0 && cavern.stream.Remote<=12,"bounded remote activity");
@@ -112,48 +159,41 @@ public sealed partial class MatterProbe
         if(k==44){
             portal.ToggleWild(testFolder);
             Check(!portal.Exploring&&!walker.Exploring&&portal.Inside,"return to range");
-            portal.ToggleWild(testFolder,true);
+            testFolder=System.IO.Path.Combine(testFolder,"Bank");
+            portal.ToggleWild(testFolder);
+            Check(walker.Vitals.Health==100&&walker.Vitals.Stamina==100&&walker.Vitals.Flight==3.5f,"new world starts full");
         }
-        if(k>72 && cavern.stream.Pending==0){
-            var cam=Camera.main;
-            Check(walker.Grounded && data.Get(new Vector3Int(4,-70,48)).Fluid,"meadow landing and water "+walker.transform.position);
-            Shot("Meadow",cam.transform.position,cam.transform.position+cam.transform.forward*10,cam.fieldOfView);
-            Shot("MeadowShore",new Vector3(12,-30,17),new Vector3(1,-31,30));
-            Shot("MeadowWide",new Vector3(8,-22,15),new Vector3(5,-30,30));
-            Shot("MeadowBank",new Vector3(10,-32.3f,22),new Vector3(2,-30,34));
-            int crowns=0;
-            foreach(var tip in data.map.tips)if(data.Get(tip).kind==Medium.Wood)crowns++;
-            Check(crowns==data.map.tips.Length,"tree connections "+crowns);
-            Check(data.map.seed==MeadowBasin.Seed,"separate meadow seed");
-            bool clear=true;
-            for(int y=-65;y<95;y++)if(data.Get(new Vector3Int(13,y,47)).Solid)clear=false;
-            Check(clear,"open skylight");
-            bool route=true;
-            int previous=-60;
-            for(int z=16;z<=44;z++){
-                int x=Mathf.FloorToInt(MeadowBasin.Trail(z*.5f+.25f)*2);
-                int y=-46;
-                while(y>-72 && !data.Get(new Vector3Int(x,y,z)).Solid)y--;
-                if(y<=-70 || Mathf.Abs(y-previous)>1)route=false;
-                previous=y;
-            }
-            Check(route,"dry route to shore");
-            var bank=new Vector3Int(24,-69,40);
+        if(k>72 && burnStart==0 && cavern.stream.Pending==0){
+            burnStart=k;
+            savedSpawn=walker.transform.position;
+            walker.Vitals.Damage(99.9f);
+            var floor=data.At(savedSpawn)+Vector3Int.down;
+            var hot=data.Get(floor);
+            hot.flame=5;
+            data.Put(floor,hot);
+        }
+        if(burnStart>0&&k-burnStart==56){
+            var lab=FindFirstObjectByType<LabControls>();
+            Check(walker.Vitals.FatalHit==DamageCause.Fire&&lab.DeathOpen,"open world fire death and pause");
+            lab.Retry();
+            Check(portal.Exploring&&data==cavern.store&&walker.Vitals.Health==100&&
+                !lab.DeathOpen&&Time.timeScale==1&&Vector3.Distance(savedSpawn,walker.transform.position)<10&&
+                data.Get(data.At(walker.transform.position)+Vector3Int.down).flame==0,"respawn in same world on a safe patch");
+            var bank=new Vector3Int(24,27,40);
             Check(data.Get(bank).Solid,"meadow bank");
             sim.Blast(data.Local(bank),1.8f,Aspect.Arcane);
             Check(!data.Get(bank).Solid,"meadow bank excavation");
-            var tree=new Vector3Int(6,-58,20);
+            var tree=new Vector3Int(6,38,20);
             Check(data.Get(tree).kind==Medium.Wood,"living timber");
             sim.Contact(data.Local(tree),Vector3.down,new Inscription(Rune.Beam){aspect=Aspect.Fire});
             Check(data.Get(tree).flame>0,"meadow tree catches fire");
             portal.ToggleWild(testFolder);
-            portal.ToggleWild(testFolder,true);
+            portal.ToggleWild(testFolder);
             Check(cavern.store.Get(tree).flame>0 && !cavern.store.Get(bank).Solid,"meadow save");
             portal.ToggleWild(testFolder);
+            testFolder=System.IO.Path.Combine(testFolder,"Collapse");
             portal.ToggleWild(testFolder);
-            Check(cavern.store.map.seed==7471 && !cavern.store.Get(breach).Solid,"original cavern edit retained");
-            portal.ToggleWild(testFolder);
-            return true;
+            fallFrame=1;
         }
         return false;
     }

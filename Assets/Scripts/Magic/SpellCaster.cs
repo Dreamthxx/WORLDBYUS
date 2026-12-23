@@ -49,13 +49,14 @@ namespace Boxsand.Magic
             aim = ray.GetPoint(world.Exploring?24:55);
             if (!Physics.Raycast(ray, out var hit, world.Exploring?52:90, world.SpellMask, QueryTriggerInteraction.Ignore)) return;
             var target = hit.collider.GetComponentInParent<TrainingTarget>();
+            if(target&&target.Defeated)target=null;
             OverTarget = target;
             aim = target ? Vector3.Lerp(hit.point, target.Point, .16f) : hit.point;
         }
 
         public void Shoot(SpellRecipe recipe)
         {
-            if (Time.time < nextCast) return;
+            if (motor.Vitals.Defeated || Time.time < nextCast) return;
             lastShot = Time.time;
             cycle = Mathf.Max(.05f, castInterval * (1 - recipe.Root.Faster * .01f));
             nextCast = lastShot + cycle;
@@ -73,6 +74,7 @@ namespace Boxsand.Magic
         void LateUpdate()
         {
             if (motor.Suspended || !orbit.enabled) return;
+            if(motor.Vitals.Defeated){Cancel();orbit.ApplyFeedback();return;}
             Aim();
             if (queued != null && (Time.time > queuedUntil || Time.time >= nextCast))
             {

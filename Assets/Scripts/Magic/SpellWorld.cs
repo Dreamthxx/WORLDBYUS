@@ -62,6 +62,8 @@ namespace Boxsand.Magic
         }
         public int Hits { get; private set; }
         public event System.Action<TrainingTarget, bool> Struck;
+        internal event System.Action<float> Warped;
+        internal event System.Action<Vector3> CastSound;
         public event System.Action Cleared;
         public event System.Action<Vector3,float,Aspect> Exploded;
         public SpellEffects Effects => effects;
@@ -147,6 +149,7 @@ namespace Boxsand.Magic
             var f = new CastFrame { castId = ++latestCastId, at = muzzle, forward = forward.normalized, aim = aim };
             Signal(Rune.OnCast);
             tracked=recipe;trace.Clear();trace.Add(recipe.Root.id);
+            CastSound?.Invoke(muzzle);
             effects.Cast(muzzle, recipe);
             Children(recipe, recipe.Root, f);
         }
@@ -164,19 +167,21 @@ namespace Boxsand.Magic
             float sqr = distance * distance;
             foreach (var t in TrainingTarget.All)
             {
+                if(t.Defeated)continue;
                 float d = (t.Point - at).sqrMagnitude;
                 if (d < sqr) { sqr = d; best = t; }
             }
             return best;
         }
 
-        void Strike(TrainingTarget target, bool direct, Aspect color)
+        void Strike(TrainingTarget target, bool direct, Aspect color,Vector3 point,Vector3 direction)
         {
+            if(target.Defeated)return;
             Hits++;
             Chain = ChainLife > 0 ? Chain + 1 : 1;
             lastHit = Time.time;
             target.Strike(direct);
-            effects.Confirm(target.Point, color, direct, Chain);
+            effects.Confirm(target.Mobile?point:target.Point, color, direct, target.Mobile,direction);
             Struck?.Invoke(target, direct);
         }
 
@@ -195,7 +200,7 @@ namespace Boxsand.Magic
                 surface=terrain.ImpactLayer(at,contact.normal);
             Sounds.Play(kind,at,node,body,surface:surface);
             Contact?.Invoke(at,forward,node);
-            if (target) Strike(target, true, color);
+            if (target) Strike(target, true, color,at,forward);
             else effects.Pop(at, color, .65f,false);
         }
 

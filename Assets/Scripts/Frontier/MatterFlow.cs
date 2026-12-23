@@ -18,20 +18,23 @@ namespace Boxsand.Frontier
         readonly HashSet<Vector3Int> pending=new(),moved=new();
         internal Vector3Int observer;
         int tick,flashes;
+        const int NearRadius2=32*32*Units*Units;
         float elapsed;
         internal int Pending=>pending.Count;
         internal int LastWork {get;private set;}
         internal int Hot {get;private set;}
         internal int Removed {get;private set;}
-        internal WildMatter(WorldStore storage,WorldAcoustics output,FlowEffects spray,ParticleSystem effects)
+        internal WildMatter(WorldStore storage,WorldAcoustics output,FlowEffects spray,ParticleSystem effects,
+            Transform root,Material stone,Material plants)
         {
             db=storage;audio=output;fx=spray;flames=effects;
+            bodyRoot=root;bodyStone=stone;bodyPlants=plants;
             db.Wake=Wake;
         }
         void Wake(Vector3Int p)
         {
             if(!pending.Add(p))return;
-            if((p-observer).sqrMagnitude<64*64)near.Enqueue(p);
+            if((p-observer).sqrMagnitude<NearRadius2)near.Enqueue(p);
             else far.Enqueue(p);
         }
         internal void Advance(float dt)
@@ -46,6 +49,7 @@ namespace Boxsand.Frontier
             EmitSources();
             Solve(near,2200,.05f);
             if((tick&3)==0)Solve(far,520,.2f);
+            BurnBodies();
             Supports();
         }
         void Solve(Queue<Vector3Int> q,int budget,float dt)
@@ -55,9 +59,9 @@ namespace Boxsand.Frontier
             {
                 var p=q.Dequeue();pending.Remove(p);
                 if(!db.pages.ContainsKey(Chunk(p)))continue;
-                bool distant=(p-observer).sqrMagnitude>=64*64;
+                bool distant=(p-observer).sqrMagnitude>=NearRadius2;
                 if(distant!=(q==far)||moved.Contains(p)){Wake(p);continue;}
-                if((Chunk(p)-Chunk(observer)).sqrMagnitude>49 && db.pages[Chunk(p)].activeUntil<=Time.time)continue;
+                if(!CavernStream.KeepPage(Chunk(p)-Chunk(observer)) && db.pages[Chunk(p)].activeUntil<=Time.time)continue;
                 var v=db.Get(p);
                 if(!v.Active)continue;
                 LastWork++;
@@ -71,6 +75,13 @@ namespace Boxsand.Frontier
                             fx.Arc(at,at+Random.insideUnitSphere*.55f,true);
                         }
                     }
+                }
+                if(v.fixture&&v.flame>0){
+                    // A wick at equilibrium sleeps until a neighbour changes.
+                    // Charge still decays, including on metal lamp housings.
+                    if(v.charge>0||refresh){db.Put(p,v,refresh,false);if(v.charge>0)Wake(p);}
+                    Wick(p,v);
+                    continue;
                 }
                 if(v.flame>0 || v.kind==Medium.Lava){
                     if(Burn(p,ref v,dt,distant))continue;
@@ -173,6 +184,31 @@ namespace Boxsand.Frontier
             other.fill+=(short)n;v.fill-=(short)n;
             db.Put(to,other);moved.Add(to);
         }
+        void Quench(Vector3Int p,Voxel v)
+        {
+            v.flame=0;v.heat=22;
+            db.Put(p,v);
+            var point=db.Local(p);
+            audio.HitAt(Reaction.Quench,point);
+            if((p-observer).sqrMagnitude<NearRadius2)fx.Cloud(point+Vector3.up*.25f,Medium.Steam);
+        }
+        void Wick(Vector3Int p,Voxel v)
+        {
+            // Always resolve cooling first, regardless of face iteration order.
+            foreach(var f in Faces){
+                var b=db.Get(p+f);
+                if(b.kind==Medium.Water&&b.Fluid){Quench(p,v);return;}
+                if(b.kind==Medium.Ice&&b.Solid){Melt(p+f,b);Quench(p,v);return;}
+            }
+            Hot++;
+            foreach(var f in Faces){
+                // The support below is shielded by the socket. Glass protects lamp sides.
+                if(f.y<0||v.kind==Medium.Metal&&f.y==0)continue;
+                var q=p+f;
+                var other=db.Get(q);
+                if(!other.fixture)Ignite(q,other);
+            }
+        }
         bool Burn(Vector3Int p,ref Voxel v,float dt,bool distant)
         {
             bool molten=v.kind==Medium.Lava;
@@ -209,6 +245,10 @@ namespace Boxsand.Frontier
         void Ignite(Vector3Int p,Voxel v)
         {
             if(v.flame>0||v.protectedFire||(!v.Solid&&!v.Fluid))return;
+            if(v.fixture){
+                v.flame=1;v.heat=db.map.Natural(p).heat;
+                db.Put(p,v);return;
+            }
             if(!v.flammable && MatterRules.Get(v.kind).fuel==0)return;
             v.flame=v.kind is Medium.Powder or Medium.Gas?.18f:3.4f;
             v.heat=430;db.Put(p,v);

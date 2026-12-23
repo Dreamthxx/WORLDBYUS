@@ -57,7 +57,6 @@ namespace Boxsand.Environment
         static readonly int[] Horizontal={1,SliceStride,-1,-SliceStride};
         static readonly int[] Faces={1,-1,SliceStride,-SliceStride,Row,-Row};
         TerrainVolume grid;
-        internal bool Blocked(int i)=>grid.cells[i].Solid;
         VoxelTerrain terrain;
         SurfaceFire fire;
         FlowEffects fx;

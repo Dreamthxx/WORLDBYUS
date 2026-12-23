@@ -91,6 +91,8 @@ namespace Boxsand
         void OnDestroy()
         {
             if (world) { world.Struck -= OnHit; world.Cleared -= ClearHits; }
+            if(world&&Ink!=null)world.Warped-=Ink.Warp;
+            atlas?.Release();compass?.Release();
             pixels.Dispose();
             if (font) Destroy(font);
         }

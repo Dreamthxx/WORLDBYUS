@@ -21,6 +21,9 @@ namespace Boxsand
         public Vector3 Direction { get; private set; }
         public Vector3 Inertia { get; private set; }
         public Vector3 Dash => transform.InverseTransformDirection(motor.BurstDirection);
+        internal float Buckle {get;private set;}
+        internal float Topple {get;private set;}
+        internal float Settle {get;private set;}
         float phase, lastYaw;
         Vector3 previousSpeed;
         void OnEnable() => lastYaw = transform.eulerAngles.y;
@@ -57,8 +60,19 @@ namespace Boxsand
             float bounce = -Mathf.Cos(2*cycle)*(.037f+.014f*Sprint);
             float height = .943f - motor.Drop*.86f + gait*(bounce-.033f) - (.152f*motor.Landing + .155f*Burst)*(1-.7f*Crouch);
             float roll = Mathf.Cos(cycle)*gait;
-            pelvis.localPosition = new Vector3(-.027f*roll,height,-.036f * motor.Landing - .155f*Crouch);
+            pelvis.localPosition = new Vector3(-.027f*roll,height-.105f*motor.HitLean.magnitude,-.036f * motor.Landing - .155f*Crouch);
             pelvis.localRotation = Quaternion.Euler(12*Air*Motion*Direction.z,8*Swing*Direction.z+Direction.x*15*gait,4*roll-9*Air*Motion*Direction.x);
+            // The hit recoil leads. Knees yield, the left hip takes the weight,
+            // and the shoulder and hood arrive a beat later.
+            float age=motor.FallAge;
+            Buckle=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.10f,.52f,age));
+            Topple=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.36f,.88f,age));
+            Settle=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.82f,1.14f,age));
+            if(Buckle>0){
+                var hip=Vector3.Lerp(new Vector3(-.055f,.51f,-.15f),new Vector3(-.22f,.235f,-.10f),Topple);
+                pelvis.localPosition=Vector3.Lerp(pelvis.localPosition,hip,Buckle);
+                pelvis.localRotation=Quaternion.Slerp(pelvis.localRotation,Quaternion.Euler(5,10,12+66*Topple),Buckle);
+            }
             left.Place(this,phase,stride,step);
             right.Place(this,Mathf.Repeat(phase+.5f,1),stride,step);
         }

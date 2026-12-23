@@ -6,6 +6,7 @@ public static class MatterCheck
     public static void Run()
     {
         if(!Application.isBatchMode)throw new System.InvalidOperationException("Batch mode only");
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-bakeHeads")>=0)SculptHeads.Bake();
         EditorSceneManager.OpenScene("Assets/Scenes/SampleScene.unity");
         SessionState.SetBool("MaterialProbe",true);
         EditorApplication.EnterPlaymode();

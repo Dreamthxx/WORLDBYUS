@@ -1,36 +1,56 @@
 #ifndef BOXSAND_MEADOW
 #define BOXSAND_MEADOW
-float4 _Drift, _Actor, _Mist;
-float hashM(float2 p){
-    float3 a=frac(p.xyx*.1031);
-    a+=dot(a,a.yzx+33.33);
-    return frac((a.x+a.y)*a.z);
-}
-float grainM(float2 p){
-    float2 i=floor(p),f=frac(p);f=f*f*(3-2*f);
-    return lerp(lerp(hashM(i),hashM(i+float2(1,0)),f.x),
-        lerp(hashM(i+float2(0,1)),hashM(i+1),f.x),f.y);
-}
+#include "Exploration.hlsl"
+#include "Sunlight.hlsl"
+float4 _Drift, _Mist, _Well;
 float wellM(float3 p){
-    float2 d=p.xz-float2(6.5,23.5)+float2(.36,.19)*(p.y+10);
-    float pool=1-smoothstep(6,17,length(d*float2(.68,1)));
-    float second=1-smoothstep(1,12,length(p.xz-float2(6,9)));
-    float rear=1-smoothstep(0,11,length(p.xz-float2(4,45)));
-    return saturate(pool+second*.54+rear*.45+smoothstep(-8,4,p.y));
+    if(p.y<=2)return 0;
+    float daylight=smoothstep(2,14,p.y);
+    if(_Well.z==0)return daylight*.975;
+    float2 d=(p.xz-_Well.xy+float2(.36,.19)*(p.y-38))*_Well.z;
+    return daylight*(.66+.29*(1-smoothstep(6,32,length(d)))+.05*grainM(p.xz*.12));
 }
-float3 litM(float3 p,float3 col,float normal,float shade){
+float3 litM(float3 world,float3 p,float3 n,float3 col,float shade,float sky){
     float sun=wellM(p);
-    float3 bounce=lerp(float3(.185,.255,.33),float3(.384,.43,.41),sun);
-    return col*(bounce+max(0,normal)*float3(1.12,1,.68)*sun)*shade;
+    float3 light=normalize(_MainLightPosition.xyz+float3(0,.001,0));
+    float up=saturate(n.y*.5+.5);
+    float3 ambient=lerp(float3(.19,.145,.108),float3(.27,.357,.48),up);
+    float direct=saturate(.075+.925*dot(n,light));
+    float visibility=1;
+    if(sun>.01)visibility=sunVisibility(world);
+    float3 day=ambient+float3(1.36,1.13,.79)*direct*visibility;
+    // Soft light from the passage and cool bounce on upward-facing planes.
+    float rim=saturate(dot(n,float3(.52,.58,-.61))*.62+.41);
+    float3 dark=lerp(float3(.057,.059,.068),float3(.148,.215,.285),up*up);
+    dark+=float3(.098,.148,.20)*rim*rim;
+    dark+=float3(.69,.81,.87)*sky*(.17+.83*up);
+    return col*lerp(dark,day,sun)*shade;
+}
+// Wrapped diffuse keeps a sliver of reflected light behind the lit edge.
+// The terrain grid is much finer than a lamp's radius. Interpolate
+// diffuse and wet highlights across each triangle.
+void localM(float3 world,float3 n,float wet,out half3 diffuse,out half3 gloss){
+    diffuse=0;gloss=0;
+    float3 delta=world-_Actor.xyz;
+    if(_GlowCount==0||dot(delta,delta)>44*44)return;
+    float3 view=GetWorldSpaceNormalizeViewDir(world);
+    float3 highlight=reflect(-view,n);
+    [loop] for(int j=0;j<_GlowCount;j++){
+        float3 d=_GlowPosition[j].xyz-world;
+        float r2=dot(d,d);
+        float power=1-r2*_GlowPosition[j].w;
+        if(power<=0)continue;
+        float3 l=d*rsqrt(max(.0001,r2));
+        float facing=saturate(.23+.77*dot(n,l));
+        float shine=saturate(dot(l,highlight));
+        shine*=shine;shine*=shine;shine*=shine;shine*=shine;
+        half3 lamp=_GlowColor[j].rgb*power*power;
+        diffuse+=lamp*(.13+1.59*facing);
+        gloss+=lamp*((.018+.26*wet)*shine*facing);
+    }
 }
 float3 airM(float3 world,float3 p,float3 col){
     float dist=distance(world,GetCameraPositionWS());
-    float f=smoothstep(13,67,dist);
-    float3 air=lerp(float3(.065,.132,.154),_Mist.rgb,smoothstep(14,58,dist));
-    float2 sun=(p.xz-float2(6.5,23.5))+float2(.36,.19)*(p.y+10);
-    float beam=saturate(1-length(sun*float2(.69,1))*.0625);
-    float veil=smoothstep(4,34,dist)*beam;
-    air+=float3(.19,.175,.12)*veil;
-    return lerp(col,air,saturate(f*1.12+.068*saturate(dist*.07)))+float3(.075,.064,.034)*veil;
+    return exploreAir(world,col,_Mist.rgb,dist,0);
 }
 #endif

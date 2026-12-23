@@ -31,6 +31,7 @@ namespace Boxsand.Environment
         int budget;
         public int Removed { get; private set; }
         public int Burning => fire.Count;
+        internal bool TouchesFire(Vector3 feet)=>fire.Touches(feet);
         public int Pending => pending.Count+blasts.Count;
         public int Rebuilds { get; private set; }
         public int RockCount => debris.Active;

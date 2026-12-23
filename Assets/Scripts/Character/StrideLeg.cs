@@ -47,6 +47,13 @@ namespace Boxsand
             pitch = Mathf.Lerp(pitch,side>0 ? 55 : 0,gait.Burst);
             float toeOut = side*(9+gait.Crouch*17) + gait.Direction.x*motion*22;
             var facing = root.rotation*Quaternion.Euler(0,toeOut,0);
+            if(gait.Buckle>0){
+                var folded=new Vector3(.15f*side,.112f,side<0?-.42f:.16f);
+                var fallen=side<0?new Vector3(.48f,.105f,-.25f):new Vector3(.40f,.285f,.17f);
+                foot=Vector3.Lerp(foot,Vector3.Lerp(folded,fallen,gait.Topple),gait.Buckle);
+                pitch=Mathf.Lerp(pitch,0,gait.Buckle);
+                facing=Quaternion.Slerp(facing,root.rotation*Quaternion.Euler(0,-8,79*gait.Topple),gait.Buckle);
+            }
             // Roll off the toe and onto the heel without burying the boot in the floor.
             foot.y = Mathf.Max(foot.y,.092f+Mathf.Max(.19f*Mathf.Sin(pitch*Mathf.Deg2Rad),-.0014f*pitch));
             Solve(root.TransformPoint(foot),facing*Vector3.forward);

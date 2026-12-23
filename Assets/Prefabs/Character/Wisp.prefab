@@ -2025,6 +2025,7 @@ GameObject:
   m_Component:
   - component: {fileID: 4948310058064375468}
   - component: {fileID: 7251097260806971068}
+  - component: {fileID: 8376102269215764452}
   m_Layer: 6
   m_Name: Model
   m_TagString: Untagged
@@ -2048,6 +2049,18 @@ Transform:
   - {fileID: 5177013877003678996}
   m_Father: {fileID: 2118123233952872538}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8376102269215764452
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7535713610088817441}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 31a615a79cb84ac29d8c1fc05d87f40b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
 --- !u!114 &7251097260806971068
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2427,8 +2440,6 @@ MeshRenderer:
   - {fileID: 2100000, guid: bf1475eb4b21b3c42915e276b28744a3, type: 2}
   - {fileID: 2100000, guid: 048d495fd32cd764795ef3514e3d0ae7, type: 2}
   - {fileID: 2100000, guid: 2e51c9769014eb64c92732edcb8986b9, type: 2}
-  - {fileID: 2100000, guid: 16ea6431d822c42449f1892884c7b961, type: 2}
-  - {fileID: 2100000, guid: 9e312c9c6da13bf41865dc15bb367d9c, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

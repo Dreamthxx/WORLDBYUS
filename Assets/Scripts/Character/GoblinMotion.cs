@@ -1,0 +1,235 @@
+using UnityEngine;
+using static UnityEngine.Mathf;
+using static UnityEngine.Vector3;
+
+namespace Boxsand
+{
+    internal enum GoblinMove
+    {
+        Idle,Patrol,Listen,Search,Alarm,Chase,Circle,Threat,
+        Swing,Smash,Leap,Throw,Dodge,Flinch,Down,Rise,Dead
+    }
+
+    internal sealed partial class GoblinRig
+    {
+        float stride,breathe,looking,motion,earTilt,guard,previousYaw,lastFall,deathStart;
+        GoblinMove previous;
+        Vector3 facing=forward;
+        static float Ease(float a,float b,float t)=>SmoothStep(0,1,InverseLerp(a,b,t));
+        static float Pulse(float a,float b,float c,float d,float t)=>Ease(a,b,t)*(1-Ease(c,d,t));
+
+        // Joint lengths are the same in the bind pose and in the solver.
+        static void Reach(Transform upper,Transform lower,Vector3 target,Vector3 pole)
+        {
+            Vector3 delta=target-upper.position;
+            float d=delta.magnitude;
+            if(d<.001f)return;
+            Vector3 line=delta/d;
+            float a=-lower.localPosition.y;
+            float b=.45f-a;
+            d=Clamp(d,.025f,.4499f);
+            float f=(a*a-b*b+d*d)/(2*d);
+            Vector3 bend=ProjectOnPlane(pole,line).normalized;
+            if(bend.sqrMagnitude<.01f)bend=ProjectOnPlane(up,line).normalized;
+            Vector3 joint=line*f+bend*Sqrt(Max(0,a*a-f*f));
+            upper.rotation=Quaternion.FromToRotation(down,joint);
+            lower.rotation=Quaternion.FromToRotation(down,line*d-joint);
+        }
+        internal void ResetPose()
+        {
+            stride=breathe=looking=motion=earTilt=guard=lastFall=deathStart=0; facing=forward;
+            previousYaw=root.eulerAngles.y;
+            Pose(GoblinMove.Idle,0,zero,0,0);
+        }
+
+        // All authored hand and boot targets are relative to the facing of the
+        // actor. The clip clock is also used for commitment and damage windows.
+        internal void Pose(GoblinMove move,float t,Vector3 velocity,float gaze,float dt,bool missed=false)
+        {
+            float speed=velocity.magnitude;
+            float yawNow=root.eulerAngles.y;
+            float pivot=dt>0?DeltaAngle(previousYaw,yawNow)/dt:0;
+            previousYaw=yawNow;
+            // Small alternating steps support a stationary turn.
+            float turning=Clamp01(Abs(pivot)/245)*(1-Clamp01(speed));
+            motion=MoveTowards(motion,Clamp01(speed/1.6f+turning*.68f),dt*8);
+            guard=MoveTowards(guard,move==GoblinMove.Circle?1:0,dt*7);
+            if(speed>.12f)facing=root.InverseTransformDirection(velocity/speed);
+            float running=InverseLerp(1.5f,4.6f,speed);
+            stride=Repeat(stride+dt*(speed/Lerp(.84f,1.52f,running)+turning*2.3f),1);
+            breathe=Repeat(breathe+dt,30);
+            looking=MoveTowards(looking,Clamp(gaze,-48,48),dt*310);
+            float breath=Sin(breathe*3.7f),step=Sin(stride*2*PI)*motion;
+            float bob=Cos(stride*4*PI)*motion;
+            float height=43+.65f*breath+bob*(1.6f+1.6f*running);
+            float tilt=14+breath*1.7f+motion*6+running*10,yaw=-9+step*13,bank=-3+step*4;
+            float pitch=0,look=looking,earAngle=breath*3,feetApart=14,plant=0;
+            Vector3 grip=V(28,39-bob,16+step*17),free=V(-27,43+bob,19-step*20);
+            float swing=64+5*breath+step*18,arc=43,brace=0;
+            height-=3*guard;grip+=V(0,18,10)*guard;swing-=30*guard;free+=V(0,11,13)*guard;
+            float fall=0,flinch=0,attack=0;
+            float air=0,slump=0;
+            void Strike(float wind,float hit,float recover)
+            {
+                // Set the shoulders before the cut. The feet and club hold their
+                // line for a short beat without delaying contact or recovery.
+                float pause=move==GoblinMove.Smash?.15f:move==GoblinMove.Swing?.09f:.085f;
+                float load=Ease(0,wind-pause,t),cut=Ease(wind,hit,t);
+                attack=load*(1-Ease(hit,recover,t));
+                float w=attack*(1-cut),h=attack*cut;
+                if(move==GoblinMove.Swing){
+                    tilt+=-7*w+14*h;
+                    yaw+=72*w-67*h;
+                    bank+=-15*w+13*h;
+                    height-=4*w+6*h;
+                    plant=12*attack;
+                    grip=Lerp(grip,Lerp(V(57,89,-9),V(-46,54,26),cut)+V(0,0,63*Sin(PI*cut)),attack);
+                    free=Lerp(free,Lerp(V(-13,76,45),V(-46,50,-6),cut),attack);
+                    arc=Lerp(arc,Lerp(112,-73,cut),attack);
+                    swing=Lerp(swing,Lerp(63,107,cut),attack);
+                    yaw-=missed?19*Pulse(hit,hit+.11f,hit+.15f,recover,t):0;
+                }else{
+                    bool heavy=move==GoblinMove.Smash;
+                    tilt+=(heavy?-24:-28)*w+37*h;
+                    yaw+=(heavy?11:21)*w-16*h;
+                    bank+=heavy?10*w:0;
+                    height+=(heavy?6:4)*w-11*h;
+                    plant=10*attack;
+                    float side=heavy?3:22;
+                    Vector3 ready=heavy?V(14,109,25):V(34,106,-3);
+                    grip=Lerp(grip,Lerp(ready,V(side,36,55),cut)+V(0,15,18)*Sin(PI*cut),attack);
+                    arc=Lerp(arc,heavy?Lerp(72,-10,cut):-21,attack);
+                    swing=Lerp(swing,Lerp(heavy?18:-58,114,cut),attack);
+                    if(heavy){
+                        brace=Pulse(.12f,.46f,.95f,1.24f,t);
+                        grip.z+=7*Sin(PI*load);
+                    }
+                    else{
+                        free=Lerp(free,Lerp(V(-50,84,24),V(-40,22,41),cut),attack);
+                        air=Pulse(.21f,.35f,.57f,.79f,t);
+                        height-=9*Sin(PI*load);
+                    }
+                    if(missed){
+                        float stumble=Pulse(hit,hit+.11f,hit+.19f,recover,t);
+                        tilt+=14*stumble;height-=5*stumble;
+                        grip.y-=6*stumble;
+                        if(!heavy)free=Lerp(free,V(-21,6,44),stumble);
+                    }
+                }
+                pitch+=w*9+h*18;
+            }
+            switch(move){
+                case GoblinMove.Idle:
+                    look+=Sin(t*2)*30;pitch=6*Sin(t*4);
+                    swing+=Sin(3*t)*6;
+                    break;
+                case GoblinMove.Patrol:
+                    look+=Sin(t*2.7f)*24;pitch=4*Sin(t*3);break;
+                case GoblinMove.Search:
+                    look+=Sin(t*5)*34;earAngle=9;break;
+                case GoblinMove.Listen:
+                case GoblinMove.Alarm:
+                case GoblinMove.Threat:{
+                    bool warn=move==GoblinMove.Threat;
+                    float alert=Pulse(0,.13f,warn?.72f:.32f,warn?.96f:.55f,t);
+                    float wave=warn?Sin(t*15)*alert:0;
+                    height+=4*alert;tilt-=15*alert;earAngle+=alert*19;
+                    pitch-=6*alert;bank+=9*alert;
+                    if(move!=GoblinMove.Listen){
+                        free=Lerp(free,V(-27,75+10*wave,55),alert);
+                        grip=Lerp(grip,V(41,90+wave*11,11),alert);
+                        swing=Lerp(swing,23+wave*26,alert);
+                    }
+                    break;
+                }
+                case GoblinMove.Swing:Strike(.34f,.58f,.95f);break;
+                case GoblinMove.Smash:Strike(.63f,.86f,1.39f);break;
+                case GoblinMove.Leap:Strike(.53f,.79f,1.25f);break;
+                case GoblinMove.Throw:{
+                    float scoop=Pulse(0,.24f,.29f,.61f,t);
+                    float draw=Pulse(.26f,.65f,.69f,.89f,t);
+                    float toss=Pulse(.68f,.89f,.95f,1.27f,t);
+                    tilt+=51*scoop-25*draw+26*toss;
+                    height-=16*scoop+6*toss;
+                    yaw-=42*draw-44*toss;
+                    free=Lerp(free,V(-16,5,42),scoop);
+                    free=Lerp(free,V(-34,103,-15),draw);
+                    free=Lerp(free,V(9,94,62),toss);
+                    grip+=V(0,8,-22)*scoop;arc+=47*scoop;
+                    plant=-9*toss;break;
+                }
+                case GoblinMove.Dodge:{
+                    float lean=Pulse(0,.12f,.26f,.5f,t);
+                    bank-=lean*facing.x*27;tilt+=24*lean;
+                    height-=12*lean;feetApart+=7*lean;earAngle-=26*lean;break;
+                }
+                case GoblinMove.Flinch:
+                    flinch=Pulse(0,.07f,.1f,.37f,t);
+                    tilt-=33*flinch;bank+=19*flinch;pitch-=21*flinch;
+                    height-=6*flinch;earAngle-=30*flinch;
+                    free+=V(-15,21,3)*flinch;grip+=V(13,15,-10)*flinch;break;
+                case GoblinMove.Down:
+                case GoblinMove.Dead:
+                case GoblinMove.Rise:
+                    bool rise=move==GoblinMove.Rise;
+                    fall=rise?1-Ease(0,.56f,t):Ease(0,.44f,t);
+                    if(move==GoblinMove.Dead){
+                        if(previous!=move)deathStart=lastFall;
+                        fall=Lerp(deathStart,1,fall);
+                        slump=Ease(.28f,.84f,t);
+                    }
+                    float crouch=rise?Sin(PI*fall):0;
+                    height=Lerp(height,14,fall)-8*crouch;
+                    tilt=Lerp(tilt,-86,fall)+38*crouch;
+                    yaw*=1-fall;bank*=1-fall;
+                    pitch=-76*fall;look*=1-fall;earAngle=-17*fall-10*slump;
+                    grip=Lerp(grip,V(47,8,-25),fall);
+                    free=Lerp(free,V(-50,7,-12),fall);
+                    free=Lerp(free,V(-29,8,6),slump);
+                    swing=Lerp(swing,90,fall);
+                    arc=Lerp(arc,124-42*slump,fall);
+                    break;
+            }
+
+            lastFall=fall;previous=move;
+            hips.localPosition=V(1.7f*step,height,plant*.28f)*.01f;
+            hips.localRotation=Turn(0,-step*9,0);
+            chest.rotation=root.rotation*Turn(tilt,yaw,bank);
+            head.rotation=root.rotation*Turn(pitch+2*breath*(1-slump),look+yaw*.25f,bank*.54f-52*slump);
+            earTilt=Lerp(earTilt,earAngle,1-Exp(-dt*18));
+            knot.localRotation=Turn(motion*47+bob*7,step*21,breath*9);
+            club.localRotation=Quaternion.identity;
+            Quaternion weapon=Turn(swing,arc);
+            if(brace>0){
+                // Constrain both grip points to arm reach before solving elbows.
+                var offset=weapon*down*11;
+                var rightShoulder=root.InverseTransformPoint(arms[1].position)*100;
+                var leftShoulder=root.InverseTransformPoint(arms[0].position)*100;
+                var held=rightShoulder+ClampMagnitude(grip-rightShoulder,44.7f);
+                held=leftShoulder+ClampMagnitude(held+offset-leftShoulder,44.7f)-offset;
+                grip=Lerp(grip,held,brace);
+                free=Lerp(free,held+offset,brace);
+            }
+            for(int i=0;i<2;i++){
+                int s=2*i-1;
+                ears[i].localRotation=Turn(0,4*step,s*(earTilt+3*step+Max(0,Sin(6*breathe+i)-.89f)*65));
+                float phase=Repeat(stride+i*.5f,1);
+                float stance=Lerp(.42f,.27f,running);
+                float flight=InverseLerp(stance,1,phase);
+                float reach=Lerp(.84f,1.52f,running)*stance*50;
+                float along=phase<stance?1-2*phase/stance:2*SmoothStep(0,1,flight)-1;
+                float lift=Sin(flight*PI)*motion*(1-attack);
+                Vector3 ankle=V(s*feetApart,6+lift*(10+running*10),-s*(5+plant));
+                ankle+=Lerp(facing,forward*(-s*Sign(pivot)*.43f),turning)*(motion*reach*along*(1-attack));
+                ankle=Lerp(ankle,V(s*14,i==0?17:25,i==0?19:-24),air);
+                ankle=Lerp(ankle,V(s*16,8,40),fall);
+                if(i==0)ankle=Lerp(ankle,V(-26,8,25),slump);
+                Reach(legs[i],knees[i],root.TransformPoint(ankle*.01f),root.TransformDirection(V(s*.32f,fall,1-fall)));
+                feet[i].rotation=root.rotation*Turn(25*lift-77*fall,s*(11+22*fall));
+                Reach(arms[i],wrists[i],root.TransformPoint((i==0?free:grip)*.01f),
+                    root.TransformDirection(V(s*(.74f+brace),-.67f,-.86f)));
+                hands[i].rotation=root.rotation*(i==1?weapon:Quaternion.Slerp(Turn(-26,0,-17),weapon,brace));
+            }
+        }
+    }
+}

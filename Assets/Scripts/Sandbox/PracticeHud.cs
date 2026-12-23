@@ -24,15 +24,54 @@ namespace Boxsand
         readonly Tile[] belt = new Tile[5];
         readonly Popup[] popups = new Popup[8];
         Label equipped;
-        VisualElement guide,manual,movement,monitor;
+        VisualElement guide,manual,movement,monitor,duelHint;
         Label hits, stats, history, notice, chainCount, dashLabel;
         VisualElement cross, chain, chainBar, dashBar;
+        VisualElement healthFill,staminaFill,flightFill,flightLine;
+        Label resourceDetails;
+        int lastStamina=-1,lastFlight=-1;
+        VisualElement enemyPlate,healthLine;
+        const float EnemyWidth=68,EnemyHeight=6;
+        const float EnemyDuration=1.6f,EnemyFade=.35f;
+        float hideEnemyAt;
+        GoblinDuel shownEnemy;
+        HealthBar life,enemyLife;
+        bool enemyShown;
+        VisualElement deathScreen;
+        internal ScreenInk Ink {get;private set;}
+        float deathAt;
+        float displayedBarY;
+
+        // The foreground always shows current HP, even on repeated hits.
+        sealed class HealthBar
+        {
+            readonly VisualElement fill,loss;
+            internal float value=-1,limit;
+            float trail,holdUntil;
+            // The trail and the plate fade share the same clock, including slow motion.
+            internal bool Fresh=>Time.time<holdUntil;
+            internal HealthBar(VisualElement bar,VisualElement delayed){fill=bar;loss=delayed;}
+            internal void Update(float hp,float max)
+            {
+                bool changed=value!=hp||max!=limit;
+                if(changed){
+                    if(hp<value&&max==limit)holdUntil=Time.time+.35f;
+                    else {trail=hp;holdUntil=0;}
+                    value=hp;limit=max;
+                    fill.style.width=Length.Percent(100*hp/max);
+                }
+                if(trail>hp&&!Fresh){
+                    trail=Mathf.MoveTowards(trail,hp,Time.deltaTime*max*1.25f);
+                    loss.style.width=Length.Percent(100*trail/max);
+                }else if(changed)loss.style.width=Length.Percent(100*trail/max);
+            }
+        }
         float hitTime = -5, switchTime, refresh;
         bool experimentBar;
         SpellRecipe displayedSpell;
         int lastSlot = -1, targetSlot;
         string tip;
-        static readonly Color Ink = new(.12f,.18f,.22f);
+        static readonly Color ReticleInk = new(.12f,.18f,.22f);
         static readonly Color Jade = new(.47f,.86f,.76f);
 
         static VisualElement Box(VisualElement parent, string css)
@@ -50,7 +89,14 @@ namespace Boxsand
 
         void InitHud()
         {
+            Ink=new ScreenInk{Gain=Application.isBatchMode?1:Mathf.Clamp01(PlayerPrefs.GetFloat("Lab.ScreenInk",1))};
+            hud.Insert(0,Ink);
+            world.Warped+=Ink.Warp;
+            deathScreen=root.Q("deathScreen");
+            Bind("retry",controls.Retry);
+            root.Q<Button>("mainMenu").SetEnabled(false);
             equipped=root.Q<Label>("equippedName");
+            duelHint=root.Q("duelHint");
             guide=root.Q("guide");manual=root.Q("manual");movement=root.Q("movement");monitor=root.Q("monitor");
             hits = root.Q<Label>("hits");
             stats = root.Q<Label>("stats");
@@ -62,6 +108,21 @@ namespace Boxsand
             chainCount = root.Q<Label>("chainCount");
             dashBar = root.Q("dashBar");
             dashLabel = root.Q<Label>("dashLabel");
+            healthFill=root.Q("healthFill");staminaFill=root.Q("staminaFill");
+            flightFill=root.Q("flightFill");flightLine=root.Q("flightLine");
+            resourceDetails=root.Q<Label>("resourceDetails");
+            healthLine=root.Q("healthLine");
+            life=new HealthBar(healthFill,root.Q("healthLoss"));
+            enemyPlate=root.Q("enemyPlate");
+            enemyPlate.style.width=EnemyWidth;
+            enemyPlate.style.height=EnemyHeight;
+            enemyLife=new HealthBar(root.Q("enemyFill"),root.Q("enemyLoss"));
+            VitalMark("heartMark",new Color32(241,139,112,255),
+                new(11,20),new(1,10),new(1,5),new(5,2),new(8,2),new(11,5),new(14,2),new(17,2),new(21,5),new(21,10));
+            VitalMark("staminaMark",new Color32(185,216,145,255),
+                new(11,1),new(19,1),new(12,9),new(19,9),new(5,22),new(9,12),new(3,12));
+            VitalMark("wingMark",new Color32(143,212,232,255),
+                new(2,20),new(5,7),new(22,2),new(19,7),new(9,10),new(18,9),new(15,13),new(7,14),new(13,15),new(10,18));
             root.Q("dashIcon").Add(new SpellGlyph("dash",RuneEtching.Gold,24));
             root.Q("scopeIcon").Add(new SpellGlyph("target",Jade,26));
             root.Q("brand").Add(new SpellGlyph("mirror",RuneEtching.Gold,36));
@@ -84,17 +145,22 @@ namespace Boxsand
             world.Struck += OnHit;
             world.Cleared += ClearHits;
             InitSettings();
+            InitAtlas();
+            InitWorlds();
         }
 
         void ClearHits()
         {
+            Ink.ResetEffects();
             hitTime = -5;
             foreach (var p in popups) { p.born = -5; Display(p.label,false); }
         }
 
         void OnHit(TrainingTarget t, bool direct)
         {
+            if(!direct)Ink.Strike(t.Point,caster.View);
             hitTime = Time.unscaledTime;
+            if(t.Mobile){refresh=0;return;}
             Popup pop = null;
             foreach (var candidate in popups)
                 if (candidate.target == t && hitTime - candidate.born < .24f) { pop = candidate; break; }
@@ -129,7 +195,7 @@ namespace Boxsand
             {
                 var dir = i==0 ? Vector2.right : i==1 ? Vector2.up : i==2 ? Vector2.left : Vector2.down;
                 var side = new Vector2(-dir.y,dir.x);
-                Tick(center+dir*(gap-1),center+dir*(gap+7),Ink,4);
+                Tick(center+dir*(gap-1),center+dir*(gap+7),ReticleInk,4);
                 Tick(center+dir*gap,center+dir*(gap+6),caster.OverTarget ? new Color(1,.65f,.17f) : Color.white,2);
                 if (hit > 0)
                 {
@@ -139,7 +205,7 @@ namespace Boxsand
                     Tick(center+diagonal*r,center+diagonal*(r+11),new Color(1,1,1,Mathf.Sqrt(hit)),2.8f);
                 }
             }
-            Tick(center-Vector2.right*2,center+Vector2.right*2,Ink,4);
+            Tick(center-Vector2.right*2,center+Vector2.right*2,ReticleInk,4);
             Tick(center-Vector2.right,center+Vector2.right,Color.white,2);
         }
 
@@ -185,12 +251,121 @@ namespace Boxsand
             }
         }
 
+        void VitalMark(string id,Color color,params Vector2[] shape)
+        {
+            root.Q(id).generateVisualContent+=ctx=>{
+                var pen=ctx.painter2D;
+                float scale=ctx.visualElement.contentRect.width/22;
+                pen.fillColor=color;pen.BeginPath();pen.MoveTo(shape[0]*scale);
+                for(int i=1;i<shape.Length;i++)pen.LineTo(shape[i]*scale);
+                pen.ClosePath();pen.Fill();
+            };
+        }
+
+        void DrawHealth(Vector2 size)
+        {
+            var v=caster.Motor.Vitals;
+            life.Update(v.Health,v.Stats.maxHealth);
+            healthLine.EnableInClassList("hurt",life.Fresh);
+            var enemy=gate?gate.Opponent:null;
+            if(shownEnemy!=enemy){
+                shownEnemy=enemy;
+                hideEnemyAt=0;
+                enemyLife.value=-1;
+                if(enemy)enemyLife.Update(enemy.MaxHealth,enemy.MaxHealth);
+            }
+            bool show=false;
+            if(enemy){
+                if(enemy.Health<enemyLife.value)hideEnemyAt=Time.time+EnemyDuration;
+                else if(enemy.Health>=enemy.MaxHealth)hideEnemyAt=0;
+                enemyLife.Update(enemy.Health,enemy.MaxHealth);
+            }
+            // Idle enemies require no projection or occlusion query.
+            float remaining=hideEnemyAt-Time.time;
+            if(enemy&&enemy.Health>0&&remaining>0){
+                var view=caster.View;
+                var pos=view.WorldToViewportPoint(enemy.BarAnchor);
+                float x=pos.x*size.x,y=(1-pos.y)*size.y;
+                show=pos.z>view.nearClipPlane&&x>0&&x<size.x&&y>0&&y<size.y&&
+                    enemy.BarVisibleFrom(view.transform.position);
+                if(show){
+                    var reticle=caster.Reticle;
+                    float aimY=(1-reticle.y/Screen.height)*size.y;
+                    if(Mathf.Abs(x-reticle.x*size.x/Screen.width)<EnemyWidth*.5f+24&&y>aimY-26&&y<aimY+EnemyHeight+22)
+                        y=aimY-26;
+                    if(!enemyShown||Mathf.Abs(y-displayedBarY)>110)displayedBarY=y;
+                    else displayedBarY=Mathf.Lerp(displayedBarY,y,1-Mathf.Exp(-Time.unscaledDeltaTime*23));
+                    float left=Mathf.Clamp(x-EnemyWidth*.5f,0,Mathf.Max(0,size.x-EnemyWidth));
+                    enemyPlate.style.translate=new Translate(Mathf.Round(left),Mathf.Round(Mathf.Max(0,displayedBarY-EnemyHeight)));
+                    enemyPlate.style.opacity=(enemyLife.Fresh?.96f:.76f)*Mathf.SmoothStep(0,1,remaining/EnemyFade);
+                }
+            }
+            if(show!=enemyShown){enemyShown=show;Display(enemyPlate,show);}
+        }
+
+        void DrawVitals()
+        {
+            var v=caster.Motor.Vitals;
+            var limits=v.Stats;
+            int sp=Mathf.RoundToInt(100*v.Stamina/limits.maxStamina);
+            int flight=Mathf.RoundToInt(100*v.Flight/limits.flightSeconds);
+            if(lastStamina!=sp){
+                lastStamina=sp;
+                staminaFill.style.width=Length.Percent(sp);
+            }
+            bool limited=caster.Motor.LimitedFlight&&limits.flightDrain>0;
+            Display(flightLine,limited);
+            if(lastFlight!=flight){
+                lastFlight=flight;
+                flightFill.style.width=Length.Percent(flight);
+            }
+            Display(resourceDetails,controls.Readouts);
+            if(controls.Readouts){
+                string air=limited?$"{v.Flight/limits.flightDrain:0.0}초":"무제한";
+                resourceDetails.text=$"체력 {Mathf.CeilToInt(v.Health)}/{Mathf.CeilToInt(limits.maxHealth)}    기력 {Mathf.FloorToInt(v.Stamina)}/{Mathf.FloorToInt(limits.maxStamina)}    비행 {air}";
+            }
+        }
+
+        internal bool EndDuel()
+        {
+            if(!gate||!gate.Opponent)return false;
+            gate.ToggleDuel();
+            return true;
+        }
+        internal void ReturnToSpawn()
+        {
+            if(gate&&gate.Exploring)gate.expedition.Respawn();
+        }
+        internal void ShowDeath(bool open)
+        {
+            Display(deathScreen,open);
+            Display(hud,!open);
+            refresh=0;
+            if(!open)return;
+            deathAt=Time.unscaledTime;
+            deathScreen.style.opacity=0;
+            root.Q<Label>("deathReason").text=caster.Motor.Vitals.DeathReason;
+            root.Q<Label>("deathKeys").text=gate&&gate.Opponent?"R  다시 시작      F6  대련 종료":"R  다시 시작";
+        }
+
         void LateUpdate()
         {
+            if(caster.Motor.Suspended||caster.Motor.Vitals.Defeated)Ink.ResetEffects();
+            else Ink.Tick(caster.Motor,caster.View);
+            if(controls.ChoosingWorld){PumpWorld();return;}
+            if(controls.DeathOpen){
+                if(deathScreen.style.opacity.value<1)
+                    deathScreen.style.opacity=Mathf.SmoothStep(0,1,(Time.unscaledTime-deathAt)/.32f);
+                return;
+            }
+            if(caster.Motor.Vitals.Defeated){Display(hud,false);return;}
             if (controls.Editing || controls.HelpOpen) return;
+            DrawAtlas();
+            if(controls.Mapping)return;
             if (lastSlot != book.Slot || experimentBar!=book.Experimenting || displayedSpell!=book.Current) SelectSlot();
             float now = Time.unscaledTime;
             var size = new Vector2(hud.resolvedStyle.width, hud.resolvedStyle.height);
+            DrawHealth(size);
             Vector2 point = caster.Reticle;
             cross.style.left = point.x*size.x/Screen.width - 36;
             cross.style.top = (1-point.y/Screen.height)*size.y - 36;
@@ -214,31 +389,38 @@ namespace Boxsand
             active.box.style.scale = new Scale(Vector3.one*(1-.045f*Mathf.Exp(-(now-switchTime)*18)));
             dashBar.style.width = Length.Percent(100*caster.Motor.DashReady);
             Display(chain,world.ChainLife>0);
-            chain.EnableInClassList("recording",controls.Inspecting);
+            chain.EnableInClassList("recording",controls.Readouts);
             chainBar.style.width = Length.Percent(world.ChainLife*100);
-            if (now < refresh) return;
+            if (now < refresh&&(history.style.display.value==DisplayStyle.Flex)==controls.Readouts) return;
             refresh = now+.08f;
-            bool guideOn=controls.Inspecting || now<7;
-            Display(guide,guideOn);
-            Display(monitor,guideOn || now-hitTime<2.7f || gate && gate.Inside && now-switchTime<3);
-            Display(manual,controls.Inspecting || world.Stored>0 || book.Current.nodes.Exists(n=>n.rune==Rune.Signal));
-            Display(movement,guideOn || caster.Motor.DashReady<1);
-            Display(equipped,controls.Inspecting || now-switchTime<2.8f);
+            DrawVitals();
+            var vitals=caster.Motor.Vitals;
+            bool guideOn=controls.Readouts || now<7;
+            Display(guide,guideOn&&!CanMap);
+            Display(duelHint,gate&&!gate.Exploring&&!gate.Inside&&!gate.Opponent);
+            Display(monitor,controls.Readouts||(!CanMap&&(shownEnemy?shownEnemy.Watching:guideOn||now-hitTime<2.7f||gate&&gate.Inside&&now-switchTime<3)));
+            Display(manual,controls.Readouts || world.Stored>0 || book.Current.nodes.Exists(n=>n.rune==Rune.Signal));
+            Display(movement,!vitals.Defeated&&(guideOn || caster.Motor.DashReady<1 || !vitals.CanDash));
+            Display(equipped,controls.Readouts || now-switchTime<2.8f);
             hits.text = world.Hits.ToString("D2");
-            stats.text = gate && gate.Exploring ? gate.expedition.Stats : gate && gate.Inside ?
+            if(monitor.style.display.value!=DisplayStyle.None)stats.text = gate && gate.Opponent ?
+                gate.Opponent.Watching ? $"고블린 관찰    {gate.Opponent.Label}    Shift + F6  전투    F6  종료" :
+                $"고블린 {shownEnemy.Health}/{shownEnemy.MaxHealth}    {shownEnemy.Label}    내 피격 {shownEnemy.HitsTaken}    F6  종료" :
+                gate && gate.Exploring ? gate.expedition.Stats : gate && gate.Inside ?
                 $"파괴  {gate.Ground.Removed:N0}    연소  {gate.Ground.Burning}    B  수조    R  복원    G  {(book.Experimenting?"내 마법":"실험 슬롯")}" : $"활성  {world.Active} / {world.Limit}";
             chainCount.text = $"{world.Chain}   COMBO";
-            dashLabel.text = caster.Motor.DashReady >= 1 ? "Q   대시" : "회복 중";
-            Display(history,controls.Inspecting);
-            if (controls.Inspecting) history.text = world.History + (gate && gate.Exploring?"\nR   시전 정리      P   일시 정지      T   감속":"\nR   초기화      P   일시 정지      T   감속");
-            notice.text = world.Limited ? "실행 한도 도달    R  초기화" :
+            dashLabel.text = !vitals.CanDash?"기력 부족":caster.Motor.DashReady >= 1 ? "Q   대시" : "회복 중";
+            Display(history,controls.Readouts);
+            if (controls.Readouts) history.text = world.History + (gate && gate.Exploring?"\nR   시전 정리      P   일시 정지      T   감속":"\nR   초기화      P   일시 정지      T   감속");
+            notice.text = shownEnemy&&shownEnemy.Health==0 ? "승리    R  다시 시작    F6  종료" :
+                world.Limited ? "실행 한도 도달    R  초기화" :
                 controls.Paused ? "일시 정지    .  한 프레임    P  재개" :
                 gate && gate.Hint!=null ? gate.Hint :
-                caster.Motor.LimitedFlight && caster.Motor.Fuel<1 ? $"비행  {caster.Motor.Fuel:P0}    착지 시 충전" :
+                caster.Motor.LimitedFlight && vitals.Stats.flightDrain>0 && vitals.Flight<=0 ? "비행 소진    착지 후 충전" :
                 world.Stored > 0 ? $"저장한 마법  {world.Stored}    F  방출" :
                 world.Frozen > 0 ? $"시간 정지  {world.Frozen}" :
                 book.Testing ? "임시 시험    Tab  편집 계속" :
-                Time.timeScale < .99f && Time.timeScale >= .1f && HitPulse == 0 ? $"×{Time.timeScale:0.##}    T  시간 조절" :
+                Time.timeScale < .99f && Time.timeScale >= .1f && HitPulse == 0 && !life.Fresh ? $"×{Time.timeScale:0.##}    T  시간 조절" :
                 now-switchTime < 3 ? tip : "";
             Display(notice,notice.text.Length>0);
         }
@@ -259,8 +441,11 @@ namespace Boxsand
             Key("우클릭  /  C","조준 / 앉기·공중 급강하");
             Key("휠 · 1 – 5  /  E","슬롯 선택  /  직전 슬롯");
             Key("F  /  R","수동 발동  /  초기화");
-            Key("Tab  /  H","마법 공방  /  발동 기록");
+            Key("Tab","마법 공방");
             Key("T  /  P  /  .","감속  /  정지  /  한 프레임");
+            Key("F6  /  Shift + F6","고블린 소환·종료  /  순찰 관찰");
+            Key("F7  /  M","월드 선택·복귀  /  탐사 지도");
+            Key("F3  /  F8","상세 정보·기록  /  캐릭터 윤곽선");
             Key("Esc","마우스 해제 · 클릭으로 복귀");
 
             var rig = controls.CameraRig;
@@ -279,9 +464,11 @@ namespace Boxsand
             }
             Adjust("시점 감도",.2f,2.5f,rig.Sensitivity,v=>rig.Sensitivity=v);
             Adjust("화면 반동",0,1.5f,rig.Feedback,v=>rig.Feedback=v);
+            Adjust("화면 가장자리 효과",0,1,Ink.Gain,v=>Ink.Gain=v);
             Adjust("효과음",0,1.5f,world.Effects.Gain,v=>world.Effects.Gain=v);
+            Switch("저전력  ·  30 FPS / 720p",controls.LowPower,controls.SetLowPower);
             Switch("직격 순간 감속",controls.HitPause,v=>controls.HitPause=v);
-            Switch("비행 시간 제한",caster.Motor.LimitedFlight,v=>caster.Motor.LimitedFlight=v);
+            Switch("자유 연습 비행 제한",caster.Motor.LimitPracticeFlight,v=>caster.Motor.LimitPracticeFlight=v);
             Switch("자유 조준",rig.FreeAim,v=>rig.FreeAim=v);
             Text(options,"자유 조준을 켜면 커서가 조준점이 되고 우클릭을 누르는 동안만 시점이 회전합니다.","info");
             Bind("resume",()=>controls.Help(false));

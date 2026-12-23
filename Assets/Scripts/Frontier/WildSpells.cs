@@ -48,12 +48,14 @@ namespace Boxsand.Frontier
             }
             if(node.aspect is not (Aspect.Fire or Aspect.Frost or Aspect.Storm or Aspect.Wind))return;
             if(node.aspect==Aspect.Storm){Charge(p,r);return;}
+            TouchBodies(point,r,forward,node.aspect);
             Sphere(p,r);
             foreach(var q in region){
                 var v=db.Get(q);
                 if(node.aspect==Aspect.Frost)Cool(q,v,node.Temperature);
                 if(node.aspect==Aspect.Fire){
-                    if(v.Solid && !v.protectedFire && v.kind==Medium.Rock && !v.flammable &&
+                    if(v.fixture)Ignite(q,v);
+                    else if(v.Solid && !v.protectedFire && v.kind==Medium.Rock && !v.flammable &&
                         (q-p).sqrMagnitude<5 && !db.Get(q+Vector3Int.up).Solid){
                         v.flame=1.8f;v.heat=415;db.Put(q,v);
                     }else Heat(q,v,420);
@@ -64,7 +66,7 @@ namespace Boxsand.Frontier
         void Sphere(Vector3Int p,float radius)
         {
             region.Clear();
-            int reach=Mathf.Clamp(Mathf.CeilToInt(radius*2),1,12);
+            int reach=Mathf.Clamp(Mathf.CeilToInt(radius*Units),1,12);
             for(int z=-reach;z<=reach;z++)for(int y=-reach;y<=reach;y++)for(int x=-reach;x<=reach;x++)
                 if(x*x+y*y+z*z<=reach*reach)region.Add(p+new Vector3Int(x,y,z));
         }
@@ -77,13 +79,13 @@ namespace Boxsand.Frontier
         void Build(Vector3Int p,Vector3 forward,Inscription node)
         {
             var lateral=Mathf.Abs(forward.z)>Mathf.Abs(forward.x)?Vector3Int.right:Vector3Int.forward;
-            if(node.origin==Origin.Player)p=observer+Vector3Int.RoundToInt(Vector3.ProjectOnPlane(forward,Vector3.up).normalized*(node.radius*2+3));
+            if(node.origin==Origin.Player)p=observer+Vector3Int.RoundToInt(Vector3.ProjectOnPlane(forward,Vector3.up).normalized*(node.radius*Units+3));
             p=Ground(p,forward);
             bool floor=node.structure==Structure.Platform;
-            if(floor && node.origin!=Origin.Player)p.y+=Mathf.RoundToInt(node.height*2);
-            int half=node.structure==Structure.Pillar?1:Mathf.RoundToInt(node.radius*2);
+            if(floor && node.origin!=Origin.Player)p.y+=Mathf.RoundToInt(node.height*Units);
+            int half=node.structure==Structure.Pillar?1:Mathf.RoundToInt(node.radius*Units);
             int depth=floor?half:node.structure==Structure.Pillar?1:0;
-            int height=floor?1:Mathf.Max(1,Mathf.RoundToInt(node.height*2));
+            int height=floor?1:Mathf.Max(1,Mathf.RoundToInt(node.height*Units));
             var material=node.structure==Structure.TimberWall?Medium.Wood:Medium.Rock;
             for(int x=-half;x<=half;x++)for(int z=-depth;z<=depth;z++)for(int y=0;y<height;y++)
             {
@@ -104,7 +106,7 @@ namespace Boxsand.Frontier
                 var s=sources[i];bool rain=s.node.pattern==Pattern.Rain;
                 var at=s.at;
                 if(rain){
-                    var off=Random.insideUnitCircle*s.node.radius*2;
+                    var off=Random.insideUnitCircle*s.node.radius*Units;
                     at+=new Vector3Int(Mathf.RoundToInt(off.x),6,Mathf.RoundToInt(off.y));
                 }
                 int n=Mathf.CeilToInt((float)s.remaining/s.steps);
@@ -118,6 +120,8 @@ namespace Boxsand.Frontier
             if(amount<=0)return 0;
             int radius=Mathf.Clamp(Mathf.CeilToInt(Mathf.Pow(.000239f*amount,1f/3)),1,8);
             var aim=p;
+            var target=db.Get(aim);
+            if(m==Medium.Water&&target.fixture&&target.flame>0)Quench(aim,target);
             for(int j=1;j<=6&&db.Get(p).Solid;j++)p=aim-Vector3Int.RoundToInt(dir.normalized*j);
             if(db.Get(p).Solid)return 0;
             if(sphere){
@@ -176,7 +180,7 @@ namespace Boxsand.Frontier
                 v.kind=Medium.Steam;v.heat=(short)temperature;db.Put(p,v);
                 audio.HitAt(Reaction.Quench,db.Local(p));return;
             }
-            if(temperature>=MatterRules.Get(v.kind).ignition || v.flammable)Ignite(p,v);
+            if(temperature>=MatterRules.Get(v.kind).ignition || v.flammable || v.fixture&&temperature>=200)Ignite(p,v);
         }
         static bool Conductor(Voxel v)=>(v.Solid||v.Fluid)&&MatterRules.Get(v.kind).conductor;
         internal void Charge(Vector3Int p,float radius)
@@ -207,7 +211,7 @@ namespace Boxsand.Frontier
                     case Process.Cool:Cool(q,v,n.degrees);continue;
                     case Process.Heat:Heat(q,v,n.degrees);continue;
                     case Process.Ignite:Ignite(q,v);continue;
-                    case Process.Fireproof:v.protectedFire=true;v.flame=0;break;
+                    case Process.Fireproof:v.protectedFire=true;v.flame=0;v.heat=18;break;
                     case Process.Flammable:v.protectedFire=false;v.flammable=true;break;
                     case Process.Absorb:
                         if(v.Fluid&&v.kind==n.medium&&n.medium<=Medium.Acid){db.reservoir[(int)n.medium]+=v.fill;db.Put(q,default);}
@@ -233,7 +237,7 @@ namespace Boxsand.Frontier
         internal bool Sense(Vector3 at,float radius,Inscription n,out Vector3 result)
         {
             result=at;var p=db.At(at);
-            if(n.condition==Condition.Destroy)return tick-breakTick<10 && (lastBreak-p).sqrMagnitude<4*radius*radius;
+            if(n.condition==Condition.Destroy)return tick-breakTick<10 && (lastBreak-p).sqrMagnitude<Units*Units*radius*radius;
             if(n.condition==Condition.Absorb)return n.medium<=Medium.Acid&&db.reservoir[(int)n.medium]>=n.count*640;
             Sphere(p,Mathf.Min(radius,3));
             foreach(var q in region){

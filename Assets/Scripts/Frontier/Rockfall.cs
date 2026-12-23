@@ -25,12 +25,14 @@ namespace Boxsand.Frontier
         readonly List<Voxel> payload=new();
         readonly HashSet<Vector3Int> test=new(),seen=new(),inFlight=new(),component=new();
         readonly List<Vector3Int> frontier=new();
+        readonly List<(Vector3 point,float radius)> impacts=new();
         readonly Matrix4x4[] poses=new Matrix4x4[1023];
         internal int Debris=>chips.Count;
         internal void Blast(Vector3 at,float radius,Aspect aspect)
         {
             int before=Removed;
             float r=Mathf.Clamp(radius,.8f,5);
+            StrikeBodies(at,r,aspect);
             var center=db.At(at);
             Sphere(center,r);
             foreach(var p in region)
@@ -45,7 +47,10 @@ namespace Boxsand.Frontier
                 }
                 if(v.Solid)Damage(p,v,Mathf.CeilToInt(250*Mathf.Sqrt(f)),aspect,d.normalized);
             }
-            if(Removed!=before)audio.HitAt(Reaction.Rubble,at);
+            if(Removed!=before){
+                impacts.Add((at,r));
+                audio.HitAt(Reaction.Rubble,at);
+            }
         }
         void Broken(Vector3Int p)
         {
@@ -63,9 +68,13 @@ namespace Boxsand.Frontier
                 return;
             }
             db.Put(p,default);Broken(p);
+            Scatter(db.Local(p),v,aspect,direction);
+        }
+        void Scatter(Vector3 at,Voxel v,Aspect aspect,Vector3 direction)
+        {
             if((Removed%5)!=0 && v.kind!=Medium.Wood)return;
             float fire=v.flame>0||aspect==Aspect.Fire?2.8f:0;
-            var chip=new Chip{position=db.Local(p),velocity=(direction+Random.insideUnitSphere*.56f+Vector3.up*.72f)*5,
+            var chip=new Chip{position=at,velocity=(direction+Random.insideUnitSphere*.56f+Vector3.up*.72f)*5,
                 size=Random.Range(.065f,.21f),life=4,kind=v.kind,fire=fire};
             if(chips.Count<512)chips.Add(chip);
             else if(fire>0)Settle(chip,true);
@@ -116,10 +125,11 @@ namespace Boxsand.Frontier
         internal void Shift(Vector3 delta)
         {
             for(int i=0;i<chips.Count;i++){var c=chips[i];c.position+=delta;chips[i]=c;}
+            for(int i=0;i<impacts.Count;i++)impacts[i]=(impacts[i].point+delta,impacts[i].radius);
+            ShiftBodies(delta);
         }
 
-        // A face-connected component reaching a deep unedited core is supported.
-        // Preserve an intact small overhang as a group, including heat and ice volume.
+        // Follow face connections up to the support budget, including across chunk seams.
         void Supports()
         {
             if(test.Count>0)
@@ -132,24 +142,24 @@ namespace Boxsand.Frontier
                     for(int i=0;i<frontier.Count&&!fixedBase;i++)
                     {
                         var p=frontier[i];
-                        bool core=!db.Get(p).built;
                         foreach(var face in Faces){
                             var q=p+face;
                             var v=db.Get(q);
-                            if(!v.Solid||inFlight.Contains(q)){core=false;continue;}
-                            if(v.built)core=false;
+                            if(!v.Solid||inFlight.Contains(q))continue;
                             if(seen.Add(q)){frontier.Add(q);component.Add(q);}
                             else if(!component.Contains(q)){fixedBase=true;break;}
                         }
-                        if(core && frontier.Count>32 || frontier.Count>768)fixedBase=true;
+                        if(frontier.Count>768)fixedBase=true;
                     }
                     if(fixedBase)continue;
+                    if(Detach(frontier))continue;
                     var mass=new Mass{keys=new List<Vector3Int>(frontier)};
                     falling.Add(mass);
                     foreach(var p in mass.keys)inFlight.Add(p);
                 }
                 test.Clear();
             }
+            impacts.Clear();
             for(int i=falling.Count-1;i>=0;i--){
                 var m=falling[i];
                 m.speed=Mathf.Min(10,m.speed+.78f);m.travel+=m.speed*.05f;
@@ -166,7 +176,7 @@ namespace Boxsand.Frontier
                     falling.RemoveAt(i);continue;
                 }
                 payload.Clear();
-                foreach(var p in m.keys){payload.Add(db.Get(p));db.Put(p,default);}
+                foreach(var p in m.keys){var cell=db.Get(p);cell.construction&=0xfd;payload.Add(cell);db.Put(p,default);}
                 for(int k=0;k<m.keys.Count;k++){
                     var dest=m.keys[k]+Vector3Int.down;
                     var fluid=db.Get(dest);
@@ -191,12 +201,14 @@ namespace Boxsand.Frontier
             w.Write(test.Count+inFlight.Count);
             foreach(var p in test){w.Write(p.x);w.Write(p.y);w.Write(p.z);}
             foreach(var p in inFlight){w.Write(p.x);w.Write(p.y);w.Write(p.z);}
+            SaveBodies(w);
         }
         internal void LoadMotion(BinaryReader r)
         {
             for(int i=r.ReadInt32();i>0;i--)chips.Add(new Chip{position=ReadVec(r),velocity=ReadVec(r),
                 life=r.ReadSingle(),size=r.ReadSingle(),fire=r.ReadSingle(),kind=(Medium)r.ReadByte()});
             for(int i=r.ReadInt32();i>0;i--)test.Add(new Vector3Int(r.ReadInt32(),r.ReadInt32(),r.ReadInt32()));
+            if(r.BaseStream.Position<r.BaseStream.Length)LoadBodies(r);
         }
     }
 }

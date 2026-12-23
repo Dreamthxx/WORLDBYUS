@@ -102,8 +102,7 @@ namespace Boxsand.Magic
         public static bool Valid(SpellRecipe recipe)=>recipe!=null && recipe.Valid() && RuneDefinition.ConnectionsValid(recipe);
         public static SpellRecipe Practice(SpellRecipe recipe)
         {
-            using var assembly=new SpellAssembly(recipe);
-            return assembly.TryCompile(out var cast,out _)?cast:null;
+            return Valid(recipe)?recipe.Clone():null;
         }
     }
 }

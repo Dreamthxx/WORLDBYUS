@@ -2,6 +2,10 @@
     <Style src="Workshop.uss" />
     <ui:VisualElement name="interface">
         <ui:VisualElement name="hud">
+            <ui:VisualElement name="enemyPlate" picking-mode="Ignore">
+                <ui:VisualElement name="enemyLoss" class="damageLoss"/>
+                <ui:VisualElement name="enemyFill" class="resourceFill"/>
+            </ui:VisualElement>
             <ui:VisualElement name="monitor">
                 <ui:VisualElement class="horizontal">
                     <ui:VisualElement name="scopeIcon" />
@@ -10,6 +14,7 @@
                     <ui:VisualElement class="divider" />
                     <ui:Label name="stats" class="minor" />
                 </ui:VisualElement>
+                <ui:Label name="resourceDetails" class="minor" />
                 <ui:Label name="history" class="muted" />
             </ui:VisualElement>
             <ui:VisualElement name="chain">
@@ -18,12 +23,30 @@
             </ui:VisualElement>
             <ui:VisualElement name="guide" class="horizontal">
                 <ui:Label text="TAB" class="key" /><ui:Label text="룬 공방" />
-                <ui:Label text="F6" class="key" /><ui:Label text="탐사 · 복귀" />
-                <ui:Label text="F7" class="key" /><ui:Label text="지하 초원" />
+                <ui:VisualElement name="duelHint" class="horizontal">
+                    <ui:Label text="F6" class="key" /><ui:Label text="고블린" />
+                </ui:VisualElement>
+                <ui:Label text="F7" class="key" /><ui:Label text="월드 선택" />
                 <ui:Label text="F1" class="key" /><ui:Label text="조작 · 설정" />
             </ui:VisualElement>
             <ui:Label name="notice" />
             <ui:VisualElement name="reticle" />
+            <ui:VisualElement name="vitals" picking-mode="Ignore">
+                <ui:VisualElement name="healthLine" class="resourceLine">
+                    <ui:VisualElement name="heartMark" class="vitalMark" />
+                    <ui:VisualElement class="resourceTrack"><ui:VisualElement name="healthLoss" class="damageLoss"/><ui:VisualElement name="healthFill" class="resourceFill"/></ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="horizontal">
+                    <ui:VisualElement class="resourceLine">
+                        <ui:VisualElement name="staminaMark" class="vitalMark" />
+                        <ui:VisualElement class="resourceTrack"><ui:VisualElement name="staminaFill" class="resourceFill"/></ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="flightLine" class="resourceLine">
+                        <ui:VisualElement name="wingMark" class="vitalMark" />
+                        <ui:VisualElement class="resourceTrack"><ui:VisualElement name="flightFill" class="resourceFill"/></ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
             <ui:VisualElement name="movement" class="horizontal">
                 <ui:VisualElement name="dashIcon" />
                 <ui:VisualElement>
@@ -115,6 +138,20 @@
                     <ui:Button name="resume" text="돌아가기    F1" class="primary" />
                 </ui:VisualElement>
                 <ui:VisualElement name="settings" class="horizontal" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="deathScreen">
+            <ui:VisualElement name="deathHeader">
+                <ui:Label name="deathTitle" text="사망" />
+                <ui:VisualElement name="deathRule"/>
+                <ui:Label name="deathReason" />
+            </ui:VisualElement>
+            <ui:VisualElement name="deathActions">
+                <ui:VisualElement class="horizontal">
+                    <ui:Button name="retry" text="다시 시작" class="primary"/>
+                    <ui:Button name="mainMenu" text="메인 메뉴" />
+                </ui:VisualElement>
+                <ui:Label name="deathKeys" />
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>

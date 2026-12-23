@@ -18,6 +18,16 @@ Button.primary:hover,Button.save:hover { background-color:#ffdc94; color:#181712
 Button.danger { color:#ee937b; }
 Button:active { translate:0 2px; }
 Button:disabled { opacity:.36; }
+#deathScreen { display:none; position:absolute; top:0; bottom:0; left:0; right:0; background-color:rgba(16,18,20,.57); align-items:center; }
+#deathHeader,#deathActions { position:absolute; align-items:center; }
+#deathHeader { top:14%; }
+#deathTitle { font-size:56px; letter-spacing:9px; padding-left:9px; -unity-font-style:bold; color:#f3dfc0; }
+#deathRule { width:52px; height:2px; background-color:#d2a264; margin:14px 0 16px; }
+#deathReason { font-size:19px; color:#f8efdd; }
+#deathActions { bottom:12%; }
+#deathActions Button { width:170px; height:46px; margin:0 5px; font-size:17px; }
+#mainMenu:disabled { opacity:.62; }
+#deathKeys { margin-top:16px; font-size:14px; color:#e0d9c8; }
 #editor,#help { position:absolute; top:0; bottom:0; left:0; right:0; display:none; background-color:rgba(9,12,14,.78); align-items:center; justify-content:center; }
 #bench { width:96%; height:94%; max-width:1660px; max-height:960px; padding:7px; background-color:#111716; border-width:2px; border-color:#a9864e; }
 .header,.footer { background-color:#1c211f; height:62px; padding:0 17px; }
@@ -96,27 +106,45 @@ Slider { margin:4px 5px; min-height:19px; }
 .shortcut { height:44px; border-bottom-width:1px; border-bottom-color:#444739; flex-direction:row; justify-content:space-between; align-items:center; }
 Toggle { margin:12px 0; min-height:24px; }
 Toggle Label { color:#d4cfba; }
+#settings Toggle > Label { min-width:215px; }
 Toggle .unity-toggle__checkmark { width:22px; height:22px; }
 #hud { flex-grow:1; align-items:center; justify-content:flex-end; }
 #monitor,#guide,#manual,#movement,#notice,#equippedName,#chain { position:absolute; background-color:rgba(12,19,19,.86); padding:7px 12px; border-left-width:2px; border-left-color:#c69f5b; }
 #monitor { left:24px; top:22px; }
+#resourceDetails { margin-top:7px; color:#e4dbc7; }
 #scopeIcon {margin-right:8px;}
 #hits { font-size:18px; margin-left:8px; color:#ffe1a3; }
 #history { margin:9px 0 4px 0; padding-top:8px; border-top-width:1px; border-top-color:#696043; }
-#chain { top:72px; left:24px; }
-#chain.recording { top:238px; }
+#chain { top:74px; left:24px; }
+#chain.recording { top:268px; }
 #chainCount { color:#ffe4a7; font-size:18px; -unity-font-style:bold; }
 #chainBar { height:3px; background-color:#60e4cd; margin-top:4px; }
 #guide { top:22px; right:24px; padding-left:0; }
 .key { font-size:14px; margin:0 7px 0 14px; color:#ebcb8d; }
-#notice { top:86px; font-size:16px; }
+#notice { top:86px; font-size:16px; max-width:42%; white-space:normal; -unity-text-align:middle-center; }
 #movement { bottom:28px; left:24px; }
+#vitals { position:absolute; bottom:100px; width:332px; padding:3px 8px; }
+.resourceLine { flex-direction:row; align-items:center; height:17px; flex-grow:1; flex-basis:0; }
+#healthLine { flex-basis:19px; }
+#flightLine { margin-left:10px; }
+.vitalMark { width:15px; height:15px; margin-right:5px; }
+.resourceTrack { flex-grow:1; height:9px; background-color:rgba(12,20,21,.78); border-radius:2px; overflow:hidden; }
+#healthLine .resourceTrack { height:12px; }
+.resourceFill { height:100%; width:100%; }
+#healthFill { background-color:#da7057; }
+#staminaFill { background-color:#a3c889; }
+#flightFill { background-color:#80c1d7; }
+#healthLine.hurt #healthFill { background-color:#fa9674; }
+.damageLoss { position:absolute; left:0; top:0; height:100%; background-color:#f3cb71; }
+#enemyPlate { position:absolute; top:0; left:0; display:none; border-radius:2px; background-color:rgba(30,27,25,.58); overflow:hidden; }
+#enemyLoss { background-color:#ffda70; }
+#enemyFill { background-color:#ce624e; }
 #dashIcon { margin-right:8px; }
 .rail { width:60px; height:3px; margin-top:5px; background-color:#3d4541; }
 #dashBar { height:3px; background-color:#a5e3d1; }
 #manual { bottom:28px; right:24px; padding-left:0; }
 #slots { justify-content:center; height:76px; margin-bottom:21px; }
-#equippedName { bottom:104px; font-size:15px; color:#ffe7ae; }
+#equippedName { bottom:149px; font-size:15px; color:#ffe7ae; }
 .slot { width:62px; height:62px; margin:0 3px; align-items:center; justify-content:center; }
 .slot.active { translate:0 -4px; }
 .number { position:absolute; top:2px; left:5px; color:#ead9b4; font-size:12px; }
@@ -166,3 +194,49 @@ Toggle .unity-toggle__checkmark { width:22px; height:22px; }
 .linkValue { width:65px; color:#e5cea2; -unity-text-align:middle-right; }
 .linkFooter { margin-top:12px; padding-top:10px; border-top-width:1px; border-top-color:#514833; }
 .linkFooter Button { width:83px; }
+
+.compass { position:absolute; right:24px; top:20px; align-items:center; }
+.roundMap { width:178px; height:178px; border-radius:89px; border-width:3px; border-color:#ceb787; background-color:#1e302e; }
+.north { position:absolute; top:6px; align-self:center; color:#ffe5ac; -unity-font-style:bold; -unity-text-outline-color:#182421; -unity-text-outline-width:1px; }
+.mapCaption { background-color:rgba(17,28,26,.87); border-radius:4px; padding:4px 11px; margin-top:4px; color:#f2deb2; font-size:14px; }
+.atlasPanel { position:absolute; top:3%; bottom:3%; left:4%; right:4%; padding:14px; border-width:1px; border-color:#99865e; background-color:#152322; }
+.mapBody { flex-direction:row; flex-grow:1; flex-basis:0; margin:12px 0 7px; }
+.atlasChart { flex-grow:1; flex-basis:0; background-color:#1c2e30; border-width:1px; border-color:#50635d; }
+.atlasSide { width:265px; padding:4px 17px 12px; background-color:#1f302e; margin-left:12px; }
+.atlasSide .section { margin:12px 0 5px; }
+.atlasSide SliderInt { margin:8px 0; }
+.atlasSide Button { padding:4px 7px; margin:4px 3px 5px 0; }
+.mapKey { font-size:15px; margin:3px 0; }
+.mapHelp { color:#c6cec2; font-size:14px; white-space:normal; }
+.mapReadout { font-size:14px; color:#b7c9c1; height:20px; }
+
+.fpsReadout,.coordsReadout { position:absolute; right:24px; background-color:rgba(13,24,24,.70); color:#e1decb; border-radius:4px; font-size:14px; padding:3px 9px; }
+.fpsReadout { top:12px; }
+.coordsReadout { top:39px; }
+.coordsReadout.underCompass { top:222px; min-width:178px; -unity-text-align:middle-center; }
+.compass.withReadouts { top:39px; }
+#guide.withReadouts { top:71px; }
+.worldShade { position:absolute; top:0; left:0; bottom:0; right:0; align-items:center; justify-content:center; background-color:rgba(9,15,17,.70); }
+.worldBook,.worldDialog { background-color:#152120; padding:28px; border-width:1px; border-color:#a08757; }
+.worldBook { width:92%; max-width:960px; height:78%; max-height:545px; }
+.worldDialog { width:480px; padding:32px; }
+.worldDialog .horizontal { margin-top:25px; }
+.worldDialog .heading { white-space:normal; color:#efd29b; }
+.worldColumns { flex-direction:row; margin-top:20px; flex-grow:1; flex-basis:0; min-height:0; }
+.worldLibrary,.worldForm { background-color:#1e2e2c; padding:20px; }
+.worldLibrary { flex-grow:1; flex-basis:0; min-width:0; }
+.worldList { margin-top:15px; flex-grow:1; flex-basis:0; }
+.worldEmpty { margin-top:70px; align-items:center; }
+.worldForm { width:37%; margin-left:14px; }
+.worldForm .section { margin:18px 0 6px; }
+.worldForm TextField { flex-grow:0; height:36px; margin:1px 0; }
+.worldForm .horizontal TextField { flex-grow:1; flex-basis:0; min-width:0; margin-right:5px; }
+.worldForm .horizontal Button { margin-right:0; min-height:35px; }
+.worldForm .primary { margin:17px 0 0; min-height:42px; font-size:16px; }
+.seedHint { font-size:14px; color:#aac9ae; white-space:normal; margin-top:8px; }
+.worldEntry { flex-direction:row; align-items:center; padding:13px 8px; border-bottom-color:#465047; border-bottom-width:1px; }
+.worldEntry:hover { background-color:#2a3a36; }
+.worldInfo { flex-grow:1; flex-basis:0; min-width:0; margin-right:10px; }
+.worldLabel { font-size:17px; margin-bottom:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.worldError,.seedHint.invalid { font-size:14px; color:#f1a989; }
+.worldError { margin-top:8px; }

@@ -97,7 +97,7 @@ namespace Boxsand.Magic
                     Contact?.Invoke(f.at,f.forward,n);
                     Exploded?.Invoke(f.at,n.Radius,n.aspect);
                     foreach (var t in TrainingTarget.All)
-                        if (Vector3.Distance(t.Point, f.at) < n.Radius + .75f) Strike(t, false, n.aspect);
+                        if (Vector3.Distance(t.Point, f.at) < n.Radius + .75f) Strike(t, false, n.aspect,t.Point,t.Point-f.at);
                     break;
                 case Rune.Beam:
                     Sounds.Play(SoundEvent.Beam,f.at,n,rapid:recipe.Root.Faster);
@@ -117,9 +117,11 @@ namespace Boxsand.Magic
                         Sounds.Play(SoundEvent.Warp,player.position+Vector3.up,n);
                         effects.Pop(player.position + Vector3.up, n.aspect, 1.4f,false);
                         var motor = player.GetComponent<CharacterController>();
+                        var previous=player.position;
                         motor.enabled = false;
                         player.position = destination + Vector3.up * .05f;
                         motor.enabled = true;
+                        Warped?.Invoke(Vector3.Distance(previous,player.position));
                         effects.Pop(player.position + Vector3.up, n.aspect, 1.4f,false);
                     }
                     break;

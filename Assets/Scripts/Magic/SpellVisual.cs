@@ -5,11 +5,12 @@ namespace Boxsand.Magic
     public sealed class SpellVisual : MonoBehaviour
     {
         [SerializeField] Renderer core;
+        internal Material CoreMaterial=>core.sharedMaterial;
         [SerializeField] LineRenderer halo, orbit;
         [SerializeField] TrailRenderer trail;
         static readonly Color[] colors = {
-            new(.17f,.93f,1), new(1,.18f,.036f), new(.22f,.55f,1), new(.61f,.25f,1),
-            new(.67f,.11f,1), new(1,.71f,.16f), new(.15f,1,.47f), new(.04f,.64f,1)
+            new(.43f,.74f,.70f), new(.91f,.48f,.29f), new(.52f,.78f,.87f), new(.71f,.59f,.88f),
+            new(.49f,.39f,.62f), new(.92f,.75f,.43f), new(.58f,.79f,.56f), new(.29f,.62f,.77f)
         };
         public static Color Tint(Aspect a) => colors[(int)a];
         public static Aspect First(SpellRecipe recipe)
@@ -51,13 +52,15 @@ namespace Boxsand.Magic
             trail.Clear();
             trail.emitting = !field;
             trail.time = style == Aspect.Fire ? .28f : .18f;
-            trail.startColor = c;
+            trail.startColor = new Color(c.r,c.g,c.b,.66f);
             trail.endColor = new Color(c.r,c.g,c.b,0);
-            trail.startWidth = radius * 2.4f;
+            trail.startWidth = radius * 1.33f;
             trail.endWidth = 0;
             halo.startColor = halo.endColor = orbit.startColor = orbit.endColor = c;
-            halo.widthMultiplier = field ? .1f : .04f;
-            orbit.widthMultiplier = field ? .055f : .024f;
+            halo.enabled=field||radius>.26f;
+            orbit.enabled=field;
+            halo.widthMultiplier = field ? .064f : .026f;
+            orbit.widthMultiplier = field ? .035f : .018f;
             Circle(halo, field ? 56 : 18);
             Circle(orbit, field ? 64 : 18, field ? 8 : aspect == Aspect.Storm ? 3 : 0);
             Animate(0, Vector3.forward, radius);
@@ -67,8 +70,8 @@ namespace Boxsand.Magic
         {
             float phase = age * (zone ? 58 : 270) + spin;
             float r = zone ? radius * .19f : radius;
-            if (!zone && !Mathf.Approximately(trail.startWidth, radius * 2.4f))
-                trail.startWidth = radius * 2.4f;
+            if (!zone && !Mathf.Approximately(trail.startWidth, radius * 1.33f))
+                trail.startWidth = radius * 1.33f;
             Vector3 size = style switch
             {
                 Aspect.Frost => new Vector3(.68f,.68f,2.6f),

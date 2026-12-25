@@ -261,7 +261,9 @@ namespace Boxsand
                     if (k[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) slot = i;
                 if (k.eKey.wasPressedThisFrame) slot = previousSlot;
                 if (k.rKey.wasPressedThisFrame) { caster.Cancel(); world.Clear(); }
-                if (k.fKey.wasPressedThisFrame&&!caster.Motor.Vitals.Defeated) world.Signal(Rune.Signal);
+                if (k.fKey.wasPressedThisFrame&&!caster.Motor.Vitals.Defeated){
+                    if(caster.Motor.Piloting)world.ReleaseControl();else world.Signal(Rune.Signal);
+                }
                 if (k.tKey.wasPressedThisFrame) rate = rate > .9f ? .25f : rate > .15f ? .1f : 1;
                 if (k.pKey.wasPressedThisFrame) { paused = !paused; RefreshLimit();caster.Cancel(); }
                 if (paused && k.periodKey.wasPressedThisFrame) step = Time.frameCount;
@@ -276,6 +278,8 @@ namespace Boxsand
             }
             Time.timeScale = paused ? (step == Time.frameCount ? 1 : 0) :
                 Time.unscaledTime < resumeAt ? .1f : rate;
+            if(caster.Motor.Piloting){caster.Cancel();if(pad?.buttonEast.wasPressedThisFrame==true)world.ReleaseControl();return;}
+            if(world.PrimaryCaptured){caster.Cancel();return;}
             if (paused || !Application.isFocused || caster.Motor.Vitals.Defeated) return;
             var mouse = Mouse.current;
             bool press = mouse != null && orbit.CanFire && mouse.leftButton.wasPressedThisFrame;
@@ -283,6 +287,7 @@ namespace Boxsand
             press |= pad?.rightTrigger.wasPressedThisFrame == true;
             held |= pad?.rightTrigger.isPressed == true;
             if (press || held) caster.Queue(book.Current,press);
+            else caster.ReleaseCharge();
         }
     }
 }

@@ -33,6 +33,38 @@ namespace Boxsand
         [SerializeField] float liftSpeed=5.6f, liftAcceleration=34;
         public bool LimitPracticeFlight { get; set; }=true;
         internal bool Dueling;
+        internal GoblinDuel Pilot;
+        internal bool Linked,MoveCaptured;
+        internal Vector3? ViewAnchor;
+        internal Vector2 Axes=>Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(),1);
+        internal bool JumpHeld=>jump.action.IsPressed();
+        internal bool SprintHeld=>sprint.action.IsPressed();
+        internal void LinkBody(bool on,Vector3 position){
+            Linked=on;
+            controller.enabled=false;
+            transform.position=position;
+            controller.enabled=!on;
+            velocity=shove=Vector3.zero;
+            vertical=Speed=dashLeft=hold=glide=0;
+            Flying=Sprinting=false;
+            lastJumpPressed=float.NegativeInfinity;
+        }
+        internal void SetMotion(Vector3 v){
+            velocity=Vector3.ProjectOnPlane(v,Vector3.up);vertical=v.y;
+        }
+        internal bool EmptyAt(Vector3 foot){
+            var half=Vector3.up*(standingHeight*.5f-controller.radius);
+            return !Physics.CheckCapsule(foot+standingCenter-half,foot+standingCenter+half,controller.radius,
+                1|(1<<6),QueryTriggerInteraction.Ignore);
+        }
+        internal bool Piloting=>Pilot&&Pilot.isActiveAndEnabled&&Pilot.Health>0&&!Vitals.Defeated;
+        internal float SpellYaw;
+        internal Vector3 MoveInput {
+            get {
+                var input=Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(),1);
+                return Quaternion.Euler(0,view?view.eulerAngles.y:0,0)*new Vector3(input.x,0,input.y);
+            }
+        }
         public bool LimitedFlight=>Exploring||Dueling||LimitPracticeFlight;
         bool releaseThrust;
         public bool Flying { get; private set; }
@@ -61,7 +93,8 @@ namespace Boxsand
         internal bool Exploring,WaitingForGround;
         internal void Shift(Vector3 delta)
         {
-            controller.enabled=false;transform.position+=delta;controller.enabled=true;
+            controller.enabled=false;transform.position+=delta;controller.enabled=!Linked;
+            if(ViewAnchor.HasValue)ViewAnchor+=delta;
         }
         public float Landing { get; private set; }
         public Vector3 LocalVelocity => transform.InverseTransformDirection(velocity);
@@ -86,11 +119,46 @@ namespace Boxsand
         internal float FallAge {get;private set;}
         internal void TouchFire()
         {
-            if(!Suspended&&!WaitingForGround) Vitals.Damage(fireDamagePerSecond*Time.deltaTime,DamageCause.Fire);
+            if(!Suspended&&!WaitingForGround) Vitals.Damage(fireDamagePerSecond*Factor("fire")*Time.deltaTime,DamageCause.Fire);
+        }
+        readonly AbilityStates states=new();
+        ToonEntity appearance;
+        internal float Factor(string name)=>states.Factor(name);
+        internal void SetFactor(Magic.LuaCast source,string name,float value,float seconds)
+        {
+            states.Set(source,name,value,seconds);
+            if(name=="visibility"||name=="render")ApplyVisibility();
+        }
+        void ApplyVisibility()
+        {
+            if(!appearance)appearance=GetComponentInChildren<ToonEntity>();
+            if(!appearance)return;
+            appearance.Conceal(1-Factor("visibility"));
+            bool hide=Factor("render")<=0;
+            foreach(var part in appearance.pieces)if(part.source)part.source.forceRenderingOff=hide;
+        }
+        Magic.LuaCast wardOwner,recoveryOwner;
+        float wardLeft,wardPower,recoveryLeft;
+        internal void Ward(Magic.LuaCast owner,float amount,float seconds)
+        { wardOwner=owner;wardPower=amount;wardLeft=seconds; }
+        internal void MagicPush(Vector3 v)=>shove=Vector3.ClampMagnitude(shove+v,20);
+        internal void Recover(Magic.LuaCast owner,float amount,float seconds)
+        {
+            recoveryOwner=owner;recoveryLeft=seconds;
+            Vitals.SetModifier("spell.recovery",new PlayerStats{staminaPerSecond=amount});
+        }
+        internal void EndMagic(Magic.LuaCast owner)
+        {
+            if(states.Prune(owner))ApplyVisibility();
+            if(owner==wardOwner){wardOwner=null;wardPower=0;}
+            if(owner==recoveryOwner){recoveryOwner=null;Vitals.RemoveModifier("spell.recovery");}
         }
         internal void ReceiveHit(float damage,Vector3 impulse,Vector3 point,Vector3 stroke,DamageCause cause)
         {
             if(damage<=0||DashActive||Vitals.Defeated)return;
+            damage*=Factor("damage");impulse*=Factor("impact");
+            float blocked=Mathf.Min(wardPower,damage);wardPower-=blocked;damage-=blocked;
+            if(damage<=0)return;
             Vitals.Damage(damage,cause);
             shove=impulse;
             hitAt=Time.time;
@@ -113,7 +181,7 @@ namespace Boxsand
 
         void UpdateStance(float dt)
         {
-            bool low = !Vitals.Defeated && Grounded && Keyboard.current?.cKey.isPressed == true;
+            bool low = !MoveCaptured && !Piloting && !Vitals.Defeated && Grounded && Keyboard.current?.cKey.isPressed == true;
             if (!low && Crouch > 0)
             {
                 // Sweep only the volume above the current capsule. Ignore the player's layer.
@@ -162,8 +230,12 @@ namespace Boxsand
         {
             float dt = Time.deltaTime;
             if (Suspended || WaitingForGround || dt <= 0f) return;
+            if(states.Prune())ApplyVisibility();
+            if(wardOwner!=null&&(wardLeft-=dt)<=0){wardOwner=null;wardPower=0;}
+            if(recoveryOwner!=null&&(recoveryLeft-=dt)<=0){recoveryOwner=null;Vitals.RemoveModifier("spell.recovery");}
             if(!Exploring && transform.position.y < -8){Relocate(new Vector3(0,.1f,-5.47f));return;}
-            var input = Vitals.Defeated?Vector2.zero:Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(), 1);
+            if(Linked){Vitals.Run(false,dt);return;}
+            var input = MoveCaptured||Piloting||Vitals.Defeated?Vector2.zero:Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(), 1);
             var yaw = Quaternion.Euler(0, view ? view.eulerAngles.y : 0, 0);
             var direction = yaw * new Vector3(input.x, 0, input.y);
             bool grounded = Grounded;
@@ -179,7 +251,7 @@ namespace Boxsand
             }
             bool dash = Keyboard.current?.qKey.wasPressedThisFrame == true ||
                         Gamepad.current?.buttonEast.wasPressedThisFrame == true;
-            if (dash && !Shocked && Time.time >= nextDash && (!airDash || Flying) && Vitals.Spend(Vitals.Stats.dashCost))
+            if (dash && !MoveCaptured && !Piloting && !Shocked && Time.time >= nextDash && (!airDash || Flying) && Vitals.Spend(Vitals.Stats.dashCost))
             {
                 dashDirection = input.sqrMagnitude > .01f ? direction.normalized : yaw * Vector3.forward;
                 dashLeft = dashTime;
@@ -189,8 +261,8 @@ namespace Boxsand
             }
 
             bool aiming = Aiming;
-            bool thrust=!Vitals.Defeated&&jump.action.IsPressed();
-            bool dive=!Vitals.Defeated&&!grounded && Keyboard.current?.cKey.isPressed==true;
+            bool thrust=!MoveCaptured&&!Piloting&&!Vitals.Defeated&&jump.action.IsPressed();
+            bool dive=!MoveCaptured&&!Piloting&&!Vitals.Defeated&&!grounded && Keyboard.current?.cKey.isPressed==true;
             if(!thrust)releaseThrust=false;
             hold=thrust ? hold+dt : 0;
             bool liftRequested=!releaseThrust&&!dive&&thrust&&(hold>.14f||!grounded&&vertical<=0);
@@ -199,28 +271,29 @@ namespace Boxsand
             bool boost=Vitals.Run(sprint.action.IsPressed()&&(input.sqrMagnitude>.1f||Flying)
                 && !aiming && Crouch==0 && !Shocked && !DashActive,dt);
             Sprinting=boost&&input.sqrMagnitude>.1f;
-            var desired = direction * Mathf.Lerp(Sprinting ? runSpeed : walkSpeed,crouchSpeed,Crouch);
+            var desired = direction * Factor("speed") * Mathf.Lerp(Sprinting ? runSpeed : walkSpeed,crouchSpeed,Crouch);
             bool stopping = input.sqrMagnitude < .001f || Vector3.Dot(direction, velocity) < 0;
             float response = (stopping ? braking : acceleration) * (grounded ? 1 : airControl);
             if(grounded && OnIce)response=stopping ? 3.2f : 10;
             if(Shocked){desired*=.28f;response=65;}
+            response*=Factor(grounded?"grip":"air");
             velocity = Vector3.MoveTowards(velocity, desired, response * dt);
 
             var look = aiming ? facing : DashActive ? dashDirection : direction;
             if (look.sqrMagnitude > .001f)
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(look), turnSpeed * dt);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(look), turnSpeed * Factor("turn") * dt);
 
-            if (!Vitals.Defeated&&jump.action.WasPressedThisFrame()) lastJumpPressed = Time.time;
+            if (!MoveCaptured&&!Piloting&&!Vitals.Defeated&&jump.action.WasPressedThisFrame()) lastJumpPressed = Time.time;
             if (!Vitals.Defeated&&Time.time - lastJumpPressed <= jumpBuffer && Time.time - lastGrounded <= coyoteTime)
             {
-                vertical = Mathf.Sqrt(2 * gravity * jumpHeight);
+                vertical = Mathf.Sqrt(2 * gravity * jumpHeight * Factor("jump"));
                 lastGrounded = lastJumpPressed = float.NegativeInfinity;
             }
             float old=vertical;
             if(Flying)
             {
                 glide=.23f;
-                float lift=liftSpeed*(boost?1.42f:1);
+                float lift=liftSpeed*Factor("flight")*(boost?1.42f:1);
                 vertical=Mathf.MoveTowards(vertical,lift,liftAcceleration*dt*(vertical<0?2:1));
                 lastJumpPressed=float.NegativeInfinity;
             }
@@ -231,7 +304,7 @@ namespace Boxsand
             }
             else
             {
-                float g=gravity*(glide>0?.72f:vertical<0?1.48f:thrust?1:1.85f);
+                float g=gravity*Factor("gravity")*(glide>0?.72f:vertical<0?1.48f:thrust?1:1.85f);
                 glide=Mathf.Max(0,glide-dt);
                 vertical=Mathf.Max(-26,vertical-g*dt);
             }
@@ -241,7 +314,7 @@ namespace Boxsand
             float a = dashLeft / dashTime;
             dashLeft -= burst;
             float b = dashLeft / dashTime;
-            float travel = dashDistance * (a - b) * (.45f + .55f * (a + b));
+            float travel = dashDistance * Factor("dash") * (a - b) * (.45f + .55f * (a + b));
             var delta = velocity * (dt - burst) + dashDirection * travel + Vector3.up * height;
             delta+=shove*dt;
             shove=Vector3.MoveTowards(shove,Vector3.zero,dt*20);
@@ -249,7 +322,7 @@ namespace Boxsand
             var horizontal=Vector3.ProjectOnPlane(transform.position+delta,Vector3.up);
             if(!Exploring && horizontal.sqrMagnitude>13.65f*13.65f)
                 delta+=horizontal.normalized*13.65f-horizontal;
-            var hits = controller.Move(delta);
+            var hits = controller.Move(delta*Factor("pace"));
             if ((hits & CollisionFlags.Above) != 0) vertical = Mathf.Min(vertical, 0);
             Speed = Vector3.ProjectOnPlane(controller.velocity, Vector3.up).magnitude;
             Landing = !grounded && Grounded ? Mathf.InverseLerp(3, 10, -vertical) : Mathf.MoveTowards(Landing, 0, dt * 6);

@@ -1,0 +1,305 @@
+using System;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine;
+using ProcessHandle=System.Diagnostics.Process;
+
+namespace Boxsand.Magic
+{
+    internal sealed class AbilityGenerator : IDisposable
+    {
+        internal static readonly (string id,string title,string name)[] Models={
+            ("gpt-6-luna","GPT-6 Luna","Luna"),
+            ("gpt-6.1-terra","GPT-6.1 Terra","Terra"),
+            ("gpt-6.1-sol","GPT-6.1 Sol","Sol")
+        };
+        internal static int ModelIndex(string id){
+            for(int i=0;i<Models.Length;i++)if(Models[i].id==id)return i;
+            return 0;
+        }
+        const string IconGuide=@"After the header, draw a distinct small icon for this ability in one Lua comment. Example format -- icon: 27 81 d7 8d 27 / 86 89
+Each point is two hexadecimal digits xy (0..f, origin top left). Use 1-4 strokes separated by /, 4-32 total points. Use the whole square and a simple recognizable outline. Last stroke is gold. Do not copy the example.
+";
+        const string Instructions=@"Return ONLY runnable MoonSharp Lua. First line -- Korean title | short Korean description with controls | active | Frost
+Choose mode active, charge, toggle or passive and an appropriate Aspect. Stamina and cooldown are automatic. Keep the full Lua body under 5000 characters.
+Implement behavior by reading state, computing in Lua and writing changes. Lifecycles, movement laws, input conditions, firing and cooldowns belong in Lua. Combine the independent primitives below. Do not invent a special API per skill. Show only effects that really occur. No markdown. If impossible reply ERROR plus a precise Korean explanation. Design a distinct silhouette in design() for requested objects. Always emit complete functions.
+"+LuaCast.Manual;
+        internal const string ControlExample=@"local h
+function on_cast()
+ local x,y,z=player()
+ h=mobile_target(x,y,z,16)
+ if not h then finish() return end
+ capture('move',1)
+ focus(h,0,0.8,0)
+end
+function on_tick(dt,t)
+ if stat(h,'alive')==0 or t>=6 then finish() return end
+ velocity(h,input('x')*4,0,input('z')*4)
+end
+function on_signal() finish() end";
+        // The cloud model always receives the full API. No keyword-based example
+        // selection or local model formatting constraints enter this request.
+        internal const string CloudGuide=Instructions+@"
+Before output check every argument range, timer end and cumulative count including both caster and spawned objects. Use only the listed globals (no math.* or pairs). Keep lines below 512 characters. Use only the icon comment, no requires list. The name and description are checked against actions actually run; mention only implemented actions. On a repair return the complete corrected program preserving working code.
+Write a unique program for the user's requested behavior. Use a Korean name (1-32 characters) and description (up to 120 characters). Keep user-requested controls, release conditions, materials and spatial relationships. When revising, preserve unrelated behavior.
+Use the available observations, transforms, timers, inputs and state changes to implement the mechanic. Separate visual motion from collision, input, aim and damage. Resolve current positions and aim at the time of each action. Describe any unsupported behavior honestly. Use skin('player',1) for the player's own appearance and current pose, and on_effect with replay for mirrored attacks. Never substitute a click for a successful cast or silently claim a full spell replay. Use the game's character skeleton for requested goblins with skin, attach distinctive equipment by socket, and time animate, bone and hit events together. For new species sculpt joined volumes and animate linked joints with readable anticipation, contact and recovery. Use form, oval and bevel for the main silhouette, material changes where parts join and fine details around the focal point. A machine should visibly articulate and its firing direction must agree with its barrel. Honor requested scale and colors.
+"+IconGuide;
+
+        const string FormExample=@"Generate a short Lua spell. First line -- Korean title | explanation | active | Fire
+Always return ALL functions as in the example. Do not output comments, costs or markdown. Do not use libraries, tables, brackets or new APIs. The object floats at y+1.3 and expires automatically.
+Centered assembly commands inside design(): model(1), post('wood',height,radius) centered slim vertical grip, rail('iron',y,width,height,depth) horizontal rectangular head, caps('brass',y,width,height,depth,thickness) wraps BOTH ends of a rail with bands. Use the same y,width,height,depth as the rail and thickness .05. Use post, rail, caps for any tool with a handle and wide head. Other parts: block(0,color,x,y,z,width,height,depth), band(0,color,ax,ay,az,bx,by,bz,radius1,radius2,6). Y up, X across. Colors wood brass gold steel iron ice jade mist ember cloth stone ink. emit particle kinds flame,shard,streak,flake,ring,vortex. For sparks use 'flame','ember','gold'.
+-- 얼음 깃대 | 3초 동안 떠 있다가 파편이 날립니다 | active | Frost
+function design()
+ model(1)
+ post('iron',1,0.05)
+ rail('ice',0.46,0.85,0.18,0.18)
+ caps('steel',0.46,0.85,0.18,0.18,0.05)
+end
+function on_cast()
+ local x,y,z=player()
+ local dx,dy,dz=forward()
+ x=x+dx*2 z=z+dz*2 y=y+1.3
+ figure(x,y,z,1,3,0)
+ after(3,function()
+  emit(x,y,z,0,1,0,'shard','ice','mist',16,4,0.04,0.6,60,-5,30)
+ end)
+end
+Adapt colors, dimensions, material and timing. No extra callbacks.";
+        static string LocalGuide(string request){
+            bool Need(string pattern)=>System.Text.RegularExpressions.Regex.IsMatch(request,pattern,
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            string example="";
+            if(Need("탑승|운전|조종석|탈것|차량|전차|탱크|rideable|drive a |vehicle"))
+                example="\nLua composition example. Adapt the program, not just the title.\n-- 황동 전차 | W/S 이동 A/D 회전 좌클릭 사격 F 해제 | active | Fire\n"+AbilityExamples.CrawlerCode;
+            else if(Need("조종|빙의|possess|remote control"))
+                example="\nIndependent input and camera example, world X and Z axes. Adapt the controls.\n-- 시야 이동 | WASD 이동, F 해제 | active | Void\n"+ControlExample;
+            else if(Need("포탑|터렛|turret"))
+                example="\nAutonomous stationary defense example. arm handles all tracking and shooting after the program ends. For persistent auto fire use duration 0 and only on_cast, no on_tick.\n-- 수호 | 가까운 적을 추적합니다 | active | Frost\n"+AbilityExamples.Sentry().lua;
+            else if(Need("물체|모형|모양|외형|손잡이|디자인|설계|figure|model|design")){
+                // Keep simple, stationary art within the small model's context.
+                // Any interaction, revision or repair uses the full API.
+                if(Need("띄워|띄우|떠 있|floating")&&
+                    !Need("공격|발사|피해|적을|고블린|자동|회복|설치|체력|이동|조작|추적|회전|궤도|키를|클릭|전기|전하|얼려|폭발|중력|물리|조건|관절|물질|Modify this program|Repair this failed|attack|damage|input|move|joint|physics"))
+                    return FormExample;
+                example="\nWorked example for decorative art only. Preserve all requested interactions.\n"+FormExample.Substring(FormExample.IndexOf("-- 얼음",StringComparison.Ordinal));
+            }
+            else if(Need("치유|회복|heal"))example="\nHealth is 체력, stamina is 기력. The game already charges stamina. Example of a delayed health change, adapt amounts and times.\n-- 활력 | 체력을 두 번 회복합니다 | active | Sun\nfunction on_cast()\n delta(0,'hp',4)\n after(2,function() delta(0,'hp',3) end)\nend";
+            return Instructions+example+"\nStart with -- Korean title | Korean description | active | Aspect then write function on_cast() ... end. Output a single complete Lua program. Never assign to a function call.";
+        }
+        [Serializable] sealed class Reasoning {public string effort="low";}
+        [Serializable] sealed class Cloud
+        {
+            public string model,instructions,input;
+            // Responses counts reasoning and visible Lua against the same ceiling.
+            public Reasoning reasoning=new();
+            public int max_output_tokens=6144;
+            public bool store=false;
+        }
+        [Serializable] sealed class Message{public string role,content;}
+        [Serializable] sealed class Local
+        {
+            public string model="ability";
+            public Message[] messages;
+            public int max_tokens=2400;
+            public float temperature=0;
+        }
+#pragma warning disable 0649
+        [Serializable] sealed class Response {public Output[] output; public Choice[] choices;public string status;public Incomplete incomplete_details;public ApiError error;}
+        [Serializable] sealed class Incomplete {public string reason;}
+        [Serializable] sealed class ApiError {public string code;}
+        [Serializable] sealed class Choice {public Message message;}
+        [Serializable] sealed class Output {public Part[] content;}
+        [Serializable] sealed class Part {public string type,text;}
+#pragma warning restore 0649
+        static readonly HttpClient cloud=new(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(150)};
+        static readonly HttpClient loopback=new(new HttpClientHandler{AllowAutoRedirect=false,UseProxy=false}){Timeout=TimeSpan.FromSeconds(210)};
+        ProcessHandle server;
+        string endpoint;
+        readonly string folder;
+        readonly int modelIndex;
+        internal AbilityGenerator(string localPath,int modelIndex=0){
+            folder=localPath;this.modelIndex=modelIndex;
+        }
+        async Task LocalServer(CancellationToken token)
+        {
+            if(server!=null&&!server.HasExited)return;
+            string exe=Path.Combine(folder,"runtime","llama-server.exe"),model=Path.Combine(folder,"ability.gguf");
+            if(!File.Exists(exe)||!File.Exists(model))throw new InvalidOperationException("로컬 모델 없음 · Tools/Abilities/SetupLocal.ps1 설치 또는 API 키 입력");
+            var listener=new TcpListener(IPAddress.Loopback,0);
+            listener.Start();int port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
+            endpoint="http://127.0.0.1:"+port;
+            token.ThrowIfCancellationRequested();
+            server=ProcessHandle.Start(new System.Diagnostics.ProcessStartInfo{
+                FileName=exe,WorkingDirectory=folder,CreateNoWindow=true,UseShellExecute=false,
+                Arguments=$"--host 127.0.0.1 --port {port} --offline --no-webui --log-disable --no-warmup --parallel 1 -c 12288 -t 4 -m \"{model}\""
+            });
+            for(int i=0;i<120;i++){
+                await Task.Delay(250,token);
+                if(server==null||server.HasExited)throw new InvalidOperationException("로컬 모델 시작 실패");
+                try{using var response=await loopback.GetAsync(endpoint+"/health",token);if(response.IsSuccessStatusCode)return;}
+                catch(HttpRequestException){}
+            }
+            throw new TimeoutException("로컬 모델 준비 시간 초과");
+        }
+        internal static string Extract(string response,bool remote)
+        {
+            Response data;
+            try{data=JsonUtility.FromJson<Response>(response);}
+            catch(ArgumentException){throw new InvalidOperationException("모델 응답 형식을 읽을 수 없습니다.");}
+            if(!remote){
+                var local=data?.choices?.Length>0?data.choices[0]?.message?.content:null;
+                if(!string.IsNullOrWhiteSpace(local))return local;
+                throw new InvalidOperationException("로컬 모델이 코드를 반환하지 않았습니다.");
+            }
+            if(data?.status=="incomplete"){
+                string message=data.incomplete_details?.reason switch{
+                    "max_output_tokens"=>"출력 한도에 도달했습니다. 요청을 나누거나 다른 모델을 선택하세요.",
+                    "content_filter"=>"콘텐츠 필터로 생성이 중단됐습니다. 요청 내용을 확인하세요.",
+                    _=>"응답이 도중에 끊겼습니다. 잠시 후 다시 시도하세요."
+                };
+                throw new InvalidOperationException(message);
+            }
+            if(data?.status=="failed"||!string.IsNullOrEmpty(data?.error?.code))
+                throw new InvalidOperationException(data?.error?.code switch{
+                    "rate_limit_exceeded"=>"API 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.",
+                    "model_not_found"=>"선택한 모델의 API 접근 권한을 확인하세요.",
+                    _=>"OpenAI가 생성에 실패했습니다. 잠시 후 다시 시도하세요."
+                });
+            if(data?.status!="completed")throw new InvalidOperationException("OpenAI 응답이 완료되지 않았습니다.");
+            var code=new StringBuilder();
+            if(data.output!=null)foreach(var item in data.output){
+                if(item?.content==null)continue;
+                foreach(var part in item.content){
+                    if(part?.type=="refusal")throw new InvalidOperationException("모델이 요청을 거절했습니다. 요청 내용을 확인하세요.");
+                    if(part?.type=="output_text")code.Append(part.text);
+                }
+            }
+            string text=code.ToString();
+            if(string.IsNullOrWhiteSpace(text))throw new InvalidOperationException("응답에 코드가 없습니다. 요청을 구체화하거나 모델을 바꿔 보세요.");
+            return text;
+        }
+        internal string CloudRequest(string input)=>JsonUtility.ToJson(new Cloud{model=Models[modelIndex].id,input=input,instructions=CloudGuide});
+        internal async Task<string> Request(string key,string input,CancellationToken token)
+        {
+            bool remote=!string.IsNullOrWhiteSpace(key);
+            if(!remote)await LocalServer(token);
+            using var request=new HttpRequestMessage(HttpMethod.Post,remote?"https://api.openai.com/v1/responses":endpoint+"/v1/chat/completions");
+            if(remote)request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",key.Trim());
+            string json=remote?CloudRequest(input):JsonUtility.ToJson(new Local{
+                messages=new[]{new Message{role="system",content=LocalGuide(input)},new Message{role="user",content=input}}});
+            request.Content=new StringContent(json,Encoding.UTF8,"application/json");
+            using var response=await (remote?cloud:loopback).SendAsync(request,token);
+            if(!response.IsSuccessStatusCode){
+                int status=(int)response.StatusCode;
+                throw new InvalidOperationException(status switch{
+                    401=>"API 키를 확인하세요",403 or 404=>"모델 접근 권한을 확인하세요",
+                    429=>"API 사용량 또는 요청 한도를 확인하세요",_=>"생성 요청 실패 · HTTP "+status});
+            }
+            return Extract(await response.Content.ReadAsStringAsync(),remote);
+        }
+        internal static void VerifyIntent(string prompt,SpellRecipe skill,AbilityReport report)
+        {
+            // Ignore explicit removal requests before checking for promised mechanics.
+            string text=System.Text.RegularExpressions.Regex.Replace(
+                (prompt+" "+skill.description+" "+skill.title).ToLowerInvariant(),
+                @"(?:은신|투명화|포탑|터렛|띄우기|조종|빙의|분신|회전|회복|순간이동|발사)(?:은|는|을|를|이|가)?\s*(?:없이|없는|제외|삭제|빼|제거|하지\s*마|말고)|(?:without|remove|no)\s+(?:a\s+)?(?:stealth|invisibility|turret|knockup|clone|possession|spin|teleport)\b"," ");
+            bool Has(string term)=>text.Contains(term);
+            bool Match(string pattern)=>System.Text.RegularExpressions.Regex.IsMatch(text,pattern);
+            if(Match(@"빙의|(?:적|상대|고블린|몬스터).{0,18}조종|possess|control (?:an? |the )?(?:enemy|goblin)")&&!report.steered)
+                throw new InvalidOperationException("직접 조종은 mobile_target으로 찾은 적에게 input 기반 velocity를 실행하고 이동 입력을 연결하세요.");
+            if(Match(@"(?:적|상대|고블린|몬스터).{0,20}그랩|그랩.{0,20}(?:적을|상대|고블린|몬스터)|맞[은춘] 적.{0,10}끌어|hook.{0,12}pull.{0,10}enem")&&!Match("그랩 없이|그랩 제외|장식만|이펙트만")&&report.pullDistance<.1f)
+                throw new InvalidOperationException("적이 가까워지지 않았습니다. 충돌 함수의 5번째 인수로 피격 대상을 읽고 velocity 또는 kick으로 당기세요.");
+            bool attached=Match("탑승|올라타|타고|rideable|ride a |drive a |board a ");
+            if(attached&&!report.linked)
+                throw new InvalidOperationException("연결된 신체가 없습니다. 실제 spawn 객체에 follow(0,id,0,0,0)를 사용하세요.");
+            if(attached&&Match("운전|주행|전차|탱크|차량|drive|tank")&&!report.driven)
+                throw new InvalidOperationException("이동 입력에 따른 변위가 없습니다. capture('move',1), input('z'), velocity를 조합하세요.");
+            if((attached||Match("직접 조준|직접 발사|수동 사격|manual fire"))&&Match("공격|사격|발사|shoot|fire|attack")&&!Match("자동|automatic")&&!report.manualFire)
+                throw new InvalidOperationException("입력에 따른 사격이 없습니다. capture('primary',1) 후 on_tick에서 input('primary')로 발사하세요.");
+            bool clone=Match("분신|복제체|decoy|clone");
+            if(clone&&!report.decoy)
+                throw new InvalidOperationException("분신에는 spawn(...,'decoy',...)로 생성한 실제 대상이 필요합니다.");
+            if(Match("회전|돌려치|빙글|spin")&&!Match("회전축|궤적만|이펙트만|회전하지|주변을|주위를|궤도|orbit")){
+                if(clone&&!report.spinClone)throw new InvalidOperationException("분신 몸체를 spin(clone,720,1.5)으로 회전하세요.");
+                if(Match("본체|시전자|내 몸|자신이|caster")&&!report.spinSelf)throw new InvalidOperationException("본체 회전은 spin(0,720,1.5)이 필요합니다.");
+            }
+            if(Match("전방|정면|조준 방향|straight ahead|forward")&&report.offAxis&&!Match("유도|부채꼴|산탄|방사|나선|고정|spread|fan|homing"))
+                throw new InvalidOperationException("조준을 바꾸면 발사 방향이 어긋납니다. 매 발마다 muzzle()과 forward()를 다시 읽으세요.");
+            if(Match("연속 발사|연사|연속으로 발사|volley")&&report.shots<2&&!report.armed&&!report.Ran(Op.Beam))
+                throw new InvalidOperationException("반복 발사가 확인되지 않았습니다. every 안에서 bolt를 호출하세요.");
+            if(Match("순간.?이동|텔레포트|teleport")&&!report.Ran(Op.Warp))
+                throw new InvalidOperationException("순간 이동에는 warp가 필요합니다.");
+            if(Match("체력.{0,6}회복|치유|heal hp")&&report.healing<=0&&!report.Ran(Op.Heal)&&!report.Ran(Op.Repair))
+                throw new InvalidOperationException("체력 회복에는 양의 hp 변화가 필요합니다.");
+            if(Match("발사|발사체|투사체를 쏘")&&!Match("막아|막는|반사|차단|정지|삭제|하지 않")&&
+                !report.Ran(Op.Bolt)&&!report.Ran(Op.Beam)&&!report.Ran(Op.Matter)&&!report.armed)
+                throw new InvalidOperationException("실제 발사가 없습니다. bolt 또는 beam을 사용하세요.");
+            if(report.buried&&(Has("띄워")||Has("띄우")||Has("떠 있")||Has("공중")||Has("floating")||Has("hover")))
+                throw new InvalidOperationException("공중 모형이 바닥에 묻힙니다. Increase the Y argument of figure above player Y by at least the full model height.");
+            if(report.overlap)throw new InvalidOperationException("같은 위치에 같은 크기의 부품이 겹칩니다. Remove duplicate blocks. Make trim slightly wider than the core.");
+            if(skill.lua.Contains("model(")&&report.modelMask==0)
+                throw new InvalidOperationException("선언한 모델을 사용하세요. Use figure(x,y+1,z,1,2,0) for a floating visual or spawn with 'custom' and the model number as its ninth argument.");
+            var requirements=System.Text.RegularExpressions.Regex.Match(skill.lua,@"(?m)^\s*--\s*requires:\s*([^\r\n]+)");
+            if(requirements.Success)foreach(string token in requirements.Groups[1].Value.Split(',')){
+                string name=token.Trim();
+                if(name=="timescale")name="Time";
+                if(name=="tint")name="Shade";
+                if(name=="animate")name="Motion";
+                if(!Enum.TryParse(name,true,out Op op)||!Enum.IsDefined(typeof(Op),op)||!report.Ran(op))
+                    throw new InvalidOperationException("필수 효과가 가상 실험에서 실행되지 않았습니다 · "+name);
+            }
+            if((Has("은신")||Has("투명화")||Has("stealth")||Has("invisible")||Has("invisibility"))&&!report.conceals)
+                throw new InvalidOperationException("은신에 state('visibility',0,seconds)가 필요합니다. 잔상으로 대체할 수 없습니다.");
+            if((Has("포탑")||Has("터렛")||Has("turret"))&&!report.armed&&!report.manualFire&&!(report.deploys&&report.shots>0))
+                throw new InvalidOperationException("공격 포탑은 spawn의 'turret' 또는 'custom' 형태로 체력을 지정하고 arm으로 무장하세요.");
+            if((Has("띄우")||Has("띄워")||Has("knockup"))&&(Has("적")||Has("고블린")||Has("띄우기"))&&!report.requestsLift)
+                throw new InvalidOperationException("적 띄우기에는 lift 명령이 필요합니다. 고블린은 현재 밀림만 지원합니다.");
+        }
+        internal static SpellRecipe Parse(string raw,string prompt,bool local=false)
+        {
+            string text=raw.Trim().TrimStart('\uFEFF').TrimStart().Replace("\r","");
+            if(text.StartsWith("```"))text=text.Substring(text.IndexOf('\n')+1).TrimEnd('`','\n',' ');
+            if(text.StartsWith("ERROR"))throw new NotSupportedException(text.Substring(5).Trim());
+            int end=text.IndexOf('\n');
+            if(end<0&&text.StartsWith("--"))throw new InvalidOperationException("설명만 있고 코드가 없습니다. Include full Lua code after the header: function on_cast() ... end.");
+            // Some local replies omit the two comment dashes on an otherwise valid metadata line.
+            if(end>0&&end<=198&&!text.StartsWith("--")&&text.Substring(0,end).Split('|').Length==4){
+                text="--"+text;end+=2;
+            }
+            if(!text.StartsWith("--")||end<0||end>200)throw new InvalidOperationException("첫 행 -- 이름 | 설명 | active | Frost 필요");
+            string[] fields=text.Substring(2,end-2).Split('|');
+            if(fields.Length!=4)throw new InvalidOperationException("첫 행 형식 오류");
+            for(int i=0;i<fields.Length;i++)fields[i]=fields[i].Trim();
+            fields[2]=fields[2].ToLowerInvariant();
+            // The header controls icon tint only. Non-elemental local responses often say None.
+            if(local&&fields[3].Equals("None",StringComparison.OrdinalIgnoreCase))fields[3]="Arcane";
+            // Small models sometimes repeat the entire request in the title field.
+            // Shorten that display label only. Always validate the original Lua and intent.
+            if(local&&fields[0].Length>32){
+                int stop=fields[0].IndexOfAny(new[]{'.','!','?','。'},0,32);
+                if(stop<1)stop=char.IsHighSurrogate(fields[0][31])?31:32;
+                fields[0]=fields[0].Substring(0,stop).TrimEnd();
+            }
+            if(fields[0].Length<1||fields[0].Length>32)throw new InvalidOperationException("이름은 1~32자로 작성하세요.");
+            if(fields[1].Length>120)throw new InvalidOperationException("설명은 120자 이내로 작성하세요.");
+            if(fields[2] is not ("active" or "charge" or "toggle" or "passive"))
+                throw new InvalidOperationException("발동 방식은 active, charge, toggle, passive 중 하나입니다.");
+            if(!Enum.TryParse(fields[3],true,out Aspect aspect)||!Enum.IsDefined(typeof(Aspect),aspect))
+                throw new InvalidOperationException("속성은 Arcane, Fire, Frost, Storm, Void, Sun, Wind, Water 중 하나입니다.");
+            var s=AbilityExamples.Make(fields[0],fields[1],fields[2],text.Substring(end+1).Trim(),aspect);
+            s.prompt=prompt;
+            return s;
+        }
+        public void Dispose()
+        {
+            if(server==null)return;
+            try{if(!server.HasExited)server.Kill();}catch(InvalidOperationException){}
+            finally{server.Dispose();server=null;}
+        }
+    }
+}

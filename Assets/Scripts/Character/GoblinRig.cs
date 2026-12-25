@@ -32,7 +32,7 @@ namespace Boxsand
         static Vector3 V(float x,float y,float z)=>new Vector3(x,y,z);
         static Quaternion Turn(float x,float y=0,float z=0)=>Quaternion.Euler(x,y,z);
         internal Vector3 Tip=>club.TransformPoint(0,.55f,0);
-        internal GoblinRig(Transform actor)
+        internal GoblinRig(Transform actor,bool pooled=false)
         {
             root=actor;
             var b=new Sculpt(actor);
@@ -65,7 +65,8 @@ namespace Boxsand
             skin.rootBone=actor;
             skin.sharedMaterial=paint;
             skin.localBounds=new Bounds(Vector3.up*.7f,new Vector3(3,3,3));
-            actor.gameObject.AddComponent<ToonEntity>();
+            if(pooled)ToonEntity.Palette(actor).pieces.Add((skin,1,false));
+            else actor.gameObject.AddComponent<ToonEntity>();
         }
         internal void Dispose(){
             Object.Destroy(mesh);

@@ -17,6 +17,7 @@ namespace Boxsand
         int frames;
         Label compassText,atlasLocation,atlasLevel,atlasCursor,atlasScale;
         SliderInt elevation;
+        VisualElement elevationGauge;
         Button trailButton;
         int panPointer=-1;
         Vector2 panPoint;
@@ -36,6 +37,8 @@ namespace Boxsand
 
             atlasPanel=Box(root.Q("interface"),"atlasPanel");
             var header=Box(atlasPanel,"horizontal");
+            header.AddToClassList("atlasHeader");
+            header.Add(new SpellGlyph("target",RuneEtching.Gold,26));
             Text(header,"탐사 지도","title");
             atlasLocation=Text(header,"","minor");Box(header,"spacer");
             Btn(header,"내 위치   Space",MapHome,true);
@@ -48,7 +51,7 @@ namespace Boxsand
             atlasLevel=Text(bar,"","heading");
             elevation=new SliderInt(-40,40);
             elevation.RegisterValueChangedCallback(e=>SetHeight(e.newValue));
-            bar.Add(elevation);
+            bar.Add(elevation);elevationGauge=Gauge(elevation);
             var adjust=Box(bar,"horizontal");
             Btn(adjust,"− 1 m",()=>SetHeight(atlas.Y-1));
             Btn(adjust,"＋ 1 m",()=>SetHeight(atlas.Y+1));
@@ -59,15 +62,18 @@ namespace Boxsand
             atlasScale=Text(zoom,"","legend");
             Btn(zoom,"＋",()=>atlas.Zoom(atlas.contentRect.center,1.25f));
             trailButton=Btn(bar,"",()=>{atlas.data.ToggleTrail();atlas.Invalidate();});
+            trailButton.AddToClassList("trail");
             Text(bar,"탐사 기록","section");
-            Key("●   직접 탐사",new Color(.69f,.76f,.49f));
-            Key("●   멀리서 관측",new Color(.51f,.63f,.62f));
+            Key("●   직접 탐사",new Color(.79f,.85f,.61f));
+            Key("●   멀리서 관측",new Color(.61f,.74f,.74f));
             Key("◇   내 표식",RuneEtching.Gold);
-            Text(bar,"빈 원은 다른 높이에 있는 내 위치","muted");
+            Key("○   다른 높이에 있는 내 위치",new Color(.76f,.82f,.84f));
             void Key(string title,Color c){Text(bar,title,"mapKey").style.color=c;}
             Box(bar,"spacer");
-            Text(bar,"드래그    이동\n휠    확대·축소\nShift + 휠    높이 변경\n우클릭    표식 추가·삭제","mapHelp");
-            atlasCursor=Text(atlasPanel,"","mapReadout");
+            var footer=Box(atlasPanel,"horizontal");footer.AddToClassList("atlasFooter");
+            Text(footer,"드래그   이동       휠   확대·축소       Shift + 휠   높이 변경       우클릭   표식 추가·삭제","mapHelp");
+            Box(footer,"spacer");
+            atlasCursor=Text(footer,"","mapReadout");
             atlas.RegisterCallback<WheelEvent>(e=>{
                 if(e.shiftKey)SetHeight(atlas.Y-(int)Mathf.Sign(e.delta.y));
                 else atlas.Zoom(e.localMousePosition,e.delta.y>0?.8f:1.25f);
@@ -91,6 +97,7 @@ namespace Boxsand
             });
             atlas.RegisterCallback<PointerUpEvent>(e=>{if(e.pointerId==panPointer)StopPan();});
             atlas.RegisterCallback<PointerCaptureOutEvent>(_=>panPointer=-1);
+            atlasPanel.Query<Button>().ForEach(Facet);
             Display(atlasPanel,false);
         }
         void StopPan()
@@ -102,6 +109,7 @@ namespace Boxsand
         {
             atlas.Y=Mathf.Clamp(y,elevation.lowValue,elevation.highValue);
             elevation.SetValueWithoutNotify(atlas.Y);
+            elevationGauge?.MarkDirtyRepaint();
             atlasCursor.text="";atlas.Invalidate();
         }
         internal void MapHome()
@@ -111,12 +119,12 @@ namespace Boxsand
         internal void ShowAtlas(bool open)
         {
             if(atlasPanel==null)return;
-            Display(atlasPanel,open);
+            atlasMotion.Set(open);
             if(!open){StopPan();return;}
             var survey=gate.expedition.survey;
             atlas.data=survey;
             elevation.lowValue=survey.low;elevation.highValue=survey.high;
-            atlas.scale=11;MapHome();
+            atlas.scale=14;MapHome();
             Display(hud,false);
         }
         void DrawReadouts()
@@ -158,7 +166,7 @@ namespace Boxsand
                 compass.Refresh(survey,yaw);
                 if(compassY!=survey.mapY){
                     compassY=survey.mapY;
-                    compassText.text=$"{DepthBands.At(compassY).Name()}   Y {compassY} m   M";
+                    compassText.text=$"{DepthBands.At(compassY).Name()}    /    M  지도";
                 }
                 return;
             }

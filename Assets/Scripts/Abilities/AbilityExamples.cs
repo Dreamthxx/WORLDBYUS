@@ -1,0 +1,67 @@
+namespace Boxsand.Magic
+{
+    internal static partial class AbilityExamples
+    {
+        internal const string Seed=@"function on_cast()
+  local x,y,z=origin()
+  local dx,dy,dz=forward()
+  bolt(x,y,z,dx,dy,dz,18,0.23,5,'Void','Straight')
+end
+function on_hit(x,y,z)
+  local ring=shape(x,y,z,'ring',3,0.08,3,'Void',3,85)
+  every(0.25,11,function(t,left)
+    draw(x,y,z,3,3)
+    local r=0.5+left*0.21
+    resize(ring,r,0.08,r)
+    line(x+cos(t*8)*r,y+0.4,z+sin(t*8)*r,x,y,z,0.06,'Void')
+  end)
+  after(2.9,function() alter(x,y,z,2.3,'Cool',-42) end)
+  after(3,function() blast(x,y,z,2.5,'Void') end)
+end";
+        internal static SpellRecipe Make(string title,string description,string mode,string lua,Aspect color)
+        {
+            var s=new SpellRecipe(title){description=description,mode=mode,lua=lua,version=1};
+            // Icon metadata only. Lua bodies never execute this as a rune graph.
+            s.Add(Rune.Bolt).aspect=color;
+            return s;
+        }
+        internal static SpellRecipe Sentry()=>Make("서리 포탑 · 수호대","체력 80의 포탑을 세웁니다. 파괴되거나 60m 밖으로 벗어날 때까지 적을 추적합니다.","active",
+@"-- icon: 4e 59 b9 ce 4e / 79 66 83 b5 99 / 95 d2 e4 b7
+function on_cast()
+ local x,y,z=player()
+ local dx,dy,dz=forward()
+ dx,dy,dz=normalize(dx,0,dz)
+ local tower=spawn(x+dx*2.5,y,z+dz*2.5,'turret',80,0,'Frost',1.4)
+ arm(tower,24,0.8,32,'Frost')
+end",Aspect.Frost);
+
+        internal static SpellRecipe Veil()=>Make("서리 분신 연계","분신을 남기고 1.5초간 은신합니다. 두 차례 회전 공격을 합니다. 고블린은 현재 밀려납니다.","active",
+@"-- icon: 78 43 18 4d 78 / 98 c3 f8 cd 98 / 15 52 a2 / 6e be eb
+local cx,cy,cz,decoy
+local function sweep(x,y,z)
+ local ring=shape(x,y+0.55,z,'ring',3.8,0.13,3.8,'Frost',0.48,170)
+ shade(ring,0.48,0.69,0.78,0.48)
+ strike(x,y+0.6,z,2.3,'Frost')
+ lift(x,y,z,2.5,4)
+end
+local function turn()
+ spin(0,540,1.33)
+ if durability(decoy)>0 then spin(decoy,540,1.33) end
+ local x,y,z=player()
+ sweep(x,y,z)
+ if durability(decoy)>0 then sweep(cx,cy,cz) end
+end
+function on_cast()
+ cx,cy,cz=player()
+ state('visibility',0,1.5)
+ state('noise',0,1.5)
+ decoy=spawn(cx,cy,cz,'decoy',36,3.5,'Frost',3)
+ local dx,dy,dz=forward()
+ dash(dx,0,dz,6)
+ after(0.2,turn)
+ after(1.9,turn)
+end",Aspect.Frost);
+
+        internal static SpellRecipe Gravity()=>Make("중력의 씨앗","돌과 물을 끌어당기고 얼린 뒤 폭발합니다.","active","-- icon: 8e 2b 26 62 c3 e8 bb 7b 58 85 a8 / 8e de\n"+Seed,Aspect.Void);
+    }
+}

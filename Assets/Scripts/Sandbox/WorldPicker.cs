@@ -23,8 +23,11 @@ namespace Boxsand
             library=new WorldLibrary(Application.persistentDataPath);
             worldPanel=Box(root.Q("interface"),"worldShade");
             worldBook=Box(worldPanel,"worldBook");
-            var head=Box(worldBook,"horizontal");
-            head.Add(new SpellGlyph("mirror",RuneEtching.Gold,32));
+            var vista=Box(worldBook,"worldVista");
+            var landscape=Resources.Load<Texture2D>("WorldVista");
+            if(landscape)vista.style.backgroundImage=landscape;
+            var head=Box(vista,"horizontal");head.AddToClassList("worldHeader");
+            head.Add(new SpellGlyph("mirror",RuneEtching.Gold,27));
             Text(head,"월드 선택","title");
             Box(head,"spacer");
             Btn(head,"닫기   Esc",CancelWorlds);
@@ -50,11 +53,11 @@ namespace Boxsand
             Btn(row,"다시 뽑기",RollSeed);
             seedHint=Text(right,"","seedHint");
             Box(right,"spacer");
-            Text(right,"같은 시드로 만들면 지형이 같고, 탐사 기록은 따로 저장돼요.","muted");
+            Text(right,"같은 시드는 같은 지형을 만듭니다. 탐사 기록은 월드별로 저장됩니다.","muted");
             createWorld=Btn(right,"만들고 입장",CreateWorld);
             createWorld.AddToClassList("primary");
             worldError=Text(worldBook,"","worldError");
-            RuneEtching.Frame(worldBook);
+            Display(worldError,false);
 
             worldConfirm=Box(worldPanel,"worldDialog");
             deleteTitle=Text(worldConfirm,"","heading");
@@ -64,12 +67,10 @@ namespace Boxsand
             Box(buttons,"spacer");
             Btn(buttons,"취소   Esc",CancelWorlds,true);
             Btn(buttons,"영구 삭제",DeleteWorld).AddToClassList("danger");
-            RuneEtching.Frame(worldConfirm);
 
             worldLoading=Box(worldPanel,"worldDialog");
             loadTitle=Text(worldLoading,"","heading");
             loadMessage=Text(worldLoading,"","info");
-            RuneEtching.Frame(worldLoading);
             Display(worldPanel,false);
         }
         static bool StorageIssue(Exception e)=>e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException;
@@ -86,7 +87,7 @@ namespace Boxsand
         }
         internal void ShowWorlds(bool open)
         {
-            Display(worldPanel,open);
+            worldMotion.Set(open);
             if(!open)return;
             Display(hud,false);
             Display(worldBook,true);Display(worldConfirm,false);Display(worldLoading,false);
@@ -97,10 +98,10 @@ namespace Boxsand
         }
         void RefreshWorlds()
         {
-            worldList.Clear();worldError.text="";
+            worldList.Clear();worldError.text="";Display(worldError,true);
             try{
                 var slots=library.Scan(out int skipped);
-                worldCount.text=$"{slots.Count}개   ·   최근 저장순";
+                worldCount.text=$"{slots.Count}개    /    최근 저장순";
                 if(skipped>0)worldError.text=$"월드 정보 {skipped}개를 읽지 못했습니다. 원본은 보존됩니다.";
                 if(slots.Count==0){
                     var blank=Box(worldList,"worldEmpty");
@@ -110,11 +111,12 @@ namespace Boxsand
                 }
                 foreach(var slot in slots){
                     var item=Box(worldList,"worldEntry");
+                    item.Add(new SpellGlyph("dash",new Color32(163,199,183,255),25));
                     var info=Box(item,"worldInfo");
                     Text(info,slot.name,"worldLabel").tooltip=slot.name;
                     Text(info,$"시드  {slot.seed}     ·     {slot.saved:yyyy.MM.dd  HH:mm}","minor");
-                    Btn(item,"입장",()=>LoadWorld(slot),true);
-                    Btn(item,"삭제",()=>ConfirmWorld(slot)).AddToClassList("danger");
+                    Facet(Btn(item,"입장",()=>LoadWorld(slot),true));
+                    var remove=Btn(item,"삭제",()=>ConfirmWorld(slot));remove.AddToClassList("danger");Facet(remove);
                 }
                 worldList.scrollOffset=Vector2.zero;
             }catch(Exception e) when(StorageIssue(e)){worldError.text="월드 목록을 읽지 못했습니다. 저장 폴더를 확인하세요.";}

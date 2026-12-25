@@ -1,0 +1,150 @@
+#if UNITY_EDITOR
+using System;
+using UnityEngine;
+using UnityEngine.UIElements;
+using UnityEditor;
+using Boxsand;
+using Boxsand.Magic;
+using Boxsand.Environment;
+
+[DefaultExecutionOrder(98)]
+public sealed class AbilityPlayProbe : MonoBehaviour
+{
+    int frame;
+    RenderTexture board;
+    SpellWorld world;
+    SpellCaster caster;
+    RangeGate gate;
+    LabControls controls;
+    SpellWorkshop workshop;
+    UIDocument doc;
+    int blasts,contacts,hits;
+    string folder;
+    readonly Vector3Int river=new(4,26,48);
+    SpellRecipe prepared;
+    System.Threading.Tasks.Task<AbilityTrial> pending;
+    void Start()
+    {
+        if(!Application.isBatchMode){enabled=false;return;}
+        Time.captureFramerate=30;
+        world=FindFirstObjectByType<SpellWorld>();caster=FindFirstObjectByType<SpellCaster>();
+        gate=FindFirstObjectByType<RangeGate>();controls=FindFirstObjectByType<LabControls>();
+        workshop=FindFirstObjectByType<SpellWorkshop>();doc=workshop.GetComponent<UIDocument>();
+        world.Exploded+=(p,r,a)=>blasts++;
+        world.Contact+=(p,d,s)=>{contacts++;if(s.rune==Rune.Bolt)hits++;};
+    }
+    static void Require(bool ok,string msg)
+    {
+        if(!ok)throw new Exception("ABILITY_CHECK failed "+msg);
+        Debug.Log("ABILITY_CHECK OK "+msg);
+    }
+    void Update()
+    {
+        try{Run(++frame);}catch(Exception e){Debug.LogException(e);EditorApplication.Exit(1);enabled=false;}
+    }
+    void CheckBook()
+    {
+        string path=System.IO.Path.GetFullPath("Logs/ability-book-"+Guid.NewGuid().ToString("N")+".json");
+        SpellBook Book(){
+            var g=new GameObject("isolated ability book");
+            g.SetActive(false);
+            var obj=g.AddComponent<SpellBook>();
+            typeof(SpellBook).GetField("path",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(obj,path);
+            g.SetActive(true);return obj;
+        }
+        var book=Book();
+        var legacy=new SpellRecipe("original");legacy.Add(Rune.Bolt);
+        Require(book.Save(legacy,true),"original spell save");
+        var skill=AbilityExamples.Gravity();
+        skill.prompt="저장 실험";AbilityTrial.Run(skill).Approve(skill);
+        book.Slot=3;Require(book.Save(skill,true),"script save");
+        Destroy(book.gameObject);
+        var reloaded=Book();
+        Require(reloaded.Equipped(0).title=="original"&&reloaded.Equipped(3).lua==skill.lua&&
+            reloaded.Equipped(3).prompt=="저장 실험"&&reloaded.Equipped(3).report.stamina>0,"both formats restored");
+        Destroy(reloaded.gameObject);
+    }
+    void Run(int t)
+    {
+        if(t==5){
+            board=RenderTexture.GetTemporary(1440,900,24,RenderTextureFormat.ARGB32);
+            doc.panelSettings.targetTexture=board;controls.Edit(true);
+            prepared=AbilityExamples.Gravity();
+            pending=System.Threading.Tasks.Task.Run(()=>AbilityTrial.Run(prepared));
+        }
+        if(t==60){
+            // Pin the sample to the attraction phase for a repeatable UI snapshot.
+            typeof(SpellWorkshop).GetField("chartStart",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .SetValue(workshop,Time.unscaledTime-1.6f);
+            doc.rootVisualElement.Q("abilityChart").MarkDirtyRepaint();
+        }
+        if(t>=25&&t<70)return;
+        if(t>=70)t-=45;
+        if(t==25){
+            var root=doc.rootVisualElement;
+            Require(root.Q("forge").resolvedStyle.width>100&&root.Q<TextField>("abilityKey").isPasswordField,"prompt / key");
+            Require(root.Q<Label>("abilityStatus").text.Contains("검증 완료"),root.Q<Label>("abilityStatus").text);
+            var prev=RenderTexture.active;RenderTexture.active=board;
+            var image=new Texture2D(board.width,board.height,TextureFormat.RGB24,false);
+            image.ReadPixels(new Rect(0,0,board.width,board.height),0,0);image.Apply();
+            System.IO.File.WriteAllBytes("Logs/AbilityWorkshop.png",image.EncodeToPNG());Destroy(image);
+            RenderTexture.active=prev;
+            doc.panelSettings.targetTexture=null;RenderTexture.ReleaseTemporary(board);
+            controls.Edit(false);
+            var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            foreach(string name in new[]{"deck","targets"})((GameObject)typeof(RangeGate).GetField(name,flags).GetValue(gate)).SetActive(false);
+            gate.Ground.gameObject.SetActive(true);
+            gate.Ground.Surface.Actor=caster.Motor.transform;
+            world.Clear();
+        }
+        if(t==32){
+            var s=prepared;pending.Result.Approve(s);pending.Result.Warm(world);
+            var origin=new Vector3(0,3,0);
+            float old=caster.Motor.Vitals.Stamina;
+            Require(world.CastScript(s,origin,Vector3.down,Vector3.zero,1)&&caster.Motor.Vitals.Stamina<old,"cast and payment");
+            Require(!world.CastScript(s,origin,Vector3.down,Vector3.zero,1),"cooldown");
+            CheckBook();
+        }
+        if(t==73)Require(hits==1&&contacts>=3,"direct contact and force");
+        if(t==150){
+            Require(blasts==1&&gate.Ground.Removed>0,"terrain excavation");
+            world.Clear();caster.Motor.Vitals.Refill();
+            var ice=AbilityExamples.Make("결빙","물 실험","active",
+                "function on_cast() matter(0,0.1,0,'Water',6,18,'Pool',1,1) after(0.2,function() alter(0,0.1,0,2,'Cool',-40) end) end",Aspect.Frost);
+            AbilityTrial.Run(ice).Approve(ice);
+            Require(world.CastScript(ice,Vector3.up,Vector3.down,Vector3.zero,1),"water and cooling");
+        }
+        if(t==155)Require(gate.Ground.Surface.WaterUnits>0,"water before cooling");
+        if(t==160)Require(world.Sense(Vector3.zero,2,new Inscription(Rune.Observe){condition=Condition.Freeze},out _),"freeze event");
+        if(t==166){
+            Require(gate.Ground.Surface.Frozen>0&&world.Sense(Vector3.zero,2,new Inscription(Rune.Observe){medium=Medium.Ice,condition=Condition.Touch},out _),"ice persists");
+            world.Clear();Require(world.Active==0,"reset");
+            folder=System.IO.Path.GetFullPath("Logs/AbilityWorld-"+Guid.NewGuid().ToString("N"));
+            gate.ToggleWild(folder);
+            Require(gate.Exploring,"enter isolated world");
+        }
+        if(t==174){
+            var store=gate.expedition.store;
+            Require(store.Get(river).Fluid,"natural river");
+            var point=store.Local(river);
+            Require(((IAbilityWorld)world).Sample(point)?.kind==Medium.Water,"live river sample");
+            string code=FormattableString.Invariant($"function on_cast() alter({point.x},{point.y},{point.z},1.5,'Cool',-40) end");
+            var freeze=AbilityExamples.Make("강 결빙","물 실험","active",code,Aspect.Frost);
+            AbilityTrial.Run(freeze).Approve(freeze);
+            caster.Motor.Vitals.Refill();
+            Require(world.CastScript(freeze,caster.Motor.transform.position,Vector3.forward,point,1),"world cast");
+            Require(store.Get(river).kind==Medium.Ice,"world frozen");
+            Require(((IAbilityWorld)world).Sample(point)?.kind==Medium.Ice,"updated river sample");
+            gate.LeaveWorld();
+        }
+        if(t==190){
+            gate.ToggleWild(folder);
+            Require(gate.expedition.store.Get(river).kind==Medium.Ice,"world save / reload");
+        }
+        if(t==205){
+            gate.LeaveWorld();
+            Debug.Log("ABILITY_CHECK play passed");EditorApplication.Exit(0);
+        }
+    }
+}
+#endif

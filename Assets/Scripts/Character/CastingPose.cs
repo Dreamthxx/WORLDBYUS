@@ -37,7 +37,7 @@ namespace Boxsand
             Vector3 flinch=motor.HitLean;
             float braceHit=flinch.magnitude;
             var bendBack=new Vector3(24*flinch.z,12*flinch.x-9*flinch.z,-26*flinch.x);
-            transform.localRotation = Quaternion.Inverse(transform.parent.localRotation)*Quaternion.Euler(spine+bendBack);
+            transform.localRotation = Quaternion.Inverse(transform.parent.localRotation)*Quaternion.Euler(0,motor.SpellYaw,0)*Quaternion.Euler(spine+bendBack);
             hood.localRotation = Quaternion.Euler(-spine.x*.72f + aim*pitch*.66f, -spine.y*.85f + gait.Turn*12, -spine.z*.58f);
             float bend = 16+motor.Crouch*46+gaitWeight*(49+gait.Sprint*18)+braceHit*32;
             float swing = stride*(35+13*gait.Sprint)*gait.Direction.z;

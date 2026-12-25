@@ -19,21 +19,29 @@ namespace Boxsand
         static float Pulse(float a,float b,float c,float d,float t)=>Ease(a,b,t)*(1-Ease(c,d,t));
 
         // Joint lengths are the same in the bind pose and in the solver.
-        static void Reach(Transform upper,Transform lower,Vector3 target,Vector3 pole)
+        void Reach(Transform upper,Transform lower,Vector3 target,Vector3 pole)
         {
-            Vector3 delta=target-upper.position;
+            // Keep bone lengths in rig units even when Lua resizes a figure.
+            Vector3 delta=root.TransformDirection(target-root.InverseTransformPoint(upper.position));
             float d=delta.magnitude;
             if(d<.001f)return;
-            Vector3 line=delta/d;
             float a=-lower.localPosition.y;
-            float b=.45f-a;
-            d=Clamp(d,.025f,.4499f);
+            var joint=Solve(delta,pole,a,.45f-a,out var end);
+            upper.rotation=Quaternion.FromToRotation(down,joint);
+            lower.rotation=Quaternion.FromToRotation(down,end-joint);
+        }
+
+        // Model-space two-link solver shared by the procedural skeleton and Lua.
+        internal static Vector3 Solve(Vector3 delta,Vector3 pole,float a,float b,out Vector3 end)
+        {
+            float d=delta.magnitude;
+            Vector3 line=d>.00001f?delta/d:down;
+            d=Clamp(d,Max(Min(.025f,a+b-.0001f),Abs(a-b)+.0001f),a+b-.0001f);
+            end=line*d;
             float f=(a*a-b*b+d*d)/(2*d);
             Vector3 bend=ProjectOnPlane(pole,line).normalized;
-            if(bend.sqrMagnitude<.01f)bend=ProjectOnPlane(up,line).normalized;
-            Vector3 joint=line*f+bend*Sqrt(Max(0,a*a-f*f));
-            upper.rotation=Quaternion.FromToRotation(down,joint);
-            lower.rotation=Quaternion.FromToRotation(down,line*d-joint);
+            if(bend.sqrMagnitude<.01f)bend=ProjectOnPlane(Abs(line.y)<.99f?up:forward,line).normalized;
+            return line*f+bend*Sqrt(Max(0,a*a-f*f));
         }
         internal void ResetPose()
         {
@@ -224,9 +232,9 @@ namespace Boxsand
                 ankle=Lerp(ankle,V(s*14,i==0?17:25,i==0?19:-24),air);
                 ankle=Lerp(ankle,V(s*16,8,40),fall);
                 if(i==0)ankle=Lerp(ankle,V(-26,8,25),slump);
-                Reach(legs[i],knees[i],root.TransformPoint(ankle*.01f),root.TransformDirection(V(s*.32f,fall,1-fall)));
+                Reach(legs[i],knees[i],ankle*.01f,root.TransformDirection(V(s*.32f,fall,1-fall)));
                 feet[i].rotation=root.rotation*Turn(25*lift-77*fall,s*(11+22*fall));
-                Reach(arms[i],wrists[i],root.TransformPoint((i==0?free:grip)*.01f),
+                Reach(arms[i],wrists[i],(i==0?free:grip)*.01f,
                     root.TransformDirection(V(s*(.74f+brace),-.67f,-.86f)));
                 hands[i].rotation=root.rotation*(i==1?weapon:Quaternion.Slerp(Turn(-26,0,-17),weapon,brace));
             }

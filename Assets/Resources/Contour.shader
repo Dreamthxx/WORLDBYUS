@@ -13,10 +13,10 @@ Shader "Hidden/Boxsand/Contour"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            float4 Vert(float3 positionOS:POSITION,float3 normalOS:NORMAL):SV_POSITION
+            float4 Vert(float3 positionOS:POSITION,float3 normalOS:NORMAL,float3 shell:TEXCOORD2):SV_POSITION
             {
                 float3 world=TransformObjectToWorld(positionOS);
-                float3 normal=TransformObjectToWorldNormal(normalOS);
+                float3 normal=TransformObjectToWorldNormal(dot(shell,shell)>.5?shell:normalOS);
                 float4 clip=TransformWorldToHClip(world);
                 // Scale the shell with perspective, limiting its physical thickness
                 // to keep a fine stroke at long range.

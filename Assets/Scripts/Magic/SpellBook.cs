@@ -16,6 +16,13 @@ namespace Boxsand.Magic
         }
 
         Library library;
+        readonly Dictionary<SpellRecipe,SpellRecipe> adapted=new();
+        internal SpellRecipe Playable(SpellRecipe source)
+        {
+            if(source==null||!source.Scripted)return source;
+            if(!adapted.TryGetValue(source,out var copy))adapted[source]=copy=AbilityCompatibility.Adapt(source);
+            return copy;
+        }
         string path;
         static readonly string[] Experiments={"lab-water","lab-storm","lab-ice","lab-wall","starter-comet"};
         public bool Experimenting {get;private set;}
@@ -34,7 +41,7 @@ namespace Boxsand.Magic
         public void Preview(SpellRecipe recipe)
         {
             Experiment(false);
-            trial = SpellCompiler.Practice(recipe);
+            trial = recipe.Approved ? recipe : SpellCompiler.Practice(recipe);
             if(trial==null){EndPreview();return;}
             trialSlot = Slot;
         }
@@ -63,6 +70,7 @@ namespace Boxsand.Magic
                 if (data?.slots?.Length != 5 || data.saved == null || data.saved.Exists(x => x == null || !x.Valid()))
                     throw new InvalidDataException();
                 library = data;
+                Recheck(library);
             }
             catch (Exception ex)
             {
@@ -71,17 +79,33 @@ namespace Boxsand.Magic
             }
         }
 
+        async void Recheck(Library snapshot)
+        {
+            // Validate equipped scripts sequentially. Other saved items are checked on selection.
+            var seen=new HashSet<string>();
+            foreach(string id in snapshot.slots){
+                if(!this)return;
+                if(string.IsNullOrEmpty(id)||!seen.Add(id))continue;
+                var recipe=Lookup(id);
+                if(recipe==null||!recipe.Scripted||recipe.Approved)continue;
+                try{
+                    var trial=await System.Threading.Tasks.Task.Run(()=>AbilityTrial.Run(recipe));
+                    if(this){trial.Approve(recipe);trial.Warm(FindFirstObjectByType<SpellWorld>());}
+                }catch(Exception){if(this)Status="저장된 능력 재검증 실패 · 공방에서 수정하세요";}
+            }
+        }
         public SpellRecipe Lookup(string key)
         {
             if (string.IsNullOrEmpty(key)) return null;
-            foreach (var item in library.saved) if (item.key == key) return item;
+            foreach (var item in library.saved) if (item.key == key) return Playable(item);
             foreach (var item in examples.recipes) if (item.key == key) return item;
             return null;
         }
 
         public bool Save(SpellRecipe recipe, bool copy)
         {
-            recipe=SpellCompiler.Practice(recipe);
+            if(recipe.Scripted&&!recipe.Approved){Status="검증이 필요합니다";return false;}
+            if(!recipe.Scripted)recipe=SpellCompiler.Practice(recipe);
             if(recipe==null){Status="룬 연결을 확인하세요";return false;}
             var next = new Library { saved = new List<SpellRecipe>(library.saved), slots = (string[])library.slots.Clone() };
             var index = next.saved.FindIndex(x => x.key == recipe.key);

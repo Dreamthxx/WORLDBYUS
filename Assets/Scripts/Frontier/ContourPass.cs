@@ -18,6 +18,7 @@ namespace Boxsand.Frontier
         {
             internal Material ink;
             internal int mask;
+            internal bool preview;
             internal Vector3 eye;
             internal Plane[] frustum;
         }
@@ -38,7 +39,7 @@ namespace Boxsand.Frontier
         {
             var textures=frame.Get<UniversalResourceData>();
             using var pass=graph.AddRasterRenderPass<PassData>("Character silhouette",out var data);
-            data.ink=ink;data.mask=lens.cullingMask;data.eye=lens.transform.position;
+            data.ink=ink;data.mask=lens.cullingMask;data.eye=lens.transform.position;data.preview=lens.orthographic;
             // A single player is normally on screen. With several actors,
             // skip off-camera parts before submitting their outline draws.
             data.frustum=null;
@@ -50,7 +51,7 @@ namespace Boxsand.Frontier
             pass.SetRenderAttachmentDepth(textures.activeDepthTexture,AccessFlags.Read);
             pass.SetRenderFunc(static (PassData d,RasterGraphContext context)=>{
                 foreach(var actor in ToonEntity.Visible){
-                    if(actor.Cutaway>0||(actor.transform.position-d.eye).sqrMagnitude>32*32)continue;
+                    if(actor.Cutaway>0||!d.preview&&(actor.transform.position-d.eye).sqrMagnitude>32*32)continue;
                     foreach(var (source,count,hem) in actor.pieces){
                         if(!source||!source.enabled||!source.gameObject.activeInHierarchy||source.forceRenderingOff||
                             (d.mask&(1<<source.gameObject.layer))==0)continue;

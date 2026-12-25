@@ -68,6 +68,14 @@ namespace Boxsand.Magic
     {
         public const int MaxNodes = 64;
         public string key, title;
+        public string lua, prompt, description, mode;
+        public int version;
+        public bool Scripted => !string.IsNullOrWhiteSpace(lua);
+        [SerializeField] internal AbilityReport report;
+        [NonSerialized] internal AbilityReport permit;
+        [NonSerialized] internal Blueprint[] blueprints;
+        [NonSerialized] internal string validatedCode,validatedMode;
+        internal bool Approved => Scripted && permit!=null && validatedCode==lua && validatedMode==mode;
         public List<Inscription> nodes = new();
         public Inscription Root => nodes[0];
 

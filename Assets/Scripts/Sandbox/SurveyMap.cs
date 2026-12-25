@@ -10,7 +10,7 @@ namespace Boxsand
     internal sealed class SurveyMap : VisualElement
     {
         static readonly Color32[] palette={
-            new(145,157,100,255),new(180,162,128,255),new(83,148,155,255),
+            new(162,176,120,255),new(180,162,128,255),new(80,155,164,255),
             new(72,83,80,255),new(71,105,71,255),new(153,193,205,255),
             new(187,104,65,255),new(16,29,35,255)
         };
@@ -18,7 +18,8 @@ namespace Boxsand
         readonly Image sheet;
         readonly VisualElement ink;
         Texture2D chart;
-        Color32[] pixels;
+        Color32[] pixels,smoothed;
+        int density;
         byte[] ranks;
         sbyte[] heights;
         Survey.Land[] types;
@@ -98,33 +99,64 @@ namespace Boxsand
         {
             unit=scale>=3?1:scale>=2?2:4;
             int w=Mathf.CeilToInt(size.x/(unit*scale))+8,h=Mathf.CeilToInt(size.y/(unit*scale))+8;
-            if(!chart||width!=w||height!=h){
+            int detail=!mini&&scale>=9?4:1;
+            if(!chart||width!=w||height!=h||density!=detail){
+                density=detail;
                 if(chart)Object.Destroy(chart);
                 width=w;height=h;
-                chart=new Texture2D(w,h,TextureFormat.RGBA32,false){name="Survey chart",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
-                sheet.image=chart;pixels=new Color32[w*h];ranks=new byte[w*h];
+                chart=new Texture2D(w*detail,h*detail,TextureFormat.RGBA32,false){name="Survey chart",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
+                sheet.image=chart;pixels=new Color32[w*h];
+                smoothed=detail>1?new Color32[w*h*detail*detail]:null;ranks=new byte[w*h];
                 heights=new sbyte[w*h];types=new Survey.Land[w*h];
             }
             sheet.style.width=w*scale*unit;sheet.style.height=h*scale*unit;
             left=(Mathf.FloorToInt(centre.x/unit)-w/2)*unit;
             bottom=(Mathf.FloorToInt(centre.y/unit)-h/2)*unit;
             System.Array.Clear(ranks,0,ranks.Length);
-            System.Array.Fill(pixels,new Color32(29,46,48,255));
+            System.Array.Fill(pixels,new Color32(29,48,54,255));
             data.Visit(left,left+w*unit-1,bottom,bottom+h*unit-1,Plot);
             // Light the remembered relief from the north-west. No height
             // differences are inferred across an undiscovered boundary.
             for(int j=1;j<h-1;j++)for(int i=1;i<w-1;i++){
                 int k=j*w+i;
-                if(ranks[k]==0)continue;
+                if(ranks[k]==0){
+                    if(!mini&&(ranks[k-1]>0||ranks[k+1]>0||ranks[k+w]>0||ranks[k-w]>0))
+                        pixels[k]=new Color32(48,72,77,255);
+                    continue;
+                }
                 int rise=0;
                 if(ranks[k-1]>0)rise+=heights[k-1]-heights[k];
                 if(ranks[k+w]>0)rise+=heights[k+w]-heights[k];
                 int variation=unchecked((left+i*unit)*73856093^(bottom+j*unit)*19349663)&7;
-                float shade=1.04f-.008f*variation-Mathf.Clamp(rise*.053f,-.18f,.22f);
-                if(types[k]==Survey.Land.Water)shade=1.06f-.014f*variation;
+                float shade=1.04f-.004f*variation-Mathf.Clamp(rise*.053f,-.18f,.22f);
+                if(types[k]==Survey.Land.Water)shade=1.06f-.007f*variation;
                 Color c=(Color)pixels[k]*shade;c.a=1;pixels[k]=c;
             }
-            chart.SetPixels32(pixels);chart.Apply(false);
+            // Interpolate the known cells separately from fog. The softened contour
+            // occupies a fraction of one cell even at the closest zoom level.
+            if(detail>1){
+                int stride=w*detail;
+                for(int j=0;j<h*detail;j++){
+                    float y=Mathf.Max(0,(j+.5f)/detail-.5f);
+                    int row=(int)y*w,below=Mathf.Min(row+w,(h-1)*w);
+                    float v=y-(int)y;
+                    for(int i=0;i<stride;i++){
+                        float x=Mathf.Max(0,(i+.5f)/detail-.5f);
+                        int l=(int)x,r=Mathf.Min(l+1,w-1);
+                        float u=x-l;
+                        int a=row+l,b=row+r,c=below+l,d=below+r;
+                        float weight=0;Color ink=Color.clear;
+                        void Blend(int k,float f){
+                            if(ranks[k]==0)return;
+                            weight+=f;ink+=(Color)pixels[k]*f;
+                        }
+                        Blend(a,(1-u)*(1-v));Blend(b,u*(1-v));Blend(c,(1-u)*v);Blend(d,u*v);
+                        smoothed[i+j*stride]=weight<.42f?new Color32(29,48,54,255):
+                            weight<.55f?new Color32(77,103,101,255):(Color32)(ink/weight);
+                    }
+                }
+            }
+            chart.SetPixels32(smoothed??pixels);chart.Apply(false);
         }
         void Plot(Vector3Int p,Survey.Sample sample)
         {
@@ -160,7 +192,7 @@ namespace Boxsand
                 float step=scale*16;
                 while(step<58)step*=2;
                 var origin=ScreenPoint(Vector2.zero);
-                Color lines=new(.74f,.82f,.76f,.085f);
+                Color lines=new(.74f,.82f,.76f,.054f);
                 for(float x=Mathf.Repeat(origin.x,step);x<box.width;x+=step)Line(new Vector2(x,0),new Vector2(x,box.height),lines,1);
                 for(float z=Mathf.Repeat(origin.y,step);z<box.height;z+=step)Line(new Vector2(0,z),new Vector2(box.width,z),lines,1);
             }
@@ -195,7 +227,10 @@ namespace Boxsand
             }
             var a=ScreenPoint(XZ(data.feet));
             if(!Inside(a))return;
-            Dot(a,12,gold);Dot(a,10,dark);
+            if(!mini){
+                pen.BeginPath();pen.Arc(a,22,0,360);pen.strokeColor=new Color(.98f,.88f,.61f,.65f);pen.lineWidth=1.5f;pen.Stroke();
+            }
+            Dot(a,14,gold);Dot(a,12,dark);
             if(Mathf.Abs(data.feet.y*Step-Y)>3&&!mini)return;
             float angle=heading*Mathf.Deg2Rad;
             Vector2 dir=new(Mathf.Sin(angle),-Mathf.Cos(angle)),side=new(-dir.y,dir.x);

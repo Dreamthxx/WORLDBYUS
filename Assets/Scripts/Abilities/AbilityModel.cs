@@ -7,9 +7,9 @@ namespace Boxsand.Magic
     [Serializable]
     internal sealed class AbilityReport
     {
-        public const int Api=5, Revision=6;
+        public const int Api=6, Revision=7;
         public bool conceals,deploys,armed,requestsLift;
-        public float durability,hidden;
+        public float durability,hidden,pullDistance;
         public int triangles,particles,ribbons,skins;
         [NonSerialized] internal ulong executed;
         [NonSerialized] internal bool linked,manualFire,driven,decoy,spinSelf,spinClone,steered,offAxis;
@@ -29,6 +29,7 @@ namespace Boxsand.Magic
             linked|=x.linked;manualFire|=x.manualFire;driven|=x.driven;
             decoy|=x.decoy;spinSelf|=x.spinSelf;spinClone|=x.spinClone;
             steered|=x.steered;offAxis|=x.offAxis;shots=Math.Max(shots,x.shots);buried|=x.buried;overlap|=x.overlap;modelMask|=x.modelMask;executed|=x.executed;ribbons=Math.Max(ribbons,x.ribbons);
+            pullDistance=Math.Max(pullDistance,x.pullDistance);
             skins=Math.Max(skins,x.skins);
             triangles=Math.Max(triangles,x.triangles);particles=Math.Max(particles,x.particles);
             conceals|=x.conceals;deploys|=x.deploys;armed|=x.armed;requestsLift|=x.requestsLift;
@@ -103,6 +104,9 @@ namespace Boxsand.Magic
 
     internal interface IAbilityWorld
     {
+        SkillView Skill(int slot);
+        bool FindShot(Vector3 at,float range,out ShotView view);
+        bool CanLift(LuaCast cast,int target);
         float Axis(string key);
         Quaternion Rotation(LuaCast owner,int id);
         Vector3 Player {get;}
@@ -114,7 +118,7 @@ namespace Boxsand.Magic
         int Target(LuaCast cast,Vector3 at,float range,int nth,bool mobile=false);
         Vector3? Location(LuaCast cast,int id,bool velocity);
         float Measure(LuaCast cast,int id,string key);
-        bool Trace(Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal);
+        bool Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal,out int target,out string kind);
         MatterSample? Sample(Vector3 at);
         Vector3? Nearest(Vector3 at,float radius);
         bool Sense(Vector3 at,float radius,Medium medium,Condition condition,int degrees);

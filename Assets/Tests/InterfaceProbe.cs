@@ -195,12 +195,12 @@ end
                     if(uv.x<.02f||uv.x>.98f||uv.y<.02f||uv.y>.98f||uv.z<=0)throw new Exception("stage cropping "+point);
                 }
                 Check(modelImage.scaleMode==ScaleMode.ScaleToFit,"cast frame includes moved and resized props");
-                foreach(var sample in new[]{AbilityExamples.Scout(),AbilityExamples.Crawler(),AbilityExamples.Artillery()}){
+                foreach(var sample in new[]{AbilityExamples.Scout(),AbilityExamples.Crawler(),AbilityExamples.Artillery(),AbilityExamples.Mirror()}){
                     var trial=AbilityTrial.Run(sample);
                     trial.Approve(sample);
                     theatre.Select(sample,trial);theatre.Render(modelCamera,2.05f);
                     var overlay=board;board=modelTexture;
-                    try{SaveBoard(sample.lua==AbilityExamples.CrawlerCode?"TankStage":trial.result.skins>0?"ScoutStage":"GunStage");}
+                    try{SaveBoard(sample.lua==AbilityExamples.MirrorCode?"Mirror":sample.lua==AbilityExamples.CrawlerCode?"TankStage":trial.result.skins>0?"ScoutStage":"GunStage");}
                     finally{board=overlay;}
                 }
                 int total=world.Launched;

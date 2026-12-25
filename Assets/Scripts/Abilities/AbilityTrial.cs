@@ -92,7 +92,7 @@ namespace Boxsand.Magic
                 cancel.ThrowIfCancellationRequested();
                 if(State("visibility")==0){r.conceals=true;r.hidden+=LuaCast.Step;}
                 clock=t*LuaCast.Step;
-                StepActors();cast.Advance();
+                StepActors();SampleSpell(t);cast.Advance();
                 if(recording){path.Add(Player);if(targets>0)targetPath.Add(enemies[0]);}
                 if(k==8)Aim=Player+new Vector3(8*Mathf.Sin(clock*2),1,8*Mathf.Cos(clock*2));
                 if(k==2)enemies[0].x=Mathf.Sin(t*.12f)*2*Factor(0,"speed");
@@ -101,7 +101,7 @@ namespace Boxsand.Magic
                 if(t%10==0){
                     if(k==3||k==7)Player+=Vector3.forward*.25f;
                     cast.Signal("on_move");
-                    if(k!=8&&t%20==0&&(!r.Ran(Op.Capture)||t==100))cast.Signal("on_signal");
+                    if(k!=8&&t%20==0&&(!recording||!cast.Listening)&&(!r.Ran(Op.Capture)||t==100))cast.Signal("on_signal");
                     if(t%30==0){
                         if(cast.age<=guardUntil){float blocked=Mathf.Min(shield,15);shield-=blocked;r.guard+=blocked;}
                         cast.Signal("on_hurt");
@@ -142,22 +142,28 @@ namespace Boxsand.Magic
                     if(b.settings.power>0)b.v=b.settings.BodyStep(b.v,dt);
                     Vector3 next=c.at+b.v*dt;
                     if(c.motion==PathMode.Orbit)next=origin+new Vector3(Mathf.Sin(cast.age*c.speed*.35f),0,Mathf.Cos(cast.age*c.speed*.35f))*1.7f;
+                    int struck=0;
+                    Vector3 normal=next.y<=0?Vector3.up:-b.v.normalized;
                     bool hit=next.y<=0||next.z>=(scenario==8?8:Aim.z)+.4f||Mathf.Abs(next.x)>10;
                     for(int j=0;j<targets;j++){
                         Vector3 segment=next-c.at;
                         float f=Mathf.Clamp01(Vector3.Dot(enemies[j]-c.at,segment)/(segment.sqrMagnitude+.00001f));
                         if(Vector3.Distance(enemies[j],c.at+segment*f)>c.radius+.55f)continue;
-                        next=c.at+segment*f; hit=true; HitSample(j,14);break;
+                        struck=-1-j;
+                        next=c.at+segment*f; hit=true;
+                        normal=(next-enemies[j]).normalized;
+                        if(normal.sqrMagnitude<.01f)normal=-b.v.normalized;
+                        HitSample(j,14);break;
                     }
                     c.at=next;
                     if(recording){var sample=c;sample.speed=-1;Record(sample,cast.age);}
                     if(hit&&b.left>0&&c.motion is (PathMode.Ricochet or PathMode.Pierce)){
-                        cast.Hit(i,next,false,true);
+                        cast.Hit(i,next,false,true,struck,struck<0?"actor":"world",normal);
                         if(c.motion==PathMode.Ricochet)b.v=-b.v*(b.settings.power>0?b.settings.spin:1);
                         else c.at+=b.v.normalized*(c.radius+1.2f);
                     }else if(hit||b.left<=0){
                         if(recording)Record(new AbilityCommand{op=Op.Remove,id=i,at=next,aspect=c.aspect,power=hit?1:0},cast.age);
-                        b.left=0;cast.Hit(i,next,!hit);}
+                        b.left=0;cast.Hit(i,next,!hit,false,struck,struck<0?"actor":"world",normal);}
                 }
             }
             cast.Close();result.Merge(r);
@@ -268,7 +274,7 @@ namespace Boxsand.Magic
                         if(c.op==Op.Blast){HitSample(j,23);}
                         else {
                             r.control+=c.duration+Mathf.Abs(c.power)*.25f;
-                            if(c.op is Op.Draw or Op.Force)enemies[j]+=d.normalized*(c.op==Op.Draw?-c.power:c.power)*.15f;
+                            if(c.op is Op.Draw or Op.Force)Displace(j,d.normalized*(c.op==Op.Draw?-c.power:c.power)*.15f);
                         }
                     }
                     if(c.op is Op.Stop or Op.Time)for(int i=1;i<bodies.Length;i++){

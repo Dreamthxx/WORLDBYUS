@@ -16,9 +16,14 @@ namespace Boxsand.Magic
             internal Vector3 pivot,axis=Vector3.up;
             internal float low,high,frequency,phase;
         }
-        internal readonly Joint[] parts=new Joint[9];
+        internal const int MaxJoints=24;
+        internal readonly Joint[] parts=new Joint[MaxJoints+1];
         internal int count,triangles;
-        internal bool actor,club;
+        internal BodyProfile profile;
+        internal bool actor=>profile!=null;
+        internal bool player=>profile==BodyProfile.Player;
+        internal bool club,mirror;
+        internal int[] roleParts;
         internal int number;
         internal Bounds bounds;
         internal readonly System.Collections.Generic.HashSet<(int,Vector3,Vector3,Quaternion)> blocks=new();
@@ -42,7 +47,8 @@ namespace Boxsand.Magic
             bool any=actor;
             if(actor){
                 bounds=new Bounds(new Vector3(0,.695f,0),new Vector3(1.55f,1.39f,1.65f));
-                if(collision.y<=0)collision=new Vector3(.68f,1.24f,.68f);
+                if(player)bounds=new Bounds(new Vector3(0,1,0),new Vector3(2,2,2));
+                if(collision.y<=0)collision=player?new Vector3(.65f,1.8f,.65f):new Vector3(.68f,1.24f,.68f);
             }
             for(int j=0;j<=count;j++){
                 var g=parts[j].geometry;
@@ -200,7 +206,7 @@ namespace Boxsand.Magic
                 }
             });
             DesignBind("joint",a=>{
-                int j=Index(a,0,1,8);
+                int j=Index(a,0,1,Blueprint.MaxJoints);
                 if(j!=drawing.count+1)throw Fault("joint는 1부터 순서대로 정의하세요");
                 var part=new Blueprint.Joint{parent=Index(a,1,0,j-1),pivot=LocalPoint(a,2),axis=Vec(a,5).normalized,
                     low=Num(a,8,-720,720),high=Num(a,9,-720,720),frequency=Num(a,10,0,6,0),phase=Num(a,11,-360,360,0)};
@@ -216,7 +222,7 @@ namespace Boxsand.Magic
             if(triangleBudget>4096)throw Fault("설계 삼각형 한도 4096개");
         }
         int GeometryPart(CallbackArguments a){
-            int part=Index(a,0,0,8);
+            int part=Index(a,0,0,Blueprint.MaxJoints);
             if(part>drawing.count)
                 throw Fault("고정 부품의 첫 인수는 모두 0입니다. 움직이는 부품은 먼저 joint로 정의하세요. Use part 0 for every static block, band, curve, face or plate.");
             return part;

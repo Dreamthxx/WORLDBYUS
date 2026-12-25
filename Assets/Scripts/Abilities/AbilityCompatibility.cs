@@ -7,6 +7,10 @@ namespace Boxsand.Magic
         internal static SpellRecipe Adapt(SpellRecipe source)
         {
             string code=source.lua.Replace("\r",""),description=source.description;
+            // Pre-v6 callbacks that tested argument four for a negative actor id
+            // could never enter that branch. Preserve the projectile argument for all other scripts.
+            if(code.Contains("function hook_hit(x,y,z,id)")&&code.Contains("id~=nil and id<0")&&code.Contains("put(1,id)")&&code.Contains("velocity(h,dx/d*speed,0,dz/d*speed)"))
+                code=code.Replace("function hook_hit(x,y,z,id)","function hook_hit(x,y,z,projectile,id)");
             if(code.Contains("spin(")||code.Contains("possess("))return source;
             if(code.Contains("local controlled=nil")&&code.Contains("kick(controlled,ix,0,iz)")&&
                 code.Contains("affect(h,'speed',0,8)")&&code.Contains("target(x,y,z,16,1)")&&

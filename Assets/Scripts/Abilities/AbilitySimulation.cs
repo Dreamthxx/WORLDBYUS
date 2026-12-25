@@ -31,6 +31,7 @@ namespace Boxsand.Magic
             if(bodies[id].left<=0)return null;
             return velocity?(bodies[id].spec.op==Op.Spawn?bodies[id].motion.velocity:bodies[id].v):bodies[id].spec.at;
         }
+        public bool CanLift(LuaCast cast,int target)=>false;
         public float Measure(LuaCast cast,int id,string key){
             if(id==0)return key switch{
                 "hp"=>Health,"alive"=>1,"stamina"=>stamina,"flight"=>2,
@@ -41,14 +42,15 @@ namespace Boxsand.Magic
             return key switch{"hp"=>Mathf.Max(0,100-hurt[-id-1]),"alive" or "grounded"=>1,
                 "sees"=>State("visibility")*Factor(-id-1,"sight")>0?1:0,_=>0};
         }
-        public bool Trace(Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal){
+        public bool Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal,out int target,out string kind){
+            target=0;kind="world";
             normal=Vector3.up;hit=default;bool found=false;
             if(dir.y<-.0001f&&at.y>=0&&-at.y/dir.y<=range){range=-at.y/dir.y;hit=at+dir*range;found=true;}
             for(int i=0;i<targets;i++){
                 var d=enemies[i]-at;float front=Vector3.Dot(d,dir);
                 float det=.25f-(d.sqrMagnitude-front*front);if(det<0)continue;
                 float t=front-Mathf.Sqrt(det);if(t<0||t>range)continue;
-                range=t;hit=at+dir*t;normal=(hit-enemies[i]).normalized;found=true;
+                target=-i-1;kind="actor";range=t;hit=at+dir*t;normal=(hit-enemies[i]).normalized;found=true;
             }
             return found;
         }
@@ -66,9 +68,19 @@ namespace Boxsand.Magic
             if(Player.y<0){var foot=Player;foot.y=0;Player=foot;travel.y=Mathf.Max(0,travel.y);}
             for(int i=0;i<targets;i++){
                 float t=dt*Factor(i,"time");
-                enemies[i]+=drift[i]*t;
+                Displace(i,drift[i]*t);
                 drift[i]=Vector3.MoveTowards(drift[i],Vector3.zero,16*t*Factor(i,"grip"));
             }
+        }
+        void Displace(int index,Vector3 step){
+            // Only count the target's own horizontal approach. Exclude scripted
+            // strafing, moving the caster, and changes in elevation.
+            if(targets==1&&scenario is 0 or 6){
+                var delta=Vector3.ProjectOnPlane(Player-enemies[index],Vector3.up);
+                var after=delta-Vector3.ProjectOnPlane(step,Vector3.up);
+                r.pullDistance+=Mathf.Max(0,delta.magnitude-after.magnitude);
+            }
+            enemies[index]+=step;
         }
         void HitSample(int i,float baseDamage){
             float amount=baseDamage*Factor(i,"damage");

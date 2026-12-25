@@ -5,9 +5,22 @@ namespace Boxsand.Magic
     {
         internal System.Func<Vector3,MatterSample?> sampleAt;
         MatterSample? IAbilityWorld.Sample(Vector3 at)=>sampleAt?.Invoke(at);
-        bool IAbilityWorld.Trace(Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal){
+        static int Identify(LuaCast cast,Collider collider,out string kind){
+            if(collider.GetComponentInParent<TrainingTarget>() is TrainingTarget t){
+                kind=t.Mobile?"actor":"board";
+                return cast.Remember(t);
+            }
+            if(collider.TryGetComponent<Construct>(out var p)){
+                kind="solid";
+                return p.serial==cast.serialId?p.id:0;
+            }
+            kind=collider.gameObject.layer==4?"water":"world";
+            return 0;
+        }
+        bool IAbilityWorld.Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal,out int target,out string kind){
+            target=0;kind=null;
             if(Physics.Raycast(at,dir,out var impact,range,SpellMask,QueryTriggerInteraction.Ignore)){
-                hit=impact.point;normal=impact.normal;return true;
+                target=Identify(cast,impact.collider,out kind);hit=impact.point;normal=impact.normal;return true;
             }
             hit=normal=Vector3.zero;return false;
         }
@@ -28,6 +41,7 @@ namespace Boxsand.Magic
             }
             return count<nth?0:cast.Remember(ranked[nth-1]);
         }
+        bool IAbilityWorld.CanLift(LuaCast cast,int id)=>Actor(cast,id) is TrainingTarget t&&t.TryGetComponent<ILaunchReaction>(out _);
         TrainingTarget Actor(LuaCast cast,int id){
             var t=cast.actors[-id-1];
             return t&&t.isActiveAndEnabled&&!t.Defeated&&(t.Point-player.position).sqrMagnitude<=3600?t:null;

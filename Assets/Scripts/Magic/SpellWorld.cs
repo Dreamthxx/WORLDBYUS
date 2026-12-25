@@ -159,6 +159,7 @@ namespace Boxsand.Magic
             tracked=recipe;trace.Clear();trace.Add(recipe.Root.id);
             CastSound?.Invoke(muzzle);
             effects.Cast(muzzle, recipe);
+            Publish(recipe,-f.castId,EquippedSlot(recipe),muzzle,f.forward,1);
             Children(recipe, recipe.Root, f);
         }
 

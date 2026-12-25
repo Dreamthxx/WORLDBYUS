@@ -94,9 +94,24 @@ public static class AbilityChecks
             throw new Exception("기술언어.md의 명령 명세 또는 전차 예제를 갱신하세요.");
         if(!AbilityGenerator.CloudGuide.Contains(LuaCast.Manual)||AbilityGenerator.CloudGuide.Contains(AbilityExamples.CrawlerCode))
             throw new Exception("GPT must receive the full language without a preset program");
+        var runtime=new LuaCast(AbilityExamples.Gravity(),new AbilityTrial(),1);
+        var missing=new System.Collections.Generic.HashSet<string>(runtime.RegisteredNames);
+        int count=missing.Count;
+        var list=System.Text.RegularExpressions.Regex.Match(doc,@"(?s)<!-- lua-api-start -->(.*?)<!-- lua-api-end -->");
+        foreach(System.Text.RegularExpressions.Match row in System.Text.RegularExpressions.Regex.Matches(list.Groups[1].Value,@"(?m)^\| `([a-z_][a-z0-9_]*)\(")){
+            var name=row.Groups[1].Value;
+            if(!missing.Remove(name))throw new Exception("중복 또는 미등록 명령 "+name);
+        }
+        foreach(var name in new[]{"design","on_cast","on_tick","on_move","on_dash","on_land","on_hurt","on_signal","on_hit","on_expire","on_break","on_spell","on_effect"})
+            if(!doc.Contains("| `"+name+"("))throw new Exception("콜백 문서 누락 "+name);
+        if(!doc.Contains($"Lua가 호출하는 명령 {count}개"))throw new Exception("문서의 명령 개수를 갱신하세요.");
+        if(missing.Count!=0)throw new Exception("기술언어.md 누락 "+string.Join(", ",missing));
+        if(!doc.Contains(AbilityExamples.HookCode.Replace("\r",""))||!doc.Contains(AbilityExamples.MirrorCode.Replace("\r","")))
+            throw new Exception("갈고리 또는 분신 문서 예제 불일치");
+        Debug.Log($"ABILITY_CHECK all {count} registered commands documented");
         CheckCloud();
         var samples=System.Text.RegularExpressions.Regex.Matches(doc,@"(?s)```lua\n(.*?)\n```");
-        if(samples.Count<4)throw new Exception("기술언어.md 예제 누락");
+        if(samples.Count<8)throw new Exception("기술언어.md 예제 누락");
         foreach(System.Text.RegularExpressions.Match sample in samples){
             var recipe=AbilityExamples.Make("문서","실행 예제","active",sample.Groups[1].Value,Aspect.Arcane);
             var report=AbilityTrial.Run(recipe).result;
@@ -104,6 +119,78 @@ public static class AbilityChecks
                 throw new Exception("documented charge transfer did not reach world matter");
         }
         Debug.Log($"ABILITY_CHECK language manual and {samples.Count} programs passed");
+    }
+    static void CheckContracts()
+    {
+        AbilityReport Run(string lua)=>AbilityTrial.Run(AbilityExamples.Make("계약","검사","active",lua,Aspect.Wind)).result;
+        var hook=AbilityExamples.Hook();
+        var pulled=AbilityTrial.Run(hook).result;
+        if(pulled.pullDistance<1)throw new Exception("missing actual actor displacement");
+        AbilityGenerator.VerifyIntent("적을 끌어오는 그랩",hook,pulled);
+        var contact=Run(@"
+local shot
+function on_cast()
+ local x,y,z,nx,ny,nz,h,k=ray(0,1,0,0,0,1,20)
+ if contact() or event_info() then heal(999) end
+ if k=='actor' then
+  if not h or h>=0 or object_type(h)~='actor' or can_lift(h) then heal(999) end
+  put(1,h)
+  shot=bolt(0,1,0,0,0,1,20,0.2,1,'Wind')
+ end
+end
+function on_hit(x,y,z,id,other)
+ local k,h,nx,ny,nz=contact()
+ if id~=shot or id<=0 or h~=other or not nz then heal(999) end
+ if k=='world' and not h then return end
+ if k~='actor' or not h then heal(999) end
+ if h==get(1) then heal(4) end
+end");
+        if(contact.healing!=4)throw new Exception("ray or hit handle");
+        var events=Run(@"
+local serial
+function on_cast()
+ local slot,key,name,mode,cd,running=skill(1)
+ if slot~=1 or running~=1 or event_origin() or effect_info() then heal(999) end
+end
+function on_spell(slot,id,power)
+ local key,name,kind=event_info()
+ local n,k=skill(slot)
+ if slot~=2 or k~=key or kind~='cast' or power~=1 or effect_info() then heal(999) end
+ serial=id
+end
+function on_effect(slot,id)
+ local key,name,kind,color=event_info()
+ local a,b,c=event_origin()
+ local dx,dy,dz=event_direction()
+ local speed,r,life,path=effect_info()
+ if serial~=id or not a or not dz or not path then heal(999) end
+ if kind=='bolt' then
+  local x,y,z,u,v,w,radius,aspect,number,owner=projectile(0,1,0,10)
+  if owner~=key or w~=speed or color~=aspect then heal(999) end
+ end
+ replay(a,b,c,dx,dy,dz)
+end");
+        foreach(var op in new[]{Op.Bolt,Op.Beam,Op.Strike,Op.Blast})
+            if(!events.Ran(op))throw new Exception("missing replay "+op);
+        var rig=Run(@"
+function design()
+ model(1)
+ skin('player',0)
+ model(2)
+ for i=1,24 do joint(i,i-1,0,0,0,1,0,0,-12,47,0,0) end
+ role(24,'LeftElbow')
+ block(24,'iron',0,0.5,0,0.2,0.25,0.2)
+end
+function on_cast()
+ local v=figure(2,0,0,1,0.5)
+ if not has_bone(v,'LeftKnee') or has_bone(v,'Club') or has_motion(v,'Airborne') or not has_motion(v,'Mirror') then heal(999) end
+ if joint_info(v,'LeftKnee') then heal(999) end
+ local h=figure(2,0,2,2,0.5)
+ local j,lo,hi,hz,x,y,z=joint_info(h,'LeftElbow')
+ if not has_bone(h,'LeftElbow') or has_motion(h,'Swing') or j~=24 or lo~=-12 or hi~=47 or hz~=0 or x~=1 then heal(999) end
+end");
+        if(rig.skins!=1)throw new Exception("player rig");
+        Debug.Log("ABILITY_CHECK contacts, spell snapshots, attacks and 24-joint rig capabilities passed");
     }
     static void CheckActions()
     {
@@ -114,6 +201,7 @@ public static class AbilityChecks
             catch(InvalidOperationException)when(!valid){return;}
             if(!valid)throw new Exception("false promise accepted "+prompt);
         }
+        Expect("적을 끌어오는 그랩","function on_cast() line(0,1,0,0,1,8,0.1,'Sun') end",false);
         Expect("적 조종","function on_cast() kick(-1,1,0,0) end",false);
         Expect("적 조종","function on_cast() local h=mobile_target(0,0,0,12) if h then possess(h,8) end end",true);
         Expect("본체와 분신 회전","function on_cast() spawn(0,0,0,'decoy',10,2) spin(0,360,1) end",false);
@@ -140,6 +228,7 @@ public static class AbilityChecks
     {
         try{
             CheckLanguage();
+            CheckContracts();
             var scout=AbilityTrial.Run(AbilityExamples.Scout()).result;
             if(scout.skins!=1||!scout.Ran(Op.Motion)||!scout.Ran(Op.Bone)||scout.damage<=0)throw new Exception("scout simulation");
             var gun=AbilityTrial.Run(AbilityExamples.Artillery()).result;
@@ -248,6 +337,9 @@ end";
                 "function design() model(1) skin('goblin',0) end function on_cast() for i=1,3 do figure(i,0,0,1,2,0) end end",
                 "function design() model(1) oval(0,'jade',0,0,0,1,1,1,8) end function on_cast() local h=figure(0,0,0,1,2,0) animate(h,'Idle',1,0) end",
                 "function design() model(1) block(1,'iron',0,0,0,1,1,1) end function on_cast() heal(1) end",
+                "function design() model(1) skin('player',1) joint(1,0,0,0,0,1,0,0,0,0) socket(1,'Club',0,0,0) end function on_cast() heal(1) end",
+                "function design() model(1) skin('player',0) end function on_cast() local v=figure(1,0,0,1,1) animate(v,'Airborne') end",
+                "function design() model(1) joint(1,0,0,0,0,1,0,0,0,0) role(1,'Head') role(1,'Hips') end function on_cast() heal(1) end",
                 "function design() model(1) heal(1) end function on_cast() heal(1) end",
                 "function design() model(1) symmetry(16,1) curve(0,'ink',0,0,0,1,0,0,0,2,0,1,1,16) end function on_cast() heal(1) end",
                 "function on_cast() figure(0,0,0,4,1) end","function on_cast() put(65,1) end",

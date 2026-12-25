@@ -154,7 +154,7 @@ namespace Boxsand.Magic
                 var kind=node.motion==PathMode.Ricochet || rebounds>0 ? SoundEvent.Bounce :
                     node.motion==PathMode.Pierce || passes>0 ? SoundEvent.Pierce : SoundEvent.Hit;
                 world.Impact(hit,node,direction,this,kind);
-                world.ScriptContact(this,hit.point,false);
+                world.ScriptContact(this,hit.point,false,hit.collider,hit.normal);
                 world.Fire(this, Rune.Hit, point:hit.point);
                 if (node.motion == PathMode.Ricochet || rebounds>0)
                 {

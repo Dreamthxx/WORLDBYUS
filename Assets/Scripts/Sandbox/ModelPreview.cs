@@ -66,7 +66,8 @@ namespace Boxsand
             var plan=plans[page];
             displayed=displayModels.Add(world,null,new AbilityCommand{model=page,duration=15},null,plan);
             for(int i=0;i<=plan.count;i++)displayed.pivots[i].gameObject.layer=31;
-            if(plan.actor)displayed.actor.root.gameObject.layer=31;
+            if(plan.player)displayed.avatar.Layer(31);
+            else if(plan.actor)displayed.actor.root.gameObject.layer=31;
             displayed.root.gameObject.SetActive(false);
             bool more=false;
             for(int i=page+1;i<plans.Length;i++)if(Used(i))more=true;

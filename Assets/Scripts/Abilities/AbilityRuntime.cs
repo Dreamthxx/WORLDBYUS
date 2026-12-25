@@ -112,9 +112,16 @@ namespace Boxsand.Magic
                 casts.Add(cast);if(recipe.mode=="toggle")toggle=recipe.key;
                 Record("시전   "+recipe.title);
                 CastSound?.Invoke(at);effects.Cast(at,recipe);Signal(Rune.OnCast);
-                cast.Begin(at,dir,aim,charge);
+                cast.eventId=++noticeSerial;cast.eventSlot=EquippedSlot(recipe);
+                starting=cast;
+                try{cast.Begin(at,dir,aim,charge);}
+                finally{starting=null;}
+                Publish(recipe,cast.eventId,cast.eventSlot,at,dir,charge,cast);
+                foreach(var item in initialEffects)Publish(recipe,cast.eventId,cast.eventSlot,item.at,item.direction,charge,cast,item);
+                initialEffects.Clear();
                 return true;
             }catch(Exception e){
+                initialEffects.Clear();
                 if(cast!=null)Abort(cast,e);else Inform("Lua 실행 실패");
                 return false;
             }
@@ -162,11 +169,15 @@ namespace Boxsand.Magic
                 pressed=false;
             }
         }
-        internal void ScriptContact(SpellBody b,Vector3 point,bool expired)
+        internal void ScriptContact(SpellBody b,Vector3 point,bool expired,Collider collider=null,Vector3 normal=default)
         {
             if(b.script==null)return;
             var c=b.script;
-            try{c.Hit(b.handle,point,expired,b.node.motion is PathMode.Ricochet or PathMode.Pierce);}catch(Exception e){Abort(c,e);}
+            try{
+                string kind=null;
+                int target=collider?Identify(c,collider,out kind):0;
+                c.Hit(b.handle,point,expired,b.node.motion is PathMode.Ricochet or PathMode.Pierce,target,kind,normal);
+            }catch(Exception e){Abort(c,e);}
         }
 
         Vector3 IAbilityWorld.Player=>player.position;
@@ -193,7 +204,17 @@ namespace Boxsand.Magic
             if(wizard)wizard.EndMagic(owner);
             foreach(var b in active)if(b.script==owner){b.dead=true;b.script=null;}
         }
+        LuaCast starting;
+        readonly List<AbilityCommand> initialEffects=new(12);
         void IAbilityWorld.Apply(LuaCast owner,in AbilityCommand c)
+        {
+            ApplyCommand(owner,c);
+            if(casts.Count<2||owner.Responding||c.op is not (Op.Bolt or Op.Beam or Op.Strike or Op.Blast))return;
+            if(starting==owner){
+                if(initialEffects.Count<12)initialEffects.Add(c);
+            }else Publish(owner.recipe,owner.eventId,owner.eventSlot,c.at,c.direction,owner.charge,owner,c);
+        }
+        void ApplyCommand(LuaCast owner,in AbilityCommand c)
         {
             if(commandFrame!=Time.frameCount){commandFrame=Time.frameCount;commandCount=0;}
             commandCount+=c.op is Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Draw or Op.Flow or Op.Field?6:1;

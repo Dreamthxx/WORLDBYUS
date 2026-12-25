@@ -95,13 +95,22 @@ namespace Boxsand.Magic
                     throw Fault("알 수 없는 측정값");
                 return N(world.Measure(this,h,key));
             });
+            Bind("contact",a=>contactKind==null?DynValue.Nil:DynValue.NewTuple(DynValue.NewString(contactKind),
+                contactTarget==0?DynValue.Nil:N(contactTarget),N(contactNormal.x),N(contactNormal.y),N(contactNormal.z)));
+            Bind("object_type",a=>{
+                int id=Handle(a,0);
+                if(id==0)return DynValue.NewString("player");
+                if(!world.Location(this,id,false).HasValue)return DynValue.Nil;
+                if(id<0)return DynValue.NewString(world is AbilityTrial||actors[-id-1]?.Mobile==true?"actor":"board");
+                return DynValue.NewString(types[id] switch{Op.Spawn=>"solid",Op.Bolt=>"bolt",Op.Figure=>"figure",_=>"shape"});
+            });
             Bind("ray",a=>{
                 work+=10;
                 var dir=Vec(a,3).normalized;
                 if(dir.sqrMagnitude<.5f)throw Fault("광선 방향 필요");
-                if(!world.Trace(Point(a),dir,Num(a,6,.01f,60),out var at,out var normal))return DynValue.Nil;
+                if(!world.Trace(this,Point(a),dir,Num(a,6,.01f,60),out var at,out var normal,out int target,out var kind))return DynValue.Nil;
                 at-=offset;
-                return DynValue.NewTuple(N(at.x),N(at.y),N(at.z),N(normal.x),N(normal.y),N(normal.z));
+                return DynValue.NewTuple(N(at.x),N(at.y),N(at.z),N(normal.x),N(normal.y),N(normal.z),target==0?DynValue.Nil:N(target),DynValue.NewString(kind));
             });
             Bind("sample",a=>{
                 work+=8;

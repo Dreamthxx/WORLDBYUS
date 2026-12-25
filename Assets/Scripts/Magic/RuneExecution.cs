@@ -88,10 +88,12 @@ namespace Boxsand.Magic
                         if(shots>1) ray.forward=Quaternion.AngleAxis((i-(shots-1)*.5f)*6,up)*f.forward;
                         var bolt=Launch(recipe,n,ray);
                         if(!bolt)break;
+                        RuneAttack(recipe,n,ray,Op.Bolt);
                         Sounds.Play(SoundEvent.Bolt,f.at,n,bolt,recipe.Root.Faster);
                     }
                     break;
                 case Rune.Blast:
+                    RuneAttack(recipe,n,f,Op.Blast);
                     Sounds.Play(SoundEvent.Blast,f.at,n);
                     effects.Explosion(f.at, n.aspect, n.Radius);
                     Contact?.Invoke(f.at,f.forward,n);
@@ -101,6 +103,7 @@ namespace Boxsand.Magic
                         if (Vector3.Distance(t.Point, f.at) < n.Radius + .75f) Strike(t, false, n.aspect,t.Point,t.Point-f.at);
                     break;
                 case Rune.Beam:
+                    RuneAttack(recipe,n,f,Op.Beam);
                     Sounds.Play(SoundEvent.Beam,f.at,n,rapid:recipe.Root.Faster);
                     Vector3 end = f.at + f.forward * 65;
                     if (Physics.SphereCast(f.at, n.Radius * .5f, f.forward, out var hit, 65, SpellMask, QueryTriggerInteraction.Ignore))

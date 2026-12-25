@@ -20,22 +20,33 @@ namespace Boxsand.Magic
             internal Transform root;
             internal ToonEntity ink;
             internal GoblinRig actor;
+            internal AvatarView avatar;
             SkinnedMeshRenderer skin;
             Vector3 previousPosition;
             float playhead,playSpeed,gaze;
             GoblinMove action;
-            readonly Quaternion[] adjustments=new Quaternion[10];
+            readonly Quaternion[] adjustments=new Quaternion[(int)RigSocket.Count];
             int changed;
 
-            internal Transform RigSocketAt(RigSocket socket)=>socket switch{
+            internal Transform RigSocketAt(RigSocket socket)=>data.plan.player?avatar.At(socket):data.plan.roleParts!=null?pivots[data.plan.roleParts[(int)socket]]:socket switch{
+                RigSocket.LeftShoulder=>actor.arms[0],RigSocket.RightShoulder=>actor.arms[1],
+                RigSocket.LeftElbow=>actor.wrists[0],RigSocket.RightElbow=>actor.wrists[1],
+                RigSocket.LeftHip=>actor.legs[0],RigSocket.RightHip=>actor.legs[1],
+                RigSocket.LeftKnee=>actor.knees[0],RigSocket.RightKnee=>actor.knees[1],
                 RigSocket.Head=>actor.head,RigSocket.Chest=>actor.chest,RigSocket.Hips=>actor.hips,
                 RigSocket.LeftHand=>actor.hands[0],RigSocket.RightHand=>actor.hands[1],
                 RigSocket.LeftFoot=>actor.feet[0],RigSocket.RightFoot=>actor.feet[1],
                 RigSocket.LeftEar=>actor.ears[0],RigSocket.RightEar=>actor.ears[1],
                 _=>actor.club
             };
-            internal void SetActor(Blueprint plan){
+            internal void SetActor(Blueprint plan,Transform player){
+                changed=0;
                 if(!plan.actor)return;
+                if(plan.player){
+                    avatar??=new AvatarView(player,pivots[0]);
+                    avatar.Begin(ink,plan.mirror);
+                    return;
+                }
                 if(actor==null){
                     var host=new GameObject("Lua skin").transform;
                     host.SetParent(pivots[0],false);
@@ -52,6 +63,7 @@ namespace Boxsand.Magic
                 actor.ResetPose();
             }
             internal void Animate(in AbilityCommand cmd){
+                if(data.plan.player){avatar.live=cmd.count!=0;return;}
                 action=(GoblinMove)cmd.count;playhead=cmd.duration;
                 playSpeed=cmd.speed;gaze=cmd.power;
             }
@@ -67,18 +79,20 @@ namespace Boxsand.Magic
                 float step=dt*playSpeed;
                 playhead+=step;
                 actor.Pose(action,playhead,velocity,gaze,step);
+            }
+            void Overlay(){
                 if(changed!=0)for(int i=0;i<adjustments.Length;i++){
                     if((changed&(1<<i))!=0)RigSocketAt((RigSocket)i).localRotation*=adjustments[i];
                 }
             }
-            internal readonly Transform[] pivots=new Transform[9];
-            internal readonly MeshFilter[] filters=new MeshFilter[9];
-            internal readonly float[] angles=new float[9];
+            internal readonly Transform[] pivots=new Transform[Blueprint.MaxJoints+1];
+            internal readonly MeshFilter[] filters=new MeshFilter[Blueprint.MaxJoints+1];
+            internal readonly float[] angles=new float[Blueprint.MaxJoints+1];
             struct Slide{
                 internal Vector3 start,end,rest;
                 internal float age,duration,from,to,elapsed,turnTime;
             }
-            readonly Slide[] slides=new Slide[9];
+            readonly Slide[] slides=new Slide[Blueprint.MaxJoints+1];
             internal void Rest(int index,Vector3 position){
                 slides[index]=new Slide{rest=position};
                 pivots[index].localPosition=position;
@@ -89,14 +103,15 @@ namespace Boxsand.Magic
                 s.duration=duration;s.age=0;
                 if(duration<=0)pivots[i].localPosition=s.end;
             }
-            internal readonly MeshRenderer[] renderers=new MeshRenderer[9];
+            internal readonly MeshRenderer[] renderers=new MeshRenderer[Blueprint.MaxJoints+1];
             MaterialPropertyBlock pigment;
             internal void Tint(Vector3 rgb){
                 pigment??=new MaterialPropertyBlock();
                 pigment.SetFloat("_Palette",.35f);
                 pigment.SetColor("_BaseColor",new Color(rgb.x,rgb.y,rgb.z));
                 for(int j=0;j<=data.plan.count;j++)renderers[j].SetPropertyBlock(pigment);
-                if(data.plan.actor)skin.SetPropertyBlock(pigment);
+                if(data.plan.player)avatar.Tint(pigment);
+                else if(data.plan.actor)skin.SetPropertyBlock(pigment);
             }
             internal int id,anchor;
             internal float age,duration;
@@ -114,7 +129,8 @@ namespace Boxsand.Magic
             internal void Tick(float dt){
                 age+=dt;
                 var plan=data.plan;
-                if(plan.actor)TickActor(dt);
+                if(plan.player)avatar.Sample();
+                else if(plan.actor)TickActor(dt);
                 for(int i=1;i<=plan.count;i++){
                     var joint=plan.parts[i];
                     ref var s=ref slides[i];
@@ -126,10 +142,14 @@ namespace Boxsand.Magic
                         s.elapsed+=dt;
                         Pose(i,Mathf.SmoothStep(s.from,s.to,s.elapsed/s.turnTime));
                     }
-                    if(joint.frequency==0)continue;
+                    if(joint.frequency==0){
+                        if(plan.roleParts!=null)Pose(i,angles[i]);
+                        continue;
+                    }
                     float t=.5f-.5f*Mathf.Cos(age*joint.frequency*2*Mathf.PI+joint.phase*Mathf.Deg2Rad);
                     Pose(i,Mathf.Lerp(joint.low,joint.high,t));
                 }
+                Overlay();
             }
         }
         readonly List<Uploaded> cache=new();
@@ -160,7 +180,7 @@ namespace Boxsand.Magic
             int figures=0,actors=0;
             foreach(var candidate in pool){
                 if(candidate.data==null){
-                    if(rig==null||plan.actor==(candidate.actor!=null))rig=candidate;
+                    if(rig==null||(plan.player?candidate.avatar!=null:plan.actor?candidate.actor!=null:candidate.actor==null&&candidate.avatar==null))rig=candidate;
                 }else{
                     if(!candidate.placed)figures++;
                     if(candidate.data.plan.actor)actors++;
@@ -199,7 +219,7 @@ namespace Boxsand.Magic
                 filter.sharedMesh=rig.data.meshes[i];
                 if(filter.sharedMesh)rig.ink.pieces.Add((rig.renderers[i],1,false));
                 pivot.gameObject.SetActive(true);rig.Pose(i,0);
-                if(i==0)rig.SetActor(plan);
+                if(i==0)rig.SetActor(plan,world.AvatarRoot);
             }
             rig.Tick(0);rig.root.gameObject.SetActive(true);
             return rig;
@@ -207,6 +227,7 @@ namespace Boxsand.Magic
         internal void Release(Rig rig){
             if(rig==null||rig.data==null)return;
             rig.root.gameObject.SetActive(false);
+            if(rig.avatar!=null)rig.avatar.root.gameObject.SetActive(false);
             if(rig.actor!=null)rig.actor.root.gameObject.SetActive(false);
             for(int i=0;i<=rig.data.plan.count;i++){
                 rig.filters[i].sharedMesh=null;rig.pivots[i].gameObject.SetActive(false);

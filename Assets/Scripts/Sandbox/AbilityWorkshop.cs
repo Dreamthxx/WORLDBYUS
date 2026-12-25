@@ -221,6 +221,8 @@ namespace Boxsand
             Entry(AbilityExamples.Crawler(),true);
             Entry(AbilityExamples.Artillery(),true);
             Entry(AbilityExamples.Scout(),true);
+            Entry(AbilityExamples.Hook(),true);
+            Entry(AbilityExamples.Mirror(),true);
             if(book.Saved.Count>0)Caption(collection,"내 능력");
             foreach(var s in book.Saved)Entry(book.Playable(s));
             Caption(collection,"기본 마법");

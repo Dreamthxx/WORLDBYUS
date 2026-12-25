@@ -19,6 +19,7 @@ public sealed class PrimitiveProbe:MonoBehaviour
     Construct body;
     Boxsand.Environment.RangeGate gate;
     Vector3 origin;
+    bool pulled;
     void Start(){
         Time.captureFramerate=30;
         InputSystem.settings=Instantiate(InputSystem.settings);
@@ -115,6 +116,40 @@ end",Aspect.Wind));start=body.transform.position;
         if(t==82){
             Check(!motor.MoveCaptured&&!motor.ViewAnchor.HasValue&&gate.Opponent.motionSource==null,"Lua enemy control released");
             gate.ToggleDuel();
+            world.Clear();Run(AbilityExamples.Mirror());shots=world.Launched;
+        }
+        if(t==86){
+            var avatar=Array.Find(world.GetComponentsInChildren<Transform>(),p=>p.name=="Lua player skin");
+            Check(avatar&&avatar.GetComponentsInChildren<MeshRenderer>().Length>3&&
+                Array.Exists(avatar.GetComponentsInChildren<Transform>(),p=>p.name=="Wrist R")&&
+                !avatar.GetComponentInChildren<PlayerMotor>()&&!avatar.GetComponentInChildren<Collider>(),"player visual isolation");
+            var s=AbilityExamples.Make("발사","발사","active","function on_cast() bolt(0,2,0,0,0,1,16,0.1,1,'Wind') end",Aspect.Wind);
+            AbilityTrial.Run(s).Approve(s);motor.Vitals.Refill();
+            Check(world.CastScript(s,Vector3.up,Vector3.forward,Vector3.forward*8,1)&&
+                !world.CastScript(s,Vector3.up,Vector3.forward,Vector3.forward*8,1),"allow first shot only");
+        }
+        if(t==91){
+            Check(world.Launched==shots+2,"one Lua shot and one replay "+(world.Launched-shots));
+            var rune=new SpellRecipe("기본");rune.Add(Rune.Bolt);
+            world.Cast(rune,motor.transform.position+Vector3.up,Vector3.forward,Vector3.forward*8);
+        }
+        if(t==103){
+            Check(world.Launched==shots+4,"one rune shot and one replay "+(world.Launched-shots));
+            world.Clear();gate.ToggleDuel();
+        }
+        if(t==108){
+            var s=AbilityExamples.Hook();var trial=AbilityTrial.Run(s);
+            Check(trial.result.pullDistance>.1f,"simulated pull "+trial.result.pullDistance);
+            trial.Approve(s);motor.Vitals.Refill();
+            origin=motor.transform.position+Vector3.up;
+            start=gate.Opponent.transform.position;
+            var aim=start+Vector3.up*.74f;
+            Check(world.CastScript(s,origin,(aim-origin).normalized,aim,1),"launch hook "+(start-origin));
+        }
+        if(t>108&&gate.Opponent.motionSource!=null)pulled=true;
+        if(t==166){
+            Check(pulled&&Vector3.Distance(gate.Opponent.transform.position,origin)<Vector3.Distance(start,origin)-1,"pull struck actor "+(gate.Opponent.transform.position-start));
+            world.Clear();gate.ToggleDuel();
             InputSystem.RemoveDevice(keys);InputSystem.RemoveDevice(mouse);
             Debug.Log("ABILITY_CHECK primitives passed");UnityEditor.EditorApplication.Exit(0);
         }

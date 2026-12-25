@@ -15,7 +15,8 @@ namespace Boxsand.Magic
         internal void Attach(IAbilityWorld host)=>world=host;
         readonly List<Timer> timers=new(8);
         readonly Dictionary<int,DynValue> impacts=new();
-        readonly DynValue[] args=new DynValue[5];
+        readonly DynValue[] args=new DynValue[6];
+        internal IEnumerable<string> RegisteredNames=>api.Keys;
         internal AbilityReport metrics=new();
         readonly DynValue init;
         readonly string compiled;
@@ -34,7 +35,7 @@ namespace Boxsand.Magic
         bool executing;
         DynValue update;
         System.Random random;
-        struct Timer { internal DynValue fn; internal float next,interval; internal int left; }
+        struct Timer { internal DynValue fn; internal float next,interval; internal int left; internal bool reaction; }
 
         static Exception Fault(string text)=>new InvalidOperationException(text);
         static void CheckSource(string code)
@@ -65,12 +66,12 @@ namespace Boxsand.Magic
             recipe=source; world=host; random=new System.Random(seed);
             CheckSource(source.lua);
             vm=new Script(CoreModules.None);
-            Register();RegisterDesign();RegisterSystems();RegisterPrimitives();RegisterActors();
+            Register();RegisterDesign();RegisterSystems();RegisterPrimitives();RegisterActors();RegisterEvents();
             // One reusable coroutine per cast. Every resume has a VM instruction quota,
             // including the top level. Never expose the dispatcher or yield to user code.
             var loop=vm.LoadString(@"local wait=...
-                local f,a,b,c,d=wait()
-                while true do f(a,b,c,d) f,a,b,c,d=wait() end");
+                local f,a,b,c,d,e=wait()
+                while true do f(a,b,c,d,e) f,a,b,c,d,e=wait() end");
             runner=vm.CreateCoroutine(loop).Coroutine;
             runner.AutoYieldCounter=3500;
             runner.Resume(DynValue.NewCallback((_,a)=>DynValue.NewYieldReq(Array.Empty<DynValue>())));
@@ -100,6 +101,8 @@ namespace Boxsand.Magic
             Call(init);
             if(vm.Globals.Get("on_cast").Type!=DataType.Function)throw Fault("function on_cast() 필요");
             update=vm.Globals.Get("on_tick");
+            onSpell=vm.Globals.Get("on_spell");onEffect=vm.Globals.Get("on_effect");
+            pending=head=reactionShots=0;reaction=false;current=default;
         }
 
         internal void Begin(Vector3 at,Vector3 direction,Vector3 destination,float charged=1)
@@ -115,27 +118,33 @@ namespace Boxsand.Magic
 
         static DynValue N(float x)=>DynValue.NewNumber(x);
         static DynValue Triple(Vector3 p)=>DynValue.NewTuple(N(p.x),N(p.y),N(p.z));
-        void Call(DynValue fn,float a=0,float b=0,float c=0,float d=0)
+        void Call(DynValue fn,float a=0,float b=0,float c=0,float d=0,int target=0)
         {
             if(fn==null||fn.IsNil()||stopping||ended)return;
             if(fn.Type!=DataType.Function||++metrics.events>360||++callbacks>20)throw Fault("콜백 한도 초과");
-            args[0]=fn;args[1]=N(a);args[2]=N(b);args[3]=N(c);args[4]=N(d);
+            args[0]=fn;args[1]=N(a);args[2]=N(b);args[3]=N(c);args[4]=N(d);args[5]=target==0?DynValue.Nil:N(target);
             runner.Resume(args);
             if(runner.State!=CoroutineState.Suspended)throw Fault("Lua 명령 한도 초과");
         }
 
         internal void Signal(string name)=>Call(vm.Globals.Get(name));
-        internal void Hit(int id,Vector3 at,bool expired,bool keep=false)
+        string contactKind;
+        Vector3 contactNormal;
+        int contactTarget;
+        internal void Hit(int id,Vector3 at,bool expired,bool keep=false,int target=0,string kind="world",Vector3 normal=default)
         {
             if(ended||!impacts.TryGetValue(id,out var fn))return;
             if(keep&&!expired)impacts[id]=DynValue.Nil;
             else impacts.Remove(id);
             var p=at-offset;
-            Call(expired?vm.Globals.Get("on_expire"):fn,p.x,p.y,p.z,id);
+            contactKind=expired?null:kind;contactNormal=normal;contactTarget=target;
+            reaction=(reactionShots&(1<<id))!=0;
+            try{Call(expired?vm.Globals.Get("on_expire"):fn,p.x,p.y,p.z,id,target);}
+            finally{reaction=false;contactKind=null;contactTarget=0;}
         }
         internal void Forget(int id)=>impacts.Remove(id);
         internal bool Done => stopping || ended || age>=Lifetime || (timers.Count==0 && impacts.Count==0 &&
-            !watches && update.IsNil() && vm.Globals.Get("on_hurt").IsNil() && vm.Globals.Get("on_signal").IsNil() &&
+            !Listening && !watches && update.IsNil() && vm.Globals.Get("on_hurt").IsNil() && vm.Globals.Get("on_signal").IsNil() &&
             vm.Globals.Get("on_move").IsNil() && age>=tick);
         internal void Advance()
         {
@@ -148,14 +157,18 @@ namespace Boxsand.Magic
                 if(t.next>age+.0001f)continue;
                 if(--t.left==0)timers.RemoveAt(i);
                 else { t.next+=t.interval; timers[i]=t; }
-                Call(t.fn,age,t.left);
+                reaction=t.reaction;
+                try{Call(t.fn,age,t.left);}finally{reaction=false;}
             }
+            if(pending!=0)Deliver();
             DispatchChanges();
             Call(update,Step,age);
         }
         internal void Close(string reason=null)
         {
             if(ended)return;
+            if(inbox!=null)Array.Clear(inbox,0,inbox.Length);
+            pending=0;
             ended=true; error=reason; world.End(this); timers.Clear();impacts.Clear();
         }
 
@@ -204,7 +217,7 @@ namespace Boxsand.Magic
             int i=repeat?2:1;
             if(timers.Count>=24||interval*count+age>Lifetime+.001f||i>=a.Count||a[i].Type!=DataType.Function)
                 throw Fault("예약 한도 24개 · 시전 후 15초 이내 · 함수 필요");
-            timers.Add(new Timer{next=age+interval,interval=interval,left=count,fn=a[i]});
+            timers.Add(new Timer{next=age+interval,interval=interval,left=count,fn=a[i],reaction=Responding});
             return DynValue.Nil;
         }
 
@@ -224,6 +237,7 @@ namespace Boxsand.Magic
                 if(c.op==Op.Spawn){live[c.id]=true;tracked=c.id;}
                 if(projectile){
                     if(hit!=null&&!hit.IsNil()&&hit.Type!=DataType.Function)throw Fault("충돌 함수 필요");
+                    if(Responding)reactionShots|=1<<c.id;
                     impacts.Add(c.id,hit??vm.Globals.Get("on_hit"));
                 }
             }

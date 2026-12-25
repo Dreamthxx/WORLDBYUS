@@ -24,6 +24,7 @@ namespace Boxsand.Magic
         }
         public Vector2 Reticle { get; private set; }
         public bool OverTarget { get; private set; }
+        internal float RecoverySeconds=>Mathf.Max(0,nextCast-Time.time);
         public float Recovery => Mathf.Clamp01((nextCast - Time.time) / cycle);
         public float ShotAge => Time.time - lastShot;
         Vector3 OriginOffset => transform.localPosition - Vector3.up* motor.Drop;

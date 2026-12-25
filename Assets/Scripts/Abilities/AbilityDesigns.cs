@@ -2,6 +2,71 @@ namespace Boxsand.Magic
 {
     internal static partial class AbilityExamples
     {
+        internal static SpellRecipe Hook()=>Make("황동 갈고리","전방에 갈고리를 쏴 맞은 적을 지면을 따라 끌어옵니다. F로 놓습니다.","active",HookCode,Aspect.Wind);
+        internal const string HookCode=@"-- icon: 29 73 c3 e7 c9 b7 98 7c 3d 29 / 29 53 / 9a dc
+local victim
+function on_cast()
+ local x,y,z=muzzle()
+ local a,b,c=forward()
+ bolt(x,y,z,a,b,c,30,0.24,1,'Wind')
+end
+function on_hit(x,y,z,shot,other)
+ local kind,h=contact()
+ if kind=='actor' and h==other then victim=h else finish() end
+end
+function on_tick(dt,t)
+ if t>3 then finish() return end
+ if not victim then return end
+ local x,y,z=locate(victim)
+ if not x then finish() return end
+ local a,b,c=player()
+ local d=distance(a,0,c,x,0,z)
+ if d<1.6 then velocity(victim,0,0,0) finish() return end
+ local v=min(7,(d-1.4)/dt)
+ velocity(victim,(a-x)*v/d,0,(c-z)*v/d)
+ line(a,b+1,c,x,y,z,0.045,'Sun')
+end
+function on_signal() finish() end";
+
+        internal static SpellRecipe Mirror()=>Make("거울 파수꾼","8초간 곁에서 자세를 따라하는 분신을 만듭니다. 다른 마법의 투사체·광선·타격·폭발을 총 12회까지 재현합니다. F로 해제합니다.","active",MirrorCode,Aspect.Wind);
+        internal const string MirrorCode=@"-- icon: 27 54 83 b4 d7 cd 88 3d 27 / 83 88 / 65 a5
+local h,v
+local count=0
+function design()
+ model(1)
+ skin('player',1)
+end
+function on_cast()
+ local x,y,z=player()
+ local a,b,c=basis(0,1,0,0)
+ h=spawn(x+a*2,y,z+c*2,'decoy',60,8,'Wind',2)
+ v=figure(x+a*2,y,z+c*2,1,8,0)
+ follow(v,h,0,0,0)
+ after(7.95,function() finish() end)
+end
+function on_tick()
+ if stat(h,'alive')==0 then finish() return end
+ local a,b,c=basis(0,0,0,1)
+ rotate(v,0,atan2(a,c)*57.29578,0)
+ local x,y,z=player()
+ local i,j,k=locate(h)
+ if i then velocity(h,(x+c*2-i)*6,(y-j)*6,(z-a*2-k)*6) end
+end
+function on_effect(slot,serial)
+ if count>=12 then return end
+ count=count+1
+ local x,y,z=locate(h)
+ if not x then return end
+ local key,name,kind=event_info()
+ if kind=='strike' or kind=='blast' then
+  replay(x,y+0.7,z)
+ else
+  local a,b,c=aim_from(x,y+1,z)
+  replay(x,y+1,z,a,b,c)
+ end
+end
+function on_signal() remove(h) finish() end";
+
         internal static SpellRecipe Scout()=>Make("망치 척후병","7초간 척후병을 부릅니다. 주변의 움직이는 적에게 접근해 망치를 휘두릅니다.","active",@"
 -- icon: 18 65 a5 f8 b9 9c 6c 49 18 / 58 79 / b8 99 / 74 82 94
 local h

@@ -180,7 +180,7 @@ namespace Boxsand.Magic
             Hits++;
             Chain = ChainLife > 0 ? Chain + 1 : 1;
             lastHit = Time.time;
-            target.Strike(direct);
+            target.Strike(direct,direction);
             effects.Confirm(target.Mobile?point:target.Point, color, direct, target.Mobile,direction);
             Struck?.Invoke(target, direct);
         }

@@ -45,6 +45,7 @@ namespace Boxsand.Frontier
         internal WorldStore store;
         internal WildMatter matter;
         internal Survey survey;
+        internal GoblinRoster goblins;
         internal bool Active=>stream!=null;
         float saveAt,pruneAt,refresh;
         string message;
@@ -74,11 +75,12 @@ namespace Boxsand.Frontier
         }
         public string Status {get;private set;}
         public string Stats {get;private set;}
-        internal void Begin(SpellCaster user,SpellWorld spells,OrbitCamera cameraRig,WorldSlot slot,SurfaceFire fire)
+        internal void Begin(SpellCaster user,SpellWorld spells,OrbitCamera cameraRig,WorldSlot slot,SurfaceFire fire,GoblinStats tuning)
         {
             caster=user;world=spells;orbit=cameraRig;motor=caster.Motor;lens=caster.View;
             home=motor.transform.position;
             store=new WorldStore(slot);
+            goblins=new GoblinRoster(caster,world,orbit,tuning,this);
             if(!stone){
                 stone=new Material(Resources.Load<Shader>("MeadowStone")){enableInstancing=true};
                 stone.SetVector("_DepthEdges",DepthBands.Boundaries);
@@ -100,6 +102,7 @@ namespace Boxsand.Frontier
             bool saved=store.Resume(out var start,r=>{
                 matter.LoadMotion(r);
                 motor.Vitals.Read(r);
+                goblins.Read(r);
             });
             if(!saved)motor.Vitals.Refill();
             bool moved=saved && RecoverPosition(ref start);
@@ -186,12 +189,14 @@ namespace Boxsand.Frontier
             store.Flush(motor.transform.position,w=>{
                 matter.SaveMotion(w);
                 motor.Vitals.Write(w);
+                goblins.Write(w);
             });
             saveAt=Time.unscaledTime+20;
         }
         internal void AbortLoad()
         {
             if(Active)return;
+            goblins?.Clear();goblins=null;
             survey?.Dispose();survey=null;
             matter?.ClearBodies();matter=null;store=null;
             gameObject.SetActive(false);
@@ -199,6 +204,7 @@ namespace Boxsand.Frontier
         internal void End()
         {
             Save();
+            goblins.Clear();goblins=null;
             survey.Dispose();survey=null;
             matter.ClearBodies();
             stream.Dispose();stream=null;
@@ -217,7 +223,7 @@ namespace Boxsand.Frontier
             var offset=Chunk(Cell(motor.transform.position))*N;
             Vector3 delta=-(Vector3)offset*Step;
             store.anchor+=offset;
-            motor.Shift(delta);stream.Shift(delta);world.Shift(delta);
+            motor.Shift(delta);stream.Shift(delta);world.Shift(delta);goblins.Shift(delta);
             matter.Shift(delta);refresh=0;spray.Clear();flames.Clear();orbit.ResetView();
             Physics.SyncTransforms();
         }
@@ -239,6 +245,7 @@ namespace Boxsand.Frontier
             stream.Centre(Chunk(at));stream.Pump();
             motor.WaitingForGround=!stream.Ready(p)||!stream.Ready(p+Vector3.down*2)
                 ||!stream.Ready(p+motor.Travel*.22f);
+            goblins.Stream(p);
             float now=Time.unscaledTime;
             if(now>=pruneAt){stream.Evict();pruneAt=now+1;}
             if(now>=saveAt)Save();
@@ -294,6 +301,7 @@ namespace Boxsand.Frontier
             if(Active)Save();
         }
         void OnDestroy(){
+            goblins?.Clear();
             survey?.Dispose();
             matter?.ClearBodies();
             stream?.Dispose();

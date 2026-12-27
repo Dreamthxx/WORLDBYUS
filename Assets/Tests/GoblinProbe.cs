@@ -12,7 +12,7 @@ public sealed partial class MatterProbe
 {
     int goblinFrame;
     bool hitPause,captureDuel,portraits;
-    GoblinDuel duel;
+    GoblinAgent duel;
     SpellWorld spells;
     LabControls controls;
     GameObject cover;

@@ -30,17 +30,28 @@ namespace Boxsand
         VisualElement healthFill,staminaFill,flightFill,flightLine;
         Label resourceDetails;
         int lastStamina=-1,lastFlight=-1;
-        VisualElement enemyPlate,healthLine;
+        VisualElement healthLine;
         const float EnemyWidth=68,EnemyHeight=6;
         const float EnemyDuration=1.6f,EnemyFade=.35f;
-        float hideEnemyAt;
-        GoblinDuel shownEnemy;
-        HealthBar life,enemyLife;
-        bool enemyShown;
+        HealthBar life;
+        sealed class EnemyBar
+        {
+            internal GoblinAgent actor;
+            internal readonly VisualElement plate;
+            internal readonly HealthBar life;
+            internal bool visible;
+            internal float until,y;
+            internal EnemyBar(VisualElement plate,VisualElement fill,VisualElement loss)
+            {
+                this.plate=plate;
+                plate.style.width=EnemyWidth;plate.style.height=EnemyHeight;
+                life=new HealthBar(fill,loss);
+            }
+        }
+        readonly System.Collections.Generic.List<EnemyBar> bars=new();
         VisualElement deathScreen;
         internal ScreenInk Ink {get;private set;}
         float deathAt;
-        float displayedBarY;
 
         // The foreground always shows current HP, even on repeated hits.
         sealed class HealthBar
@@ -113,10 +124,8 @@ namespace Boxsand
             resourceDetails=root.Q<Label>("resourceDetails");
             healthLine=root.Q("healthLine");
             life=new HealthBar(healthFill,root.Q("healthLoss"));
-            enemyPlate=root.Q("enemyPlate");
-            enemyPlate.style.width=EnemyWidth;
-            enemyPlate.style.height=EnemyHeight;
-            enemyLife=new HealthBar(root.Q("enemyFill"),root.Q("enemyLoss"));
+            bars.Clear();
+            bars.Add(new EnemyBar(root.Q("enemyPlate"),root.Q("enemyFill"),root.Q("enemyLoss")));
             VitalMark("heartMark",new Color32(241,139,112,255),
                 new(11,20),new(1,10),new(1,5),new(5,2),new(8,2),new(11,5),new(14,2),new(17,2),new(21,5),new(21,10));
             VitalMark("staminaMark",new Color32(185,216,145,255),
@@ -267,21 +276,50 @@ namespace Boxsand
             var v=caster.Motor.Vitals;
             life.Update(v.Health,v.Stats.maxHealth);
             healthLine.EnableInClassList("hurt",life.Fresh);
-            var enemy=gate?gate.Opponent:null;
-            if(shownEnemy!=enemy){
-                shownEnemy=enemy;
-                hideEnemyAt=0;
-                enemyLife.value=-1;
-                if(enemy)enemyLife.Update(enemy.MaxHealth,enemy.MaxHealth);
+            if(!gate)return;
+            var actors=gate.Goblins.Active;
+            // Keep a bar bound to its actor even when an earlier member despawns.
+            foreach(var bar in bars){
+                if(bar.actor&&bar.actor.isActiveAndEnabled)continue;
+                if(bar.visible){bar.visible=false;Display(bar.plate,false);}
+                bar.actor=null;
             }
+            for(int i=0;i<actors.Count;i++){
+                var enemy=actors[i];
+                EnemyBar slot=null;
+                foreach(var bar in bars){
+                    if(bar.actor==enemy){slot=bar;break;}
+                    if(!bar.actor&&slot==null)slot=bar;
+                }
+                if(slot==null){
+                    var plate=new VisualElement{pickingMode=PickingMode.Ignore};
+                    plate.AddToClassList("enemyPlate");
+                    hud.Insert(1,plate);
+                    var loss=Box(plate,"damageLoss");loss.AddToClassList("enemyLoss");
+                    var fill=Box(plate,"resourceFill");fill.AddToClassList("enemyFill");
+                    slot=new EnemyBar(plate,fill,loss);
+                    bars.Add(slot);
+                }
+                if(slot.actor!=enemy){
+                    slot.actor=enemy;slot.until=0;slot.life.value=-1;
+                    slot.life.Update(enemy.Health,enemy.MaxHealth);
+                }
+                DrawEnemy(slot,size);
+            }
+        }
+        void DrawEnemy(EnemyBar bar,Vector2 size)
+        {
+            var enemy=bar.actor;
+            var enemyLife=bar.life;
+            var enemyPlate=bar.plate;
             bool show=false;
             if(enemy){
-                if(enemy.Health<enemyLife.value)hideEnemyAt=Time.time+EnemyDuration;
-                else if(enemy.Health>=enemy.MaxHealth)hideEnemyAt=0;
+                if(enemy.Health<enemyLife.value)bar.until=Time.time+EnemyDuration;
+                else if(enemy.Health>=enemy.MaxHealth)bar.until=0;
                 enemyLife.Update(enemy.Health,enemy.MaxHealth);
             }
             // Idle enemies require no projection or occlusion query.
-            float remaining=hideEnemyAt-Time.time;
+            float remaining=bar.until-Time.time;
             if(enemy&&enemy.Health>0&&remaining>0){
                 var view=caster.View;
                 var pos=view.WorldToViewportPoint(enemy.BarAnchor);
@@ -293,14 +331,14 @@ namespace Boxsand
                     float aimY=(1-reticle.y/Screen.height)*size.y;
                     if(Mathf.Abs(x-reticle.x*size.x/Screen.width)<EnemyWidth*.5f+24&&y>aimY-26&&y<aimY+EnemyHeight+22)
                         y=aimY-26;
-                    if(!enemyShown||Mathf.Abs(y-displayedBarY)>110)displayedBarY=y;
-                    else displayedBarY=Mathf.Lerp(displayedBarY,y,1-Mathf.Exp(-Time.unscaledDeltaTime*23));
+                    if(!bar.visible||Mathf.Abs(y-bar.y)>110)bar.y=y;
+                    else bar.y=Mathf.Lerp(bar.y,y,1-Mathf.Exp(-Time.unscaledDeltaTime*23));
                     float left=Mathf.Clamp(x-EnemyWidth*.5f,0,Mathf.Max(0,size.x-EnemyWidth));
-                    enemyPlate.style.translate=new Translate(Mathf.Round(left),Mathf.Round(Mathf.Max(0,displayedBarY-EnemyHeight)));
+                    enemyPlate.style.translate=new Translate(Mathf.Round(left),Mathf.Round(Mathf.Max(0,bar.y-EnemyHeight)));
                     enemyPlate.style.opacity=(enemyLife.Fresh?.96f:.76f)*Mathf.SmoothStep(0,1,remaining/EnemyFade);
                 }
             }
-            if(show!=enemyShown){enemyShown=show;Display(enemyPlate,show);}
+            if(show!=bar.visible){bar.visible=show;Display(enemyPlate,show);}
         }
 
         void DrawVitals()
@@ -328,8 +366,8 @@ namespace Boxsand
 
         internal bool EndDuel()
         {
-            if(!gate||!gate.Opponent)return false;
-            gate.ToggleDuel();
+            if(!gate||!gate.Practicing)return false;
+            gate.Dismiss();
             return true;
         }
         internal void ReturnToSpawn()
@@ -345,7 +383,7 @@ namespace Boxsand
             deathAt=Time.unscaledTime;
             deathScreen.style.opacity=0;
             root.Q<Label>("deathReason").text=caster.Motor.Vitals.DeathReason;
-            root.Q<Label>("deathKeys").text=gate&&gate.Opponent?"R  다시 시작      F6  대련 종료":"R  다시 시작";
+            root.Q<Label>("deathKeys").text=gate&&gate.Practicing?"R  다시 시작      F6  대련 종료":"R  다시 시작";
         }
 
         void LateUpdate()
@@ -397,22 +435,34 @@ namespace Boxsand
             var vitals=caster.Motor.Vitals;
             bool guideOn=controls.Readouts || now<7;
             Display(guide,guideOn&&!CanMap);
-            Display(duelHint,gate&&!gate.Exploring&&!gate.Inside&&!gate.Opponent);
-            Display(monitor,controls.Readouts||(!CanMap&&(shownEnemy?shownEnemy.Watching:guideOn||now-hitTime<2.7f||gate&&gate.Inside&&now-switchTime<3)));
+            Display(duelHint,gate&&!gate.Exploring&&!gate.Practicing);
+            Display(monitor,controls.Readouts||(!CanMap&&(guideOn||now-hitTime<2.7f||gate&&gate.Inside&&now-switchTime<3)));
             Display(manual,controls.Readouts || world.Stored>0 || book.Current.nodes.Exists(n=>n.rune==Rune.Signal));
             Display(movement,!vitals.Defeated&&(guideOn || caster.Motor.DashReady<1 || !vitals.CanDash));
             Display(equipped,controls.Readouts || now-switchTime<2.8f);
             hits.text = world.Hits.ToString("D2");
-            if(monitor.style.display.value!=DisplayStyle.None)stats.text = gate && gate.Opponent ?
-                gate.Opponent.Watching ? $"고블린 관찰    {gate.Opponent.Label}    Shift + F6  전투    F6  종료" :
-                $"고블린 {shownEnemy.Health}/{shownEnemy.MaxHealth}    {shownEnemy.Label}    내 피격 {shownEnemy.HitsTaken}    F6  종료" :
-                gate && gate.Exploring ? gate.expedition.Stats : gate && gate.Inside ?
-                $"파괴  {gate.Ground.Removed:N0}    연소  {gate.Ground.Burning}    B  수조    R  복원    G  {(book.Experimenting?"내 마법":"실험 슬롯")}" : $"활성  {world.Active} / {world.Limit}";
+            if(monitor.style.display.value!=DisplayStyle.None){
+                stats.text=gate&&gate.Exploring?gate.expedition.Stats:gate&&gate.Inside?
+                    $"파괴  {gate.Ground.Removed:N0}    연소  {gate.Ground.Burning}    B  수조    R  복원    G  {(book.Experimenting?"내 마법":"실험 슬롯")}" : $"활성  {world.Active} / {world.Limit}";
+                if(controls.Readouts&&gate&&gate.Goblins.Count>0){
+                    var roster=gate.Goblins;
+                    string detail=$"고블린  {roster.Count}무리    주변 생존 {roster.Alive}";
+                    int shown=0;
+                    foreach(var a in roster.Active){
+                        if(a.Health<=0)continue;
+                        detail+=$"    {a.RoleName} {a.Health}/{a.MaxHealth} {(a.Watching?"관찰":a.Rallied?"고무·"+a.Label:a.Label)}";
+                        if(++shown==3)detail+="\n";
+                        if(shown==5)break;
+                    }
+                    detail=detail.TrimEnd();
+                    stats.text=gate.Exploring||gate.Inside?stats.text+"\n"+detail:detail;
+                }
+            }
             chainCount.text = $"{world.Chain}   COMBO";
             dashLabel.text = !vitals.CanDash?"기력 부족":caster.Motor.DashReady >= 1 ? "Q   대시" : "회복 중";
             Display(history,controls.Readouts);
             if (controls.Readouts) history.text = world.History + (gate && gate.Exploring?"\nR   시전 정리      P   일시 정지      T   감속":"\nR   초기화      P   일시 정지      T   감속");
-            notice.text = shownEnemy&&shownEnemy.Health==0 ? "승리    R  다시 시작    F6  종료" :
+            notice.text = gate&&gate.Practicing&&gate.Goblins.Alive==0 ? "승리    R  다시 시작    Ctrl + F6  종료" :
                 world.Limited ? "실행 한도 도달    R  초기화" :
                 controls.Paused ? "일시 정지    .  한 프레임    P  재개" :
                 gate && gate.Hint!=null ? gate.Hint :
@@ -443,7 +493,9 @@ namespace Boxsand
             Key("F  /  R","수동 발동  /  초기화");
             Key("Tab","마법 공방");
             Key("T  /  P  /  .","감속  /  정지  /  한 프레임");
-            Key("F6  /  Shift + F6","고블린 소환·종료  /  순찰 관찰");
+            Key("F4  /  Shift + F4","우두머리·주술사 포함 다섯 마리 소환  /  관찰 소환");
+            Key("F6  /  Shift + F6","방패병·척후병·투척병 소환  /  관찰·전투 전환");
+            Key("Alt + F6  /  Ctrl + F6","일반 고블린 세 마리 소환  /  연습장 무리 해제");
             Key("F7  /  M","월드 선택·복귀  /  탐사 지도");
             Key("F3  /  F8","상세 정보·기록  /  캐릭터 윤곽선");
             Key("Esc","마우스 해제 · 클릭으로 복귀");

@@ -61,6 +61,11 @@ namespace Boxsand.Magic
             Audio.Post(cue,level/Mathf.Sqrt(1+delta.sqrMagnitude*.0012f),pan);
         }
 
+        internal void Rite(Vector3 point,bool heal)
+        {
+            At(heal?SpellAudio.Cue.Cast:SpellAudio.Cue.Stone,point,heal?.37f:.68f);
+        }
+
         public void Explosion(Vector3 at,Aspect style,float size)
         {
             Next().Play(at,at,style,size,false);

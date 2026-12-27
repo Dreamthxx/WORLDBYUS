@@ -52,11 +52,11 @@ namespace Boxsand
             if(tick==216)check(Ink.Danger>0,"low health warning");
             if(tick==375)check(!Ink.Focused,"plain beam skips accents");
             if(tick==391)check(Ink.Focused,"blast hit draws focus lines");
-            if(tick==348)check(!enemyShown&&!gate.Opponent.BarVisibleFrom(caster.View.transform.position),"cover occludes goblin health");
-            if(tick==430)check(enemyShown&&enemyPlate.style.opacity.value is >0 and <.76f,
-                $"enemy bar fades after last hit, shown={enemyShown}, alpha={enemyPlate.style.opacity.value:F2}");
-            if(tick==440)check(!enemyShown&&gate.Opponent.Health>0,"wounded goblin bar expires");
-            if(tick==492)check(!enemyShown,"dead goblin has no floating health");
+            if(tick==348)check(!bars[0].visible&&!gate.Opponent.BarVisibleFrom(caster.View.transform.position),"cover occludes goblin health");
+            if(tick==430)check(bars[0].visible&&bars[0].plate.style.opacity.value is >0 and <.76f,
+                $"enemy bar fades after last hit, shown={bars[0].visible}, alpha={bars[0].plate.style.opacity.value:F2}");
+            if(tick==440)check(!bars[0].visible&&gate.Opponent.Health>0,"wounded goblin bar expires");
+            if(tick==492)check(!bars[0].visible,"dead goblin has no floating health");
             if(tick is 30 or 360 or 198){
                 board=RenderTexture.GetTemporary(tick==198?1280:1440,tick==198?720:900,24,RenderTextureFormat.ARGB32);
                 GetComponent<UIDocument>().panelSettings.targetTexture=board;
@@ -79,14 +79,14 @@ namespace Boxsand
                 check(Mathf.Abs(vitals.center.x-slots.center.x)<1&&vitals.yMax<slots.yMin&&vitals.height<=44&&
                     vitals.width<=slots.width&&staminaFill.worldBound.width>100&&flightFill.worldBound.width>100&&
                     staminaFill.worldBound.xMax<flightFill.worldBound.xMin,"two compact rows above spells");
-                check(!enemyShown&&enemyLife.value==100,"no idle overhead health");
+                check(!bars[0].visible&&bars[0].life.value==100,"no idle overhead health");
             }
             if(tick==168)check(life.Fresh&&life.value==40&&root.Q("healthLoss").worldBound.width>healthFill.worldBound.width,"damage holds lost health");
             if(tick==49)check(!equipped.worldBound.Overlaps(root.Q("vitals").worldBound),"spell title clears resource bars");
-            if(tick==375)check(enemyShown&&enemyLife.Fresh&&enemyLife.value==86&&
-                enemyPlate.worldBound.width<=70&&enemyPlate.worldBound.height<=7&&enemyPlate.style.opacity.value<1&&
+            if(tick==375)check(bars[0].visible&&bars[0].life.Fresh&&bars[0].life.value==86&&
+                bars[0].plate.worldBound.width<=70&&bars[0].plate.worldBound.height<=7&&bars[0].plate.style.opacity.value<1&&
                 root.Q("enemyLoss").worldBound.width>root.Q("enemyFill").worldBound.width&&
-                enemyPlate.resolvedStyle.borderTopWidth==0&&healthFill.parent.resolvedStyle.borderLeftWidth==0,
+                bars[0].plate.resolvedStyle.borderTopWidth==0&&healthFill.parent.resolvedStyle.borderLeftWidth==0,
                 "borderless bars and yellow damage trail");
             if(tick is 170 or 441 or 218){
                 GetComponent<UIDocument>().panelSettings.targetTexture=null;

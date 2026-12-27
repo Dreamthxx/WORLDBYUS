@@ -2,9 +2,9 @@
     <Style src="Workshop.uss" />
     <ui:VisualElement name="interface">
         <ui:VisualElement name="hud">
-            <ui:VisualElement name="enemyPlate" picking-mode="Ignore">
-                <ui:VisualElement name="enemyLoss" class="damageLoss"/>
-                <ui:VisualElement name="enemyFill" class="resourceFill"/>
+            <ui:VisualElement name="enemyPlate" class="enemyPlate" picking-mode="Ignore">
+                <ui:VisualElement name="enemyLoss" class="damageLoss enemyLoss"/>
+                <ui:VisualElement name="enemyFill" class="resourceFill enemyFill"/>
             </ui:VisualElement>
             <ui:VisualElement name="monitor">
                 <ui:VisualElement class="horizontal">

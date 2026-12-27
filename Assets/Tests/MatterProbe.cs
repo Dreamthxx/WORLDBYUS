@@ -29,7 +29,9 @@ public sealed partial class MatterProbe:MonoBehaviour
         if(!Application.isBatchMode){enabled=false;return;}
         Time.captureFramerate=30;
         UnityEngine.Random.InitState(5319);
-        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinOnly")>=0)BeginGoblinTrial();
+        if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinLeaders")>=0)packTrial=LeaderTrial();
+        else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinPack")>=0)packTrial=PackTrial();
+        else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinOnly")>=0)BeginGoblinTrial();
         else BeginMatter();
     }
     void BeginMatter()
@@ -186,6 +188,11 @@ public sealed partial class MatterProbe:MonoBehaviour
     void LateUpdate()
     {
         try{
+        if(packTrial!=null){
+            frame++;
+            if(packTrial.MoveNext())return;
+            Debug.Log("MAT PACK DONE errors="+errors);enabled=false;EditorApplication.Exit(errors);return;
+        }
         if(duel||trialKeys!=null){
             if(!GoblinTrial())return;
             Debug.Log("MAT GOBLIN DONE errors="+errors);enabled=false;EditorApplication.Exit(errors);return;

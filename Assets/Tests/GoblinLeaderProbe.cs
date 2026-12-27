@@ -1,0 +1,197 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.IO;
+using System.Linq;
+using Boxsand;
+using Boxsand.Environment;
+using Boxsand.Frontier;
+using Boxsand.Magic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using static Boxsand.GoblinMove;
+using static UnityEngine.Vector3;
+
+public sealed partial class MatterProbe
+{
+    IEnumerator LeaderTrial()
+    {
+        portal=FindFirstObjectByType<RangeGate>();
+        walker=FindFirstObjectByType<PlayerMotor>();
+        spells=FindFirstObjectByType<SpellWorld>();
+        FindFirstObjectByType<LabControls>().HitPause=false;
+        TrialKeyboard();
+        var orbit=FindFirstObjectByType<OrbitCamera>();
+        orbit.FreeAim=false;
+        var start=new Vector3(0,.05f,-5.4f);
+        walker.Relocate(start);
+        yield return null;
+        orbit.ResetView(17,-12);
+        InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.LeftShift,Key.F4));
+        yield return null;
+        InputSystem.QueueStateEvent(trialKeys,new KeyboardState());
+        var team=portal.Goblins.Active;
+        Check(team.Count==5&&team.All(a=>a.Watching),"F4 observation "+portal.Hint);
+        if(team.Count!=5)yield break;
+        var chief=team.Single(a=>a.Role==GoblinRole.Chief);
+        var mage=team.Single(a=>a.Role==GoblinRole.Shaman);
+        Check(chief.Health==240&&mage.Health==92&&chief.GetComponent<CharacterController>().bounds.size.y>1.6f,
+            "leader stats and collider size");
+        var rig=chief.Rig;
+        float span=Distance(rig.arms[0].position,rig.arms[1].position);
+        Check(span>.74f&&chief.GetComponent<CharacterController>().bounds.size.x>.97f,
+            "broad chief shoulders and body "+span);
+        void Reset(bool shaman,bool leader,float distance=5){
+            spells.Clear();walker.Relocate(start);
+            for(int i=0;i<team.Count;i++){
+                var a=team[i];
+                a.Watch(true);
+                Place(a,new Vector3(-7,.035f,i*1.8f-4));
+            }
+            void Enable(GoblinAgent a,Vector3 pos){
+                Place(a,pos);a.transform.rotation=Quaternion.LookRotation(-forward);
+                a.Watch(false);
+            }
+            if(shaman)Enable(mage,start+forward*6);
+            if(leader)Enable(chief,start+forward*distance+(shaman?right*2:zero));
+        }
+        Reset(false,true);
+        for(int i=0;i<80&&chief.Move!=Charge;i++)yield return null;
+        Check(chief.Move==Charge,"chief signals a rush");
+        walker.Relocate(start+right*3.5f);
+        for(int i=0;i<49;i++)yield return null;
+        Check(chief.HitsTaken==0&&Mathf.Abs(chief.transform.position.x)<.1f,"fixed heading leaves a dodge window");
+        Reset(false,true);
+        for(int i=0;i<83;i++)yield return null;
+        Check(chief.HitsTaken==1&&walker.Vitals.Health==79,"single rush impact "+walker.Vitals.Health);
+        Reset(false,true);
+        for(int i=0;i<80&&chief.Move!=Charge;i++)yield return null;
+        var bystander=team.Single(a=>a.Role==GoblinRole.Shield);
+        Place(bystander,start+forward*2);
+        for(int i=0;i<49;i++)yield return null;
+        Check(bystander.Health==109&&walker.Vitals.Health==100,"charge stops at first ally "+bystander.Health);
+        Reset(false,true,1.55f);
+        int braced=0;
+        float slip=0;
+        for(int i=0;i<77;i++){
+            yield return null;
+            if(chief.Move!=Maul)continue;
+            float age=Member<float>(chief,"age");
+            if(age<.4f||age>.96f)continue;
+            braced++;
+            slip=Mathf.Max(slip,Distance(rig.hands[0].position,rig.club.TransformPoint(down*.16f)));
+        }
+        Check(braced>10&&slip<.02f,"hammer stays in both hands "+braced+" frames slip "+slip);
+        Check(chief.HitsTaken==1&&walker.Vitals.Health==70,"swept hammer head "+walker.Vitals.Health);
+        Reset(true,false);
+        for(int i=0;i<65&&mage.Move!=Thorns;i++)yield return null;
+        Check(mage.Move==Thorns&&Distance(mage.Mark,start)<.25f,"ground mark under player");
+        walker.Relocate(start+right*2.4f);
+        for(int i=0;i<39;i++)yield return null;
+        Check(walker.Vitals.Health==100,"ground mark does not track movement");
+        Reset(true,false);
+        for(int i=0;i<74;i++)yield return null;
+        Check(mage.HitsTaken==1&&walker.Vitals.Health==84,"thorn hit once "+walker.Vitals.Health);
+        Reset(true,false);
+        for(int i=0;i<65&&mage.Move!=Thorns;i++)yield return null;
+        Shoot(mage,1);
+        for(int i=0;i<38;i++)yield return null;
+        Check(walker.Vitals.Health==100&&mage.Health==78,"interrupt cancels eruption");
+        Reset(true,false);
+        for(int i=0;i<65&&mage.Move!=Thorns;i++)yield return null;
+        var barrier=new GameObject("Raised cover");
+        barrier.transform.position=start+forward*3+up;
+        barrier.AddComponent<BoxCollider>().size=new Vector3(3,2,.32f);
+        Physics.SyncTransforms();
+        for(int i=0;i<40;i++)yield return null;
+        Check(walker.Vitals.Health==100,"new wall breaks ground spell");
+        barrier.SetActive(false);Destroy(barrier);
+        Reset(true,false);
+        for(int i=0;i<65&&mage.Move!=Thorns;i++)yield return null;
+        walker.Relocate(start+right*3);
+        Place(bystander,start+right*.65f);
+        for(int i=0;i<38;i++)yield return null;
+        Check(bystander.Health==114&&walker.Vitals.Health==100,"roots hit a crossing ally "+bystander.Health);
+        Reset(true,true,3.2f);
+        Shoot(chief,3);
+        for(int i=0;i<60&&mage.Move!=Mend;i++)yield return null;
+        Check(mage.Move==Mend,"shaman responds to wounded ally");
+        for(int i=0;i<34;i++)yield return null;
+        Check(chief.Health==226,"mend restores 28 HP "+chief.Health);
+        portal.Dismiss();
+        var library=new WorldLibrary(Path.Combine(Application.temporaryCachePath,"GoblinLeaders"));
+        var slot=library.Create("다섯 고블린",1957);
+        portal.EnterWorld(slot);
+        for(int i=0;i<300&&(walker.WaitingForGround||i<55);i++)yield return null;
+        orbit.ResetView(17,-12);
+        InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.F4));
+        yield return null;
+        InputSystem.QueueStateEvent(trialKeys,new KeyboardState());
+        team=portal.Goblins.Active;
+        Check(team.Count==5&&team.All(a=>!a.Watching),"direct F4 in open world");
+        if(team.Count!=5){portal.LeaveWorld();library.Delete(slot);yield break;}
+        chief=team.Single(a=>a.Role==GoblinRole.Chief);
+        mage=team.Single(a=>a.Role==GoblinRole.Shaman);
+        var focus=chief.transform.position;
+        var point=walker.transform.position;
+        var look=point+up*.95f+forward*2.45f;
+        bool frames=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-leaderFrames")>=0;
+        bool rally=false,roots=false;
+        for(int i=0;i<225;i++){
+            yield return null;
+            walker.Vitals.Heal(100);
+            if(i==3){
+                Shot("GoblinLeaders",focus+new Vector3(3,1.5f,-5.9f),focus+up*.9f,34);
+                Shot("GoblinLeadersSide",focus+new Vector3(-3.6f,1.72f,-5.5f),focus+up*.96f,35);
+            }
+            if(frames&&i%2==0)Shot("GoblinRally"+i.ToString("D3"),look+new Vector3(8,5,-6),look,43);
+            rally|=team.Any(a=>a.Rallied);roots|=mage.Move==Thorns;
+            if(i==80){
+                var p=mage.transform.position;
+                Shot("GoblinShaman",p+mage.transform.TransformDirection(-1.55f,1.35f,3.85f),p+up*.99f,37);
+            }
+        }
+        Check(rally&&roots,$"full squad rallies {rally} and casts {roots}");
+        portal.expedition.Save();
+        portal.LeaveWorld();
+        portal.EnterWorld(slot);
+        for(int i=0;i<300&&portal.Goblins.Active.Count<5;i++)yield return null;
+        team=portal.Goblins.Active;
+        Check(team.Count==5&&team.Select(a=>a.Role).Distinct().Count()==5&&team.Any(a=>a.Role==GoblinRole.Chief)
+            &&team.Any(a=>a.Role==GoblinRole.Shaman),"five roles persist across re-entry");
+        chief=team.Single(a=>a.Role==GoblinRole.Chief);
+        mage=team.Single(a=>a.Role==GoblinRole.Shaman);
+        if(frames){
+            // A separate still of the two specialists, taken after the live fight.
+            foreach(var a in team)a.Watch(true);
+            for(int i=0;i<45;i++)yield return null;
+            var center=point+forward*3;
+            for(int i=0;i<team.Count;i++){
+                var a=team[i];
+                var spot=center+(a==chief?right*1.13f:a==mage?-right*1.12f:right*(6+i));
+                if(Physics.Raycast(spot+up*2,down,out var ground,5,1,QueryTriggerInteraction.Ignore))
+                    spot=ground.point+up*.04f;
+                Place(a,spot);a.transform.rotation=Quaternion.Euler(0,a==chief?195:163,0);
+                a.Watch(true);
+            }
+            for(int i=0;i<11;i++)yield return null;
+            Shot("GoblinDuo",center+new Vector3(.1f,1.5f,-4.8f),center+up*1.02f,33);
+        }
+        portal.LeaveWorld();library.Delete(slot);InputSystem.RemoveDevice(trialKeys);
+        using var bytes=new MemoryStream();
+        using var w=new BinaryWriter(bytes);
+        w.Write(0x47424C02);w.Write(1);
+        for(int i=1;i<=3;i++){
+            for(int k=0;k<7;k++)w.Write(0f);
+            w.Write(i==2?0:48);w.Write(false);w.Write((byte)i);
+        }
+        bytes.Position=0;
+        using var r=new BinaryReader(bytes);
+        portal.Goblins.Read(r);
+        var oldPack=Member<System.Collections.Generic.List<GoblinPack>>(portal.Goblins,"packs")[0];
+        Check(oldPack.members.Length==3&&oldPack.members[1].hp==0&&oldPack.members[2].role==GoblinRole.Slinger,
+            "fixed-size mixed pack save compatibility");
+        portal.Goblins.Clear();
+    }
+}
+#endif

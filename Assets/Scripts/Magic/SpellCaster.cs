@@ -39,12 +39,17 @@ namespace Boxsand.Magic
 
         public void Cancel() => queued = null;
 
-        public void Aim()
+        internal Ray ReticleRay()
         {
             var mouse = UnityEngine.InputSystem.Mouse.current;
             Reticle = orbit.FreeAim && !orbit.Precision && mouse != null
                 ? mouse.position.ReadValue() : new Vector2(Screen.width*.5f, Screen.height*.5f);
-            var ray = view.ScreenPointToRay(Reticle);
+            return view.ScreenPointToRay(Reticle);
+        }
+
+        public void Aim()
+        {
+            var ray = ReticleRay();
             OverTarget = false;
             aim = ray.GetPoint(world.Exploring?24:55);
             if (!Physics.Raycast(ray, out var hit, world.Exploring?52:90, world.SpellMask, QueryTriggerInteraction.Ignore)) return;

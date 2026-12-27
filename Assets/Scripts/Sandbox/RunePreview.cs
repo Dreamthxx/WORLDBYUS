@@ -1,11 +1,17 @@
-using UnityEngine;
-using UnityEngine.UIElements;
 using Boxsand.Magic;
 
 namespace Boxsand
 {
     public sealed partial class SpellWorkshop
     {
+        static readonly string[] Names = {
+            "시전", "투사체", "마법 영역", "폭발", "광선", "순간이동",
+            "적중할 때", "소멸할 때", "시간 경과", "주기마다", "마법 진입", "수동 발동", "다른 마법 시전", "반사될 때", "표적 접근", "이동할 때",
+            "부채꼴", "확률", "횟수 조건", "지연", "반복", "마법 호출", "메아리", "복제", "흡수", "방출", "시간 정지",
+            "역반사", "소거", "효과 주입", "인력", "증폭", "자기 호출", "표적 조준", "물 생성", "구조물", "물질 생성", "물리 조작", "환경 감지"
+        };
+        static string Name(Rune r) => Names[(int)r];
+
         static string RuneSummary(SpellRecipe spell)=>spell.key switch{
             "starter-comet"=>"적중한 곳이 폭발하고 빛의 파편 일곱 개가 사방으로 흩어집니다.",
             "starter-mirror"=>"거울을 통과한 탄이 원래 궤도를 유지하며 좌우로 두 발을 더 만듭니다.",

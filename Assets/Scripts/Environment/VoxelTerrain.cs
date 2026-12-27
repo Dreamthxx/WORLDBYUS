@@ -34,7 +34,6 @@ namespace Boxsand.Environment
         internal bool TouchesFire(Vector3 feet)=>fire.Touches(feet);
         public int Pending => pending.Count+blasts.Count;
         public int Rebuilds { get; private set; }
-        public int RockCount => debris.Active;
 
         internal WorldAcoustics Sound {get;private set;}
         internal Layer ImpactLayer(Vector3 point,Vector3 normal)

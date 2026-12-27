@@ -91,7 +91,7 @@ namespace Boxsand.Frontier
         internal int Remote=>remote.Count;
         int waterCursor;
         readonly int workers=Math.Clamp(System.Environment.ProcessorCount/2,1,3);
-        bool pendingChanges;
+        bool queueDirty;
         internal int Revision {get;private set;}
         Vector3Int focus;
         internal int Count=>chunks.Count;
@@ -106,7 +106,7 @@ namespace Boxsand.Frontier
             var lo=Chunk(point-Vector3Int.one);var hi=Chunk(point+Vector3Int.one);
             for(int x=lo.x;x<=hi.x;x++)for(int y=lo.y;y<=hi.y;y++)for(int z=lo.z;z<=hi.z;z++)
                 if(chunks.TryGetValue(new Vector3Int(x,y,z),out var slot)){
-                    slot.dirty=true;slot.solid|=solid;pendingChanges=true;
+                    slot.dirty=true;slot.solid|=solid;queueDirty=true;
                 }
         }
         internal void Shift(Vector3 delta)
@@ -126,7 +126,7 @@ namespace Boxsand.Frontier
         internal void Centre(Vector3Int here)
         {
             if(chunks.Count!=0 && here==focus)return;
-            focus=here;sunDirty=true;pendingChanges=true;
+            focus=here;sunDirty=true;queueDirty=true;
             remove.Clear();
             const int reach=4,height=3,limit=23;
             foreach(var id in chunks.Keys)if(StreamDistance2(id-here)>limit)remove.Add(id);
@@ -170,14 +170,12 @@ namespace Boxsand.Frontier
         }
         internal void Pump()
         {
-            // Once all requested meshes are up to date, no queue scan is needed.
-            if(!pendingChanges&&busy.Count==0&&Pending==0)return;
-            pendingChanges=false;
             int applied=0;
             for(int i=busy.Count-1;i>=0 && applied<5;i--)
             {
                 var s=busy[i];
                 if(!s.task.IsCompleted)continue;
+                queueDirty=true;
                 busy.RemoveAt(i);s.task.GetAwaiter().GetResult();s.task=null;
                 var r=s.input;s.input=null;
                 available.Push(r);
@@ -210,6 +208,10 @@ namespace Boxsand.Frontier
                 }
                 applied++;Revision++;
             }
+            // While all workers are still busy, their next completion will
+            // reopen the queue. Terrain edits and focus changes also wake it.
+            if(!queueDirty)return;
+            queueDirty=false;
             Pending=busy.Count;
             // Reserve a lane for new ground even during continuous liquid updates.
             int nextWater=waterCursor;
@@ -219,9 +221,7 @@ namespace Boxsand.Frontier
                 var slot=order[index];
                 if(!slot.dirty || slot.task!=null || (pass==0)!=(slot.solid))continue;
                 Pending++;
-                if(busy.Count>=workers+1 || (pass==0 && slot.sources==null && busy.Count>=workers)){
-                    pendingChanges=true;continue;
-                }
+                if(busy.Count>=workers+1 || (pass==0 && slot.sources==null && busy.Count>=workers))continue;
                 if(pass==1)nextWater=index+1;
                 var work=available.Count==0?new RockMesh.Request():available.Pop();
                 work.edits.Clear();
@@ -230,7 +230,7 @@ namespace Boxsand.Frontier
                 data.Snapshot(slot.id,work.edits);
                 slot.dirty=slot.solid=false;
                 slot.input=work;
-                slot.task=Task.Run(()=>RockMesh.Bake(work));busy.Add(slot);
+                slot.task=Task.Run(work.bake);busy.Add(slot);
             }
             waterCursor=nextWater;
         }

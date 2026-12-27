@@ -1,20 +1,8 @@
-using System;
-
 namespace Boxsand.Magic
 {
-    public enum RuneGroup { Form, Element, Trigger, Control, Meta }
-
-    public static class RuneDefinition
+    internal static class RuneDefinition
     {
-        public static readonly Rune[] All=(Rune[])Enum.GetValues(typeof(Rune));
-        public static RuneGroup Group(Rune r)=>r switch
-        {
-            Rune.Observe or >=Rune.Hit and <=Rune.OnMove=>RuneGroup.Trigger,
-            Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter=>RuneGroup.Element,
-            <=Rune.Warp=>RuneGroup.Form,
-            >=Rune.Fan and <=Rune.Repeat or Rune.Track or Rune.Recur or Rune.Invoke or Rune.Echo=>RuneGroup.Control,
-            _=>RuneGroup.Meta
-        };
+        internal static bool IsTrigger(Rune kind) => kind is Rune.Observe or >= Rune.Hit and <= Rune.OnMove;
 
         internal static void Initialize(Inscription node,Rune kind)
         {
@@ -37,46 +25,13 @@ namespace Boxsand.Magic
             }
         }
 
-        // A body needs an event between it and its payload. Keep the serialized
-        // tree explicit, even when the workshop inserts the edge in one step.
-        public static Rune Bridge(Inscription parent,Rune child)
-        {
-            if(parent==null || !parent.IsBody || parent.Accepts(child))return Rune.Cast;
-            return child switch
-            {
-                Rune.Capture or Rune.Freeze or Rune.Reflect or Rune.Erase or Rune.Infuse or Rune.Amplify
-                    =>parent.rune==Rune.Field?Rune.Enter:Rune.Cast,
-                Rune.Copy=>parent.rune==Rune.Field?Rune.Enter:Rune.Hit,
-                Rune.Release or Rune.Pull=>parent.rune==Rune.Field?Rune.Pulse:Rune.Cast,
-                Rune.Bolt=>Rune.Delay,
-                _=>parent.rune==Rune.Bolt?Rune.Hit:Rune.Pulse
-            };
-        }
-
-        public static bool CanConnect(SpellRecipe draft,Inscription n,Rune r)
-            =>FitsContext(draft,n,r,null,Rune.Cast);
-
-        // Preview a replacement without modifying the draft or cloning it on every pointer move.
-        public static bool CanReplace(SpellRecipe draft,Inscription edge,Rune proposed)
-        {
-            if(!CanConnect(draft,draft.Find(edge.parent),proposed))return false;
-            if(proposed==edge.rune || edge.rune!=Rune.Enter && proposed!=Rune.Delay)return true;
-            foreach(var node in draft.nodes)
-            {
-                if(node.rune is not (Rune.Copy or Rune.Capture or Rune.Freeze or Rune.Reflect or Rune.Erase
-                    or Rune.Infuse or Rune.Amplify or Rune.Release or Rune.Pull))continue;
-                if(!FitsContext(draft,draft.Find(node.parent),node.rune,edge,proposed))return false;
-            }
-            return true;
-        }
-
-        static bool FitsContext(SpellRecipe draft,Inscription n,Rune r,Inscription edge,Rune proposed)
+        static bool CanConnect(SpellRecipe draft, Inscription n, Rune r)
         {
             if (n == null || !n.Accepts(r)) return false;
             bool incoming = false, body = false, area = false;
             for (var p = n; p != null; p = draft.Find(p.parent))
             {
-                var kind=p==edge?proposed:p.rune;
+                var kind=p.rune;
                 if (kind == Rune.Enter) incoming = true;
                 if (kind==Rune.Delay && draft.Find(p.parent)?.IsBody==true &&
                     r is Rune.Release or Rune.Pull or Rune.Copy) return false;

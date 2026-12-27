@@ -50,7 +50,6 @@ namespace Boxsand.Magic
 
         // Keep the amount of water in existing blueprints when changing its shape.
         public float FloodLitres => Mathf.PI*Mathf.Pow(Mathf.Clamp(radius,.4f,4)/.2f,2)*118*8/255;
-        public bool IsEvent => RuneDefinition.Group(rune)==RuneGroup.Trigger;
         public bool IsBody => rune == Rune.Bolt || rune == Rune.Field;
         public bool IsLeaf => rune is Rune.Blast or Rune.Beam or Rune.Warp or Rune.Invoke or Rune.Echo
             or Rune.Copy or Rune.Capture or Rune.Release or Rune.Freeze or Rune.Reflect or Rune.Erase
@@ -58,7 +57,7 @@ namespace Boxsand.Magic
         public bool Accepts(Rune child)
         {
             if (child == Rune.Cast || IsLeaf) return false;
-            return child == Rune.Delay || IsBody == (RuneDefinition.Group(child)==RuneGroup.Trigger);
+            return child == Rune.Delay || IsBody == RuneDefinition.IsTrigger(child);
         }
     }
 
@@ -70,6 +69,9 @@ namespace Boxsand.Magic
         public string key, title;
         public string lua, prompt, description, mode;
         public int version;
+        internal bool RequiresPress => Scripted || nodes.Exists(n =>
+            n.rune is Rune.Field or Rune.Warp or Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter ||
+            n.motion == PathMode.Orbit);
         public bool Scripted => !string.IsNullOrWhiteSpace(lua);
         [SerializeField] internal AbilityReport report;
         [NonSerialized] internal AbilityReport permit;

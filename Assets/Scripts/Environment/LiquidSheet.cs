@@ -25,12 +25,10 @@ namespace Boxsand.Environment
         ElementSurface.Site[] sites;
         readonly Waterline surface=new();
         Material material;
-        ElementSurface field;
         bool solid;
 
         public void Init(ElementSurface owner,bool rigid)
         {
-            field=owner;
             sites=owner.sites;solid=rigid;
             material=new Material(GetComponent<MeshRenderer>().sharedMaterial){renderQueue=2950};
             material.SetFloat("_DepthWrite",1);

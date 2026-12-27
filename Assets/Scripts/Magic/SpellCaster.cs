@@ -45,8 +45,7 @@ namespace Boxsand.Magic
                 if(recipe.mode=="charge"){charging=recipe;chargeStart=Time.time;return;}
                 heldPower=1;
             }
-            if (!pressed && (Time.time < nextCast || recipe.nodes.Exists(n =>
-                n.rune is Rune.Field or Rune.Warp or Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter || n.motion == PathMode.Orbit))) return;
+            else if (!pressed && (Time.time < nextCast || recipe.RequiresPress)) return;
             queued = recipe;
             queuedUntil = Time.time + .125f;
         }

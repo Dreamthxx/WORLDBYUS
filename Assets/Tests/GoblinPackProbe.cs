@@ -29,6 +29,37 @@ public sealed partial class MatterProbe
         for(int i=0;i<shots;i++)spells.Cast(beam,point-forward*.8f,forward,point);
     }
 
+    void CheckWakeLimit(Vector3 origin, SpellCaster caster, OrbitCamera orbit)
+    {
+        var roster=new GoblinRoster(caster,spells,orbit,new GoblinStats(),portal.expedition);
+        try{
+            // Five saved packs overlap the wake radius. The last pack is farthest.
+            using var data=new MemoryStream();
+            using var w=new BinaryWriter(data);
+            w.Write(0x47424C01);w.Write(5);
+            for(int p=0;p<5;p++)for(int i=-1;i<=1;i++){
+                var point=origin+forward*(2+p*2)+right*(i*1.5f);
+                for(int j=0;j<2;j++){w.Write(point.x);w.Write(point.y);w.Write(point.z);}
+                w.Write(0f);w.Write(80+p);w.Write(true);
+            }
+            data.Position=0;
+            using var r=new BinaryReader(data);
+            roster.Read(r);
+            roster.Stream(origin);
+            Check(roster.Active.Count==12 && roster.Active.All(a=>a.Health<84) && roster.Count==5,
+                "nearest twelve wake, remaining pack stays saved");
+            if(roster.Active.Count!=12)return;
+            Check(roster.Summon(new Ray(origin,down),true)=="주변에 고블린이 너무 많습니다","wake and summon share limit");
+            var kept=roster.Active[3];
+            for(int i=0;i<3;i++)Place(roster.Active[i],origin+right*50+forward*i*2);
+            roster.Shift(zero); // Force the next dormant scan without advancing combat.
+            roster.Stream(origin);
+            Check(roster.Active.Count==12 && roster.Active.Contains(kept) &&
+                roster.Active.Count(a=>a.Health==84&&a.Watching)==3 && roster.Count==5,
+                "free slots wake waiting survivors with health and watch state intact");
+        }finally{roster.Clear();}
+    }
+
     IEnumerator PackTrial()
     {
         portal=FindFirstObjectByType<RangeGate>();
@@ -203,6 +234,7 @@ public sealed partial class MatterProbe
         Shoot(slain,6);
         for(int i=0;i<158;i++)yield return null;
         Check(!slain&&actors.Count==2,"world corpse removed on timer");
+        CheckWakeLimit(walker.transform.position,caster,orbit);
         portal.LeaveWorld();
         portal.EnterWorld(first);
         for(int t=0;t<300&&portal.Goblins.Active.Count!=2;t++)yield return null;

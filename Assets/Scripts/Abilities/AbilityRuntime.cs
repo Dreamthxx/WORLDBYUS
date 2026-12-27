@@ -96,9 +96,9 @@ namespace Boxsand.Magic
             if(cost.steered&&!HasMobileEnemy()){
                 if(!auto)Inform("조종할 수 있는 적이 없습니다");return false;
             }
-            if(cost.deploys&&placements.Count==Capacity){
+            if(cost.deploys&&placements.Count==PlacementLimit){
                 bool full=true;foreach(var p in placements)if(!p.gameObject.activeSelf)full=false;
-                if(full){if(!auto)Inform("설치물 한도 4개");return false;}
+                if(full){if(!auto)Inform($"설치물 한도 {PlacementLimit}개");return false;}
             }
             if(!wizard.Vitals.Spend(cost.stamina)){
                 if(!auto)Inform("기력 부족");

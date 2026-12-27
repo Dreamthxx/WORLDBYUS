@@ -63,6 +63,10 @@ namespace Boxsand
                 var exp=gate.expedition;
                 check(exp.store.map.Seed==1957&&!exp.store.map.Region(0,0).home&&caster.Motor.transform.position.y>13.5f,"procedural dry landing");
                 if(t==12){
+                    const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+                    check(!controls.Readouts && typeof(Expedition).GetField("environmentText",flags).GetValue(exp)==null &&
+                        typeof(Expedition).GetField("statsText",flags).GetValue(exp)==null,
+                        "F3 off skips environment and profiler text while loading");
                     controls.ToggleReadouts();
                     bookmark=caster.Motor.transform.position;
                     exp.survey.TogglePin(new Vector3Int(50,40,50),.1f);

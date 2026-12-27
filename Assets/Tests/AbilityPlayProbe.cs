@@ -62,6 +62,14 @@ public sealed class AbilityPlayProbe : MonoBehaviour
         var reloaded=Book();
         Require(reloaded.Equipped(0).title=="original"&&reloaded.Equipped(3).lua==skill.lua&&
             reloaded.Equipped(3).prompt=="저장 실험"&&reloaded.Equipped(3).report.stamina>0,"both formats restored");
+        var original=reloaded.Current;
+        reloaded.Preview(skill);
+        Require(reloaded.Current==skill,"preview overlays equipped slot");
+        reloaded.EndPreview();
+        Require(reloaded.Current==original,"preview restores equipped slot");
+        var other=reloaded.Equipped(3);
+        Require(reloaded.Equip(other)&&reloaded.Current==other,"equip refreshes occupied slot");
+        Require(reloaded.Remove(other.key)&&reloaded.Equip(original)&&reloaded.Current==original,"delete and re-equip");
         Destroy(reloaded.gameObject);
     }
     void Run(int t)
@@ -82,6 +90,7 @@ public sealed class AbilityPlayProbe : MonoBehaviour
         if(t>=70)t-=45;
         if(t==25){
             var root=doc.rootVisualElement;
+            Require(root.Q("editor").childCount==1 && root.Q("editor")[0].name=="forge","only ability forge mounted");
             Require(root.Q("forge").resolvedStyle.width>100&&root.Q<TextField>("abilityKey").isPasswordField,"prompt / key");
             Require(root.Q<Label>("abilityStatus").text.Contains("검증 완료"),root.Q<Label>("abilityStatus").text);
             var prev=RenderTexture.active;RenderTexture.active=board;

@@ -183,6 +183,9 @@ namespace Boxsand
             robe.RevealBehind(fade);
         }
 
+        // Keep active fights stable. When several saved groups enter range at
+        // once, fill the free slots from the closest ready members first.
+        readonly (GoblinPack pack,int index,float distance)[] waking=new (GoblinPack,int,float)[LocalLimit];
         float scanAt;
         internal void Stream(Vector3 player)
         {
@@ -197,17 +200,31 @@ namespace Boxsand
             }
             if(Time.time<scanAt)return;
             scanAt=Time.time+.25f;
+            int free=LocalLimit-active.Count, count=0;
+            if(free<=0)return;
             for(int p=packs.Count-1;p>=0;p--){
                 var pack=packs[p];
                 bool gone=true;
                 for(int i=0;i<pack.members.Length;i++){
                     var m=pack.members[i];
-                    if(!m.actor&&m.hp>0&&(m.position-player).sqrMagnitude<WakeDistance*WakeDistance&&Ready(m.position))
-                        Activate(pack,i);
-                    if(m.actor||m.hp>0)gone=false;
+                    if(!m.actor&&m.hp<=0)continue;
+                    gone=false;
+                    if(m.actor)continue;
+                    float distance=(m.position-player).sqrMagnitude;
+                    if(distance>=WakeDistance*WakeDistance || (count==free && distance>=waking[count-1].distance)
+                        || !Ready(m.position))continue;
+                    int slot=Mathf.Min(count,free-1);
+                    while(slot>0 && distance<waking[slot-1].distance){
+                        waking[slot]=waking[slot-1];
+                        slot--;
+                    }
+                    waking[slot]=(pack,i,distance);
+                    if(count<free)count++;
                 }
                 if(gone)packs.RemoveAt(p);
             }
+            for(int i=0;i<count;i++)Activate(waking[i].pack,waking[i].index);
+            System.Array.Clear(waking,0,count);
         }
         internal void Shift(Vector3 delta)
         {

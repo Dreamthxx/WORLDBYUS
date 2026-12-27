@@ -98,7 +98,7 @@ namespace Boxsand.Magic
         int noticeSerial;
         int EquippedSlot(SpellRecipe s){
             if(book.Current?.key==s.key)return book.Slot+1;
-            for(int i=0;i<5;i++)if(book.Equipped(i)?.key==s.key)return i+1;
+            for(int i=0;i<SpellBook.SlotCount;i++)if(book.Equipped(i)?.key==s.key)return i+1;
             return 0;
         }
         SkillView IAbilityWorld.Skill(int slot){

@@ -6,7 +6,6 @@ namespace Boxsand.Environment
     public sealed class VoxelChunk : MonoBehaviour
     {
         [SerializeField] int id;
-        public int Id => id;
         MeshFilter surface;
         MeshCollider collision;
         Mesh intact, edited;

@@ -21,7 +21,7 @@ namespace Boxsand
         }
 
         [SerializeField] Environment.RangeGate gate;
-        readonly Tile[] belt = new Tile[5];
+        readonly Tile[] belt = new Tile[SpellBook.SlotCount];
         readonly Popup[] popups = new Popup[8];
         Label equipped,equippedText;
         VisualElement slotCard;
@@ -79,7 +79,8 @@ namespace Boxsand
             }
         }
         float hitTime = -5, switchTime, refresh;
-        bool experimentBar;
+        bool experimentBar, manualSignal;
+        int shownChain = -1, shownHits = -1;
         SpellRecipe displayedSpell;
         int lastSlot = -1, targetSlot;
         static readonly Color ReticleInk = new(.12f,.18f,.22f);
@@ -137,12 +138,11 @@ namespace Boxsand
                 new(2,20),new(5,7),new(22,2),new(19,7),new(9,10),new(18,9),new(15,13),new(7,14),new(13,15),new(10,18));
             root.Q("dashIcon").Add(new SpellGlyph("dash",RuneEtching.Gold,20));
             root.Q("scopeIcon").Add(new SpellGlyph("target",Jade,21));
-            root.Q("brand").Add(new SpellGlyph("mirror",RuneEtching.Gold,36));
             for (int i=0;i<belt.Length;i++)
             {
                 var tile = belt[i] = new Tile();
                 tile.box = Box(root.Q("slots"),"slot");
-                RuneEtching.Plate(tile.box,RuneEtching.Gold,true);
+                RuneEtching.Plate(tile.box);
                 tile.glyph = new SpellGlyph("spark",Color.white,27);
                 tile.box.Add(tile.glyph);
                 Text(tile.box,(i+1).ToString(),"number");
@@ -221,17 +221,13 @@ namespace Boxsand
             Tick(center-Vector2.right,center+Vector2.right,Color.white,2);
         }
 
-        static string Hint(SpellRecipe recipe)
-        {
-            foreach (var n in recipe.nodes)
-                if (n.rune is Rune.Field or Rune.Warp or Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter || n.motion == PathMode.Orbit) return "좌클릭  ·  단발";
-            return "좌클릭  ·  연사";
-        }
+        static string Hint(SpellRecipe recipe) => recipe.RequiresPress ? "좌클릭  ·  단발" : "좌클릭  ·  연사";
 
         void SelectSlot()
         {
             experimentBar=book.Experimenting;
             displayedSpell=book.Current;
+            manualSignal=displayedSpell.nodes.Exists(n=>n.rune==Rune.Signal);
             lastSlot = book.Slot;
             switchTime = Time.unscaledTime;
             var current=displayedSpell;
@@ -239,7 +235,7 @@ namespace Boxsand
             equippedText.text=!string.IsNullOrWhiteSpace(current.description)?current.description:
                 current.Scripted?"Lua로 만든 능력입니다.":RuneSummary(current);
             Display(slotCard,true);slotCard.style.opacity=1;
-            for (int i=0; i<5; i++)
+            for (int i=0; i<belt.Length; i++)
             {
                 bool on = lastSlot == i;
                 var tile = belt[i];
@@ -265,9 +261,9 @@ namespace Boxsand
             };
         }
 
-        readonly VisualElement[] objectBars=new VisualElement[4];
-        readonly HealthBar[] objectFills=new HealthBar[4];
-        readonly Label[] objectValues=new Label[4];
+        readonly VisualElement[] objectBars=new VisualElement[SpellWorld.PlacementLimit];
+        readonly HealthBar[] objectFills=new HealthBar[SpellWorld.PlacementLimit];
+        readonly Label[] objectValues=new Label[SpellWorld.PlacementLimit];
         void DrawConstructs(Vector2 size)
         {
             var view=caster.View;
@@ -449,7 +445,7 @@ namespace Boxsand
                 pop.label.style.scale = new Scale(Vector3.one*(1+.31f*Mathf.Exp(-t*10)));
             }
             var active = belt[book.Slot];
-            float reload=book.Current.Approved?Mathf.Clamp01(world.Remaining(book.Current)/book.Current.permit.cooldown):caster.Recovery;
+            float reload=displayedSpell.Approved?Mathf.Clamp01(world.Remaining(displayedSpell)/displayedSpell.permit.cooldown):caster.Recovery;
             active.fill.style.width = Length.Percent((1-reload)*100);
             active.box.style.scale = new Scale(Vector3.one*(1-.045f*Mathf.Exp(-(now-switchTime)*18)));
             dashBar.style.width = Length.Percent(100*caster.Motor.DashReady);
@@ -469,13 +465,16 @@ namespace Boxsand
             Display(guide,guideOn&&!CanMap);
             Display(duelHint,gate&&!gate.Exploring&&!gate.Inside&&!gate.Practicing);
             Display(monitor,controls.Readouts);
-            Display(manual,controls.Readouts || world.Stored>0 || book.Current.nodes.Exists(n=>n.rune==Rune.Signal));
+            Display(manual,controls.Readouts || world.Stored>0 || manualSignal);
             Display(movement,!vitals.Defeated&&(guideOn || caster.Motor.DashReady<1 || !vitals.CanDash));
-            hits.text = world.Hits.ToString("D2");
-            if(monitor.style.display.value!=DisplayStyle.None){
+            if(controls.Readouts){
+                if(shownHits!=world.Hits){
+                    shownHits=world.Hits;
+                    hits.text=shownHits.ToString("D2");
+                }
                 stats.text=gate&&gate.Exploring?gate.expedition.Stats:gate&&gate.Inside?
                     $"파괴  {gate.Ground.Removed:N0}    연소  {gate.Ground.Burning}    B  수조    R  복원    G  {(book.Experimenting?"내 마법":"실험 슬롯")}" : $"활성  {world.Active} / {world.Limit}";
-                if(controls.Readouts&&gate&&gate.Goblins.Count>0){
+                if(gate&&gate.Goblins.Count>0){
                     var roster=gate.Goblins;
                     string detail=$"고블린  {roster.Count}무리    주변 생존 {roster.Alive}";
                     int shown=0;
@@ -489,7 +488,10 @@ namespace Boxsand
                     stats.text=gate.Exploring||gate.Inside?stats.text+"\n"+detail:detail;
                 }
             }
-            chainCount.text = $"{world.Chain}   COMBO";
+            if(shownChain!=world.Chain){
+                shownChain=world.Chain;
+                chainCount.text=$"{shownChain}   COMBO";
+            }
             dashLabel.text = !vitals.CanDash?"기력 부족":caster.Motor.DashReady >= 1 ? "Q   대시" : "회복 중";
             Display(history,controls.Readouts);
             if (controls.Readouts) history.text = world.AbilityLog + world.History + (gate && gate.Exploring?"\nR   시전 정리      P   일시 정지      T   감속":"\nR   초기화      P   일시 정지      T   감속");

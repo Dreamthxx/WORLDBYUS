@@ -41,8 +41,8 @@ namespace Boxsand.Magic
 
     public sealed partial class SpellWorld
     {
-        const int Capacity=4;
-        readonly List<Construct> placements=new(Capacity);
+        internal const int PlacementLimit=4;
+        readonly List<Construct> placements=new(PlacementLimit);
         readonly Dictionary<(string,Aspect),Mesh> baked=new();
         int nextOwner;
         Material constructMaterial;
@@ -107,7 +107,7 @@ namespace Boxsand.Magic
             Construct obj=null;
             foreach(var item in placements)if(!item.gameObject.activeSelf){obj=item;break;}
             if(!obj){
-                if(placements.Count>=Capacity)throw new System.InvalidOperationException("설치물 한도 4개");
+                if(placements.Count>=PlacementLimit)throw new System.InvalidOperationException($"설치물 한도 {PlacementLimit}개");
                 obj=CreatePlacement();
             }
             obj.dynamics=default;obj.serial=owner.serialId;obj.id=spec.id;obj.form=spec.shape;obj.aspect=spec.aspect;

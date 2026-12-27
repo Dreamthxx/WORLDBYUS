@@ -7,12 +7,14 @@ namespace Boxsand.Magic
 {
     public sealed class SpellBook : MonoBehaviour
     {
+        internal const int SlotCount = 5;
         [SerializeField] SpellCollection examples;
+        readonly SpellRecipe[] equipped = new SpellRecipe[SlotCount];
         [Serializable]
         class Library
         {
             public List<SpellRecipe> saved = new();
-            public string[] slots = new string[5];
+            public string[] slots = new string[SlotCount];
         }
 
         Library library;
@@ -33,6 +35,7 @@ namespace Boxsand.Magic
             if(enabled){ originalSlot=Slot;Slot=0; }
             else Slot=originalSlot;
             Experimenting=enabled;
+            Array.Clear(equipped,0,equipped.Length);
         }
         int trialSlot = -1;
         SpellRecipe trial;
@@ -54,7 +57,12 @@ namespace Boxsand.Magic
         public IReadOnlyList<SpellRecipe> Examples => examples.recipes;
         public IReadOnlyList<SpellRecipe> Saved => library.saved;
         public int Slot { get; set; }
-        public SpellRecipe Equipped(int i) => Experimenting ? Lookup(Experiments[i]) ?? Examples[i] : i == trialSlot ? trial : Lookup(library.slots[i]) ?? Examples[i];
+        public SpellRecipe Equipped(int i)
+        {
+            // A preview overlays the real slot without changing its saved binding.
+            if (!Experimenting && i == trialSlot) return trial;
+            return equipped[i] ??= Lookup(Experimenting ? Experiments[i] : library.slots[i]) ?? Examples[i];
+        }
         public SpellRecipe Current => Equipped(Slot);
         public string Status { get; private set; }
         public static string FilePath => Path.Combine(Application.persistentDataPath, "boxsand-spells-v1.json");
@@ -67,7 +75,7 @@ namespace Boxsand.Magic
             try
             {
                 var data = JsonUtility.FromJson<Library>(File.ReadAllText(path));
-                if (data?.slots?.Length != 5 || data.saved == null || data.saved.Exists(x => x == null || !x.Valid()))
+                if (data?.slots?.Length != SlotCount || data.saved == null || data.saved.Exists(x => x == null || !x.Valid()))
                     throw new InvalidDataException();
                 library = data;
                 Recheck(library);
@@ -138,7 +146,7 @@ namespace Boxsand.Magic
                 return false;
             }
             var next = new Library { slots = (string[])library.slots.Clone() };
-            next.saved.AddRange(library.saved.FindAll(s => s.key != key));
+            foreach (var spell in library.saved) if (spell.key != key) next.saved.Add(spell);
             for (int i = 0; i < next.slots.Length; i++)
                 if (next.slots[i] == key) next.slots[i] = null;
             return Commit(next);
@@ -153,6 +161,7 @@ namespace Boxsand.Magic
                 if (File.Exists(path)) File.Replace(tmp, path, path + ".bak");
                 else File.Move(tmp, path);
                 library = next;
+                Array.Clear(equipped,0,equipped.Length);
                 EndPreview();
                 Status = $"{Slot + 1}번 장착 완료";
                 return true;

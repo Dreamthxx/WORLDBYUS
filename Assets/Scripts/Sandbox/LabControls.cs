@@ -245,19 +245,19 @@ namespace Boxsand
             if (HelpOpen) return;
             if (k != null && (k.tabKey.wasPressedThisFrame || Editing && k.escapeKey.wasPressedThisFrame))
             {
-                if(Editing && workshop.CloseLink())return;
                 Edit(!Editing);
                 return;
             }
             if (Editing) return;
             if(k?.f8Key.wasPressedThisFrame==true)outlines.Enabled=!outlines.Enabled;
 
+            const int slots = SpellBook.SlotCount;
             int slot = book.Slot;
             float wheel = Mouse.current?.scroll.ReadValue().y ?? 0;
-            if (wheel != 0) slot = (slot + (wheel < 0 ? 1 : 4)) % 5;
+            if (wheel != 0) slot = (slot + (wheel < 0 ? 1 : slots-1)) % slots;
             if (k != null)
             {
-                for (int i = 0; i < 5; i++)
+                for (int i = 0; i < slots; i++)
                     if (k[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) slot = i;
                 if (k.eKey.wasPressedThisFrame) slot = previousSlot;
                 if (k.rKey.wasPressedThisFrame) { caster.Cancel(); world.Clear(); }
@@ -268,8 +268,8 @@ namespace Boxsand
                 if (k.pKey.wasPressedThisFrame) { paused = !paused; RefreshLimit();caster.Cancel(); }
                 if (paused && k.periodKey.wasPressedThisFrame) step = Time.frameCount;
             }
-            if (pad?.rightShoulder.wasPressedThisFrame == true) slot = (slot+1)%5;
-            if (pad?.leftShoulder.wasPressedThisFrame == true) slot = (slot+4)%5;
+            if (pad?.rightShoulder.wasPressedThisFrame == true) slot = (slot+1)%slots;
+            if (pad?.leftShoulder.wasPressedThisFrame == true) slot = (slot+slots-1)%slots;
             if (slot != book.Slot)
             {
                 caster.Cancel();

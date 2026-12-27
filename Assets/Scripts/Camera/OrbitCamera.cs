@@ -104,6 +104,8 @@ namespace Boxsand
             if (!target) return;
             float dt = Time.unscaledDeltaTime;
             Vector3 desired = target.position + Vector3.up * (pivotLift - (motor ? motor.Drop : 0));
+            if(motor&&motor.Piloting)desired=motor.Pilot.transform.position+Vector3.up*1.05f;
+            if(motor&&motor.ViewAnchor.HasValue)desired=motor.ViewAnchor.Value;
             if(motor&&motor.Vitals.Defeated)
                 desired=Vector3.Lerp(desired,motor.transform.position+Vector3.up*.65f,CollapseView);
             if ((desired - focus).sqrMagnitude > 25) { focus = desired; followVelocity = Vector3.zero; }

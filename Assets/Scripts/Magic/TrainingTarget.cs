@@ -31,8 +31,10 @@ namespace Boxsand.Magic
 
         void OnEnable() => targets.Add(this);
         void OnDisable() => targets.Remove(this);
-        public void Strike(bool direct)
+        internal Vector3 HitDirection { get; private set; }
+        public void Strike(bool direct, Vector3 direction = default)
         {
+            HitDirection = direction;
             Hits++;
             if(!board)return;
             amplitude = Mathf.Min(1.35f, amplitude * Mathf.Exp(-age*12) + (direct ? 1 : .47f));

@@ -183,6 +183,7 @@ namespace Boxsand.Environment
 
         void OnEnable()
         {
+            world.sampleAt=at=>Exploring?expedition.matter.SampleAt(at):Inside?terrain.Surface.SampleAt(at):null;
             world.Sense=Sense;
             world.Contact+=OnContact;
             world.Exploded+=OnExplosion;
@@ -191,7 +192,7 @@ namespace Boxsand.Environment
         void OnDisable()
         {
             Dismiss();
-            world.Sense=null;
+            world.sampleAt=null;world.Sense=null;
             world.Contact-=OnContact;
             world.Exploded-=OnExplosion;
             world.Cleared-=Restore;

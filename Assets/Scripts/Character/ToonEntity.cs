@@ -17,8 +17,12 @@ namespace Boxsand
         internal float Cutaway {get;private set;}
         // Only the actor's own material copies take the screen-door variant.
         // All layers of the robe discard the same pixels, including the hood.
-        internal void RevealBehind(float amount)
+        float occlusion,concealed;
+        internal void RevealBehind(float amount){occlusion=amount;Fade();}
+        internal void Conceal(float amount){concealed=amount;Fade();}
+        void Fade()
         {
+            float amount=Mathf.Max(occlusion,.81f*concealed);
             amount=Mathf.Round(Mathf.Clamp01(amount)*16)/16;
             if(amount==Cutaway)return;
             foreach(var paint in paints.Values){
@@ -31,8 +35,17 @@ namespace Boxsand
             Cutaway=amount;
         }
 
-        void Start(){started=true;Dress();}
-        void OnEnable(){if(started)Dress();}
+        // Pooled assemblies already use EntityCel. Keep their renderer list across
+        // toggles, including when the workshop switches the preview layer off.
+        bool palette;
+        internal static ToonEntity Palette(Transform root){
+            var group=root.gameObject.AddComponent<ToonEntity>();
+            group.palette=true;
+            if(group.isActiveAndEnabled)Visible.Add(group);
+            return group;
+        }
+        void Start(){started=true;if(!palette)Dress();}
+        void OnEnable(){if(palette)Visible.Add(this);else if(started)Dress();}
         void Dress()
         {
             var shader=Resources.Load<Shader>("EntityCel");
@@ -80,12 +93,13 @@ namespace Boxsand
                 if(source.name=="Hood")parts=Mathf.Min(2,parts);
                 pieces.Add((source,parts,cloth));
             }
-            Visible.Add(this);
+            Visible.Add(this);Fade();
         }
         void OnDisable()
         {
-            Cutaway=0;
+            occlusion=Cutaway=0;
             Visible.Remove(this);
+            if(palette)return;
             foreach(var (source,colors,filter,mesh) in saved){
                 if(source)source.sharedMaterials=colors;
                 if(filter&&mesh)filter.sharedMesh=mesh;

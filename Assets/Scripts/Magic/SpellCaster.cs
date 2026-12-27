@@ -13,9 +13,18 @@ namespace Boxsand.Magic
         OrbitCamera orbit;
         Vector3 aim;
         float cycle = .16f, nextCast, queuedUntil, lastShot = -1;
-        SpellRecipe queued;
+        SpellRecipe queued,charging;
+        float chargeStart,heldPower=1;
+        internal Vector3 AbilityAim=>aim;
+        public void ReleaseCharge()
+        {
+            if(charging==null)return;
+            heldPower=Mathf.Clamp01((Time.time-chargeStart)/2);
+            queued=charging;charging=null;queuedUntil=Time.time+.125f;
+        }
         public Vector2 Reticle { get; private set; }
         public bool OverTarget { get; private set; }
+        internal float RecoverySeconds=>Mathf.Max(0,nextCast-Time.time);
         public float Recovery => Mathf.Clamp01((nextCast - Time.time) / cycle);
         public float ShotAge => Time.time - lastShot;
         Vector3 OriginOffset => transform.localPosition - Vector3.up* motor.Drop;
@@ -31,13 +40,18 @@ namespace Boxsand.Magic
 
         public void Queue(SpellRecipe recipe, bool pressed)
         {
+            if(recipe.Scripted){
+                if(!pressed)return;
+                if(recipe.mode=="charge"){charging=recipe;chargeStart=Time.time;return;}
+                heldPower=1;
+            }
             if (!pressed && (Time.time < nextCast || recipe.nodes.Exists(n =>
                 n.rune is Rune.Field or Rune.Warp or Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter || n.motion == PathMode.Orbit))) return;
             queued = recipe;
             queuedUntil = Time.time + .125f;
         }
 
-        public void Cancel() => queued = null;
+        public void Cancel() => charging = queued = null;
 
         public void Aim()
         {
@@ -47,16 +61,27 @@ namespace Boxsand.Magic
             var ray = view.ScreenPointToRay(Reticle);
             OverTarget = false;
             aim = ray.GetPoint(world.Exploring?24:55);
-            if (!Physics.Raycast(ray, out var hit, world.Exploring?52:90, world.SpellMask, QueryTriggerInteraction.Ignore)) return;
+            if (!world.AimRay(ray,world.Exploring?52:90,out var hit)) return;
             var target = hit.collider.GetComponentInParent<TrainingTarget>();
             if(target&&target.Defeated)target=null;
             OverTarget = target;
             aim = target ? Vector3.Lerp(hit.point, target.Point, .16f) : hit.point;
         }
 
+        internal Vector3 Muzzle {
+            get {
+                var delta=Vector3.ProjectOnPlane(aim-actor.position,Vector3.up);
+                var facing=delta.sqrMagnitude>.01f?Quaternion.LookRotation(delta):actor.rotation;
+                var chest=actor.position+Vector3.up*(1.2f-motor.Drop);
+                var at=actor.position+facing*OriginOffset;
+                if(Physics.Linecast(chest,at,out var hit,world.SolidMask))at=hit.point+hit.normal*.25f;
+                return Vector3.Dot(aim-at,aim-chest)<=0?chest:at;
+            }
+        }
+
         public void Shoot(SpellRecipe recipe)
         {
-            if (motor.Vitals.Defeated || Time.time < nextCast) return;
+            if (motor.Piloting || motor.Vitals.Defeated || Time.time < nextCast) return;
             lastShot = Time.time;
             cycle = Mathf.Max(.05f, castInterval * (1 - recipe.Root.Faster * .01f));
             nextCast = lastShot + cycle;
@@ -64,10 +89,10 @@ namespace Boxsand.Magic
             Quaternion facing = flat.sqrMagnitude > .01f ? Quaternion.LookRotation(flat) : actor.rotation;
             motor.Face(facing * Vector3.forward, .34f);
             // Keep fire responsive even on the first frame of a 180-degree turn.
-            var at = actor.position + facing * OriginOffset;
-            if (Physics.Linecast(actor.position + Vector3.up*(1.2f-motor.Drop), at, out var obstruction, world.SolidMask))
-                at = obstruction.point + obstruction.normal*.25f;
-            world.Cast(recipe, at, (aim - at).normalized, aim);
+            var at = Muzzle;
+            if(recipe.Scripted){
+                if(!world.CastScript(recipe,at,(aim-at).normalized,aim,heldPower)){nextCast=Time.time;return;}
+            }else world.Cast(recipe, at, (aim - at).normalized, aim);
             orbit.Recoil();
         }
 

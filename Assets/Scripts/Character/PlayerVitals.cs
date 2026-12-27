@@ -106,6 +106,10 @@ namespace Boxsand
             Health=Max(0,Health-amount);
             if(Defeated)FatalHit=cause;
         }
+        internal void AdjustStamina(float amount){
+            if(amount<0)Spend(Min(Stamina,-amount));
+            else if(!Defeated)Stamina=Min(Stats.maxStamina,Stamina+amount);
+        }
         public bool Spend(float cost)
         {
             if(Defeated||!(cost>=0&&Stamina>=cost))return false;

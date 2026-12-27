@@ -234,6 +234,10 @@ namespace Boxsand.Frontier
                 db.Put(q,v);
             }
         }
+        internal MatterSample? SampleAt(Vector3 at){
+            var v=db.Get(db.At(at));
+            return v.Solid||v.Fluid?new MatterSample(v.kind,v.heat,v.velocity,v.charge>0,v.flame>0):null;
+        }
         internal bool Sense(Vector3 at,float radius,Inscription n,out Vector3 result)
         {
             result=at;var p=db.At(at);

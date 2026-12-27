@@ -22,17 +22,7 @@ namespace Boxsand.Magic
         float warningUntil;
         SpellRecipe lastSpell, echo;
         Vector3 lastStep;
-        // Only the latest cast is recorded. Repeated projectiles share nodes.
-        readonly List<int> trace=new(96);
-        SpellRecipe tracked;
         int latestCastId;
-        public IReadOnlyList<int> Trace=>trace;
-        public bool Matches(SpellRecipe recipe)=>tracked!=null && tracked.key==recipe.key &&
-            JsonUtility.ToJson(tracked)==JsonUtility.ToJson(recipe);
-        void RecordNode(SpellRecipe recipe, Inscription node, int castId)
-        {
-            if(castId==latestCastId && tracked==recipe && trace.Count<96)trace.Add(node.id);
-        }
         public int Active => active.Count;
         public int Limit => maxBodies;
         public int SolidMask => solids;
@@ -56,7 +46,6 @@ namespace Boxsand.Magic
                 var f=Context(body);
                 f.at=at;
                 Record($"#{body.serial}   {body.recipe.title} / {n.condition}");
-                RecordNode(body.recipe,n,f.castId);
                 Children(body.recipe,n,f);
             }
         }
@@ -76,11 +65,13 @@ namespace Boxsand.Magic
         public int Frozen { get; private set; }
         public bool Limited => Time.unscaledTime < warningUntil;
         readonly Queue<string> history = new();
-        public string History => string.Join("\n", history);
+        string historyText;
+        public string History => historyText ??= string.Join("\n", history);
         void Record(string message)
         {
             if (history.Count == 5) history.Dequeue();
             history.Enqueue(message);
+            historyText=null;
         }
         public int Launched => serial;
         internal bool Exploring;
@@ -138,13 +129,13 @@ namespace Boxsand.Magic
             timers.Clear();
             counters.Clear();
             foreach (var t in TrainingTarget.All) t.ResetHits();
-            tracked=null; trace.Clear();
             lastSpell = echo = null;
             effects.Clear();
             Hits = Chain = Stored = Frozen = 0;
             lastHit = -10;
             Cleared?.Invoke();
             history.Clear();
+            historyText=null;
             warningUntil = 0;
         }
 
@@ -156,7 +147,6 @@ namespace Boxsand.Magic
             Record("시전  ·  " + recipe.title);
             var f = new CastFrame { castId = ++latestCastId, at = muzzle, forward = forward.normalized, aim = aim };
             Signal(Rune.OnCast);
-            tracked=recipe;trace.Clear();trace.Add(recipe.Root.id);
             CastSound?.Invoke(muzzle);
             effects.Cast(muzzle, recipe);
             Publish(recipe,-f.castId,EquippedSlot(recipe),muzzle,f.forward,1);
@@ -247,7 +237,6 @@ namespace Boxsand.Magic
             if(point.HasValue)f.at=point.Value;
             if (subject) { f.at = subject.Position; f.forward = subject.direction; }
             Record($"#{b.serial}   {b.recipe.title} / {n.rune}");
-            RecordNode(b.recipe,n,f.castId);
             Children(b.recipe, n, f);
         }
 
@@ -293,8 +282,6 @@ namespace Boxsand.Magic
                 var f = item.frame;
                 if (f.owner && (f.owner.dead || f.owner.serial != item.ownerId)) f.owner = null;
                 if (f.subject && (f.subject.dead || f.subject.serial != item.subjectId)) f.subject = null;
-                if(item.node.rune==Rune.Delay && item.recipe.Find(item.node.parent)?.IsBody==true)
-                    RecordNode(item.recipe,item.node,f.castId);
                 Children(item.recipe, item.node, f);
             }
 

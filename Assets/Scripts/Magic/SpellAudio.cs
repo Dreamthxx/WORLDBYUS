@@ -8,11 +8,9 @@ namespace Boxsand.Magic
     // clip creation or collection growth in Render. Pitch follows the device rate.
     internal sealed class SpellAudio
     {
-        internal enum Cue { Cast, Stone, Strike, Dash, Pick, Seat, Deny, Count }
-        enum Lane { Launch, Contact, Hit, Movement, Grab, Bench, Count }
+        internal enum Cue { Cast, Stone, Strike, Dash, Count }
         struct Request
         {
-            public Cue cue;
             public float gain, pan;
         }
         struct Voice
@@ -22,18 +20,17 @@ namespace Boxsand.Magic
         }
         const int Variants=3;
         // Each lane has enough slots to outlive its longest clip at the minimum trigger spacing.
-        static readonly int[] Bounds={0,14,23,34,43,48,55};
+        static readonly int[] Bounds={0,14,23,34,43};
         readonly float[][] clips=new float[(int)Cue.Count*Variants][];
-        // Separate mailboxes prevent one noisy lane from starving a direct
-        // hit or a socket click. Only the producer writes the write index.
+        // One mailbox per cue keeps bursts of contact sounds from starving hits.
         const int QueueSize=16;
-        readonly Request[] queue=new Request[QueueSize*(int)Lane.Count];
-        readonly int[] writer=new int[(int)Lane.Count], reader=new int[(int)Lane.Count];
-        readonly Request[] pending=new Request[(int)Lane.Count];
+        readonly Request[] queue=new Request[QueueSize*(int)Cue.Count];
+        readonly int[] writer=new int[(int)Cue.Count], reader=new int[(int)Cue.Count];
+        readonly Request[] pending=new Request[(int)Cue.Count];
         readonly Voice[] voices=new Voice[Bounds[^1]];
-        readonly int[] cooldown=new int[(int)Lane.Count];
+        readonly int[] cooldown=new int[(int)Cue.Count];
         readonly int[] variations=new int[(int)Cue.Count];
-        static readonly int[] GapMs={55,64,58,80,42,40};
+        static readonly int[] GapMs={55,64,58,80};
         readonly int rate;
         readonly float step, slew;
         float pressure;
@@ -66,23 +63,14 @@ namespace Boxsand.Magic
             }
         }
 
-        internal void Pick()=>Post(Cue.Pick,.29f);
-        internal void Socket()=>Post(Cue.Seat,.48f);
-        internal void Deny()=>Post(Cue.Deny,.37f);
         internal void Post(Cue cue,float strength,float pan=0)
         {
-            int lane=(int)Group(cue);
+            int lane=(int)cue;
             int next=(writer[lane]+1)%QueueSize;
             if(next==Volatile.Read(ref reader[lane]))return;
-            queue[lane*QueueSize+writer[lane]]=new Request {cue=cue,gain=strength,pan=pan};
+            queue[lane*QueueSize+writer[lane]]=new Request {gain=strength,pan=pan};
             Volatile.Write(ref writer[lane],next);
         }
-
-        static Lane Group(Cue cue)=>cue switch {
-            Cue.Stone=>Lane.Contact, Cue.Strike=>Lane.Hit,
-            Cue.Dash=>Lane.Movement,Cue.Pick=>Lane.Grab,Cue.Seat or Cue.Deny=>Lane.Bench,
-            _=>Lane.Launch
-        };
 
         // A volley becomes one weighted contact per family. Keep a pending
         // hit through a short cooldown so a second impact can still resolve.
@@ -97,7 +85,6 @@ namespace Boxsand.Magic
                     var r=queue[i*QueueSize+reader[i]];
                     Volatile.Write(ref reader[i],(reader[i]+1)%QueueSize);
                     float sum=p.gain+r.gain;
-                    if(r.gain>=p.gain)p.cue=r.cue;
                     p.pan=(p.pan*p.gain+r.pan*r.gain)/sum;
                     p.gain=Math.Min(1.15f,Math.Max(p.gain,r.gain)+.065f*Math.Min(p.gain,r.gain));
                 }
@@ -114,17 +101,12 @@ namespace Boxsand.Magic
                 }
                 // Keep tails intact. Dense sustained bursts use the existing sound bed.
                 if(free<0)continue;
-                int cue=(int)request.cue;
-                int k=variations[cue];
-                variations[cue]=(k+1)%Variants;
-                float gain=request.gain;
-                if(i<(int)Lane.Grab)
-                {
-                    gain/=1+.19f*count+.13f*pressure;
-                    pressure=Math.Min(12,pressure+request.gain);
-                }
+                int k=variations[i];
+                variations[i]=(k+1)%Variants;
+                float gain=request.gain/(1+.19f*count+.13f*pressure);
+                pressure=Math.Min(12,pressure+request.gain);
                 voices[free]=new Voice {
-                    data=clips[cue*Variants+k],step=step*(1+.018f*(k-1)),
+                    data=clips[i*Variants+k],step=step*(1+.018f*(k-1)),
                     left=gain*(1-Math.Max(0,request.pan)),right=gain*(1+Math.Min(0,request.pan))
                 };
             }

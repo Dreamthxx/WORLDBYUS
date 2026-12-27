@@ -29,7 +29,6 @@ namespace Boxsand
         bool confirming;
         void InitAbilities()
         {
-            Display(root.Q("bench"),false);
             forge=new VisualElement{name="forge"};editor.Add(forge);
             VisualElement Row(VisualElement parent,string css=""){
                 var row=new VisualElement();row.AddToClassList("horizontal");
@@ -169,12 +168,12 @@ namespace Boxsand
             Display(untest,book.Testing);
             slotSummary.text=(book.Slot+1)+"번   /   "+book.Equipped(book.Slot).title;
             slotSummary.tooltip=slotSummary.text;
-            for(int i=0;i<5;i++){
+            for(int i=0;i<SpellBook.SlotCount;i++){
                 int s=i;
                 var recipe=book.Equipped(i);
                 if(i==places.childCount){
                     var tile=Btn(places,"",()=>{book.Slot=s;RefreshShelf();});
-                    RuneEtching.Plate(tile,RuneEtching.Gold,true);
+                    RuneEtching.Plate(tile);
                     void Light(bool on){tile.EnableInClassList("lit",on);tile.MarkDirtyRepaint();}
                     tile.RegisterCallback<PointerEnterEvent>(_=>Light(true));
                     tile.RegisterCallback<PointerLeaveEvent>(_=>Light(false));

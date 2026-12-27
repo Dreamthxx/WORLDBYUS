@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 
 namespace Boxsand
 {
-    public enum DamageCause : byte { Unknown, GoblinSwing, GoblinSmash, GoblinLeap, GoblinStone, Fire }
+    public enum DamageCause : byte { Unknown, GoblinSwing, GoblinSmash, GoblinLeap, GoblinStone, Fire, GoblinKnife, GoblinSpear, GoblinSling, GoblinRoots, GoblinCharge, GoblinHammer }
 
     [System.Serializable]
     public struct PlayerStats
@@ -64,6 +64,12 @@ namespace Boxsand
             DamageCause.GoblinSmash=>"고블린의 내려찍기에 당했습니다.",
             DamageCause.GoblinLeap=>"고블린의 도약 공격에 당했습니다.",
             DamageCause.GoblinStone=>"고블린이 던진 돌에 맞아 사망했습니다.",
+            DamageCause.GoblinKnife=>"고블린 척후병의 단검에 당했습니다.",
+            DamageCause.GoblinSpear=>"고블린 방패병의 창에 찔려 사망했습니다.",
+            DamageCause.GoblinSling=>"고블린 투척병의 돌에 맞아 사망했습니다.",
+            DamageCause.GoblinRoots=>"고블린 주술사가 불러낸 가시에 찔려 사망했습니다.",
+            DamageCause.GoblinCharge=>"고블린 우두머리의 돌진에 치여 사망했습니다.",
+            DamageCause.GoblinHammer=>"고블린 우두머리의 망치에 맞아 사망했습니다.",
             DamageCause.Fire=>"불에 타 사망했습니다.",
             _=>"체력을 모두 잃었습니다."
         };

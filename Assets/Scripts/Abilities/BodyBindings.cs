@@ -120,7 +120,7 @@ namespace Boxsand.Magic
             foreach(var p in placements)if(p&&p.serial==owner.serialId){
                 p.dynamics.velocity=Vector3.zero;p.dynamics.yawRate=0;p.dynamics.forces=default;p.dynamics.remaining=0;
             }
-            foreach(var t in owner.actors)if(t&&t.TryGetComponent<GoblinDuel>(out var g)&&g.motionSource==owner){
+            foreach(var t in owner.actors)if(t&&t.TryGetComponent<GoblinAgent>(out var g)&&g.motionSource==owner){
                 g.motionSource=null;g.Direct(false);
             }
         }
@@ -136,7 +136,7 @@ namespace Boxsand.Magic
             }
             if(c.id<0){
                 var target=Actor(owner,c.id);
-                if(!target||!target.TryGetComponent<GoblinDuel>(out var g))return;
+                if(!target||!target.TryGetComponent<GoblinAgent>(out var g))return;
                 if(c.op==Op.Rate)g.conditions.Set(owner,"time",c.power,c.duration);
                 if(c.op==Op.Delta)g.ChangeHealth(Mathf.RoundToInt(c.power*g.conditions.Factor("damage")));
                 if(c.op==Op.Velocity){

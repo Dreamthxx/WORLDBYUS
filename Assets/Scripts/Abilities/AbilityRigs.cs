@@ -50,7 +50,7 @@ namespace Boxsand.Magic
                 if(actor==null){
                     var host=new GameObject("Lua skin").transform;
                     host.SetParent(pivots[0],false);
-                    actor=new GoblinRig(host,true);
+                    actor=new GoblinRig(host,GoblinRole.Brawler,pooled:true);
                     skin=host.GetComponent<SkinnedMeshRenderer>();
                 }
                 actor.root.SetParent(pivots[0],false);

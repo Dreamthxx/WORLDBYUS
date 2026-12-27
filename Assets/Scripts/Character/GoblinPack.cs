@@ -1,0 +1,136 @@
+using UnityEngine;
+using static UnityEngine.Vector3;
+
+namespace Boxsand
+{
+    internal enum GoblinRole : byte { Brawler,Shield,Scout,Slinger,Shaman,Chief }
+
+    // A member survives unloading its rig. Positions use the session's floating origin.
+    internal sealed class GoblinMember
+    {
+        internal GoblinRole role;
+        internal Vector3 home,position;
+        internal float yaw,initialYaw;
+        internal int hp;
+        internal bool watching;
+        internal GoblinAgent actor;
+
+        internal void Capture()
+        {
+            if(!actor)return;
+            position=actor.transform.position;
+            yaw=actor.transform.eulerAngles.y;
+            hp=actor.Health;
+            watching=actor.Watching;
+        }
+
+        internal void Release()
+        {
+            if(!actor)return;
+            Capture();
+            actor.gameObject.SetActive(false);
+            Object.Destroy(actor.gameObject);
+            actor=null;
+        }
+    }
+
+    internal sealed class GoblinPack
+    {
+        internal readonly GoblinMember[] members;
+        internal GoblinPack(int count)
+        {
+            members=new GoblinMember[count];
+            for(int i=0;i<count;i++)members[i]=new GoblinMember();
+        }
+
+        GoblinAgent lead,last;
+        float nextStrike,rotateAt,callAt;
+        int turn;
+        internal void Reset()
+        {
+            lead=last=null;
+            nextStrike=rotateAt=callAt=0;
+            turn=0;
+        }
+
+        internal GoblinAgent Living(GoblinRole role)
+        {
+            foreach(var member in members)
+                if(member.role==role&&member.actor&&member.actor.Health>0)return member.actor;
+            return null;
+        }
+
+        internal void Relay(GoblinAgent scout,Vector3 point,float now)
+        {
+            if(members.Length==1||now<callAt)return;
+            callAt=now+.35f;
+            foreach(var m in members){
+                var ally=m.actor;
+                if(ally&&ally!=scout&&(ally.transform.position-scout.transform.position).sqrMagnitude<144)
+                    ally.Investigate(point,now);
+            }
+        }
+
+        // One approach at a time. Hand off after commitment or a blocked approach.
+        // A scout without sight can search, but cannot reserve an attack.
+        internal bool Approach(GoblinAgent self,float now)
+        {
+            if(members.Length==1)return true;
+            if(!lead||!lead.CanApproach||now>=rotateAt){
+                var previous=lead;
+                lead=null;
+                float best=float.NegativeInfinity;
+                for(int i=0;i<members.Length;i++){
+                    int index=(turn+i)%members.Length;
+                    var a=members[index].actor;
+                    if(!a||!a.CanApproach)continue;
+                    float score=a.Priority(now)-(a==last?2:0)-(a==previous?4:0);
+                    if(score>best){lead=a;best=score;}
+                }
+                rotateAt=now+2.35f;
+            }
+            return self==lead;
+        }
+
+        internal bool Ready(float now)=>members.Length==1||now>=nextStrike;
+        internal void Commit(GoblinAgent self,int index,float now,float delay)
+        {
+            if(members.Length==1)return;
+            last=self;lead=null;
+            turn=(index+1)%members.Length;
+            nextStrike=now+delay;
+        }
+
+        // Use opposite shoulders of the current attacker. Keep the assignment
+        // stable while circling and move out of another goblin's path.
+        internal Vector3 Flank(int index,Vector3 player,Vector3 here)
+        {
+            var pivot=lead?lead:last;
+            var axis=pivot?pivot.transform.position-player:here-player;
+            axis.y=0;
+            int direction=1;
+            for(int i=0;i<index;i++)
+                if(members[i].actor&&members[i].actor!=pivot&&members[i].actor.Health>0)direction=-direction;
+            var desired=Quaternion.Euler(0,direction*106,0)*axis.normalized;
+            var radial=here-player;
+            radial.y=0;
+            var arc=SignedAngle(radial,desired,up);
+            // Walk around the player instead of cutting through their centre.
+            if(Mathf.Abs(arc)>160)arc=direction*160;
+            return Quaternion.Euler(0,Mathf.Clamp(arc,-38,38),0)*radial.normalized*3.1f-radial;
+        }
+
+        internal Vector3 Separate(GoblinAgent self,Vector3 here)
+        {
+            Vector3 push=zero;
+            foreach(var m in members){
+                if(!m.actor||m.actor==self||m.actor.Health<=0)continue;
+                var diff=here-m.actor.transform.position;
+                if(diff.sqrMagnitude>1.44f)continue;
+                diff.y=0;
+                push+=diff.normalized*(1.2f-diff.magnitude)*4;
+            }
+            return push;
+        }
+    }
+}

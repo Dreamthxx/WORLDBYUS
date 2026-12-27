@@ -33,7 +33,7 @@ namespace Boxsand
         [SerializeField] float liftSpeed=5.6f, liftAcceleration=34;
         public bool LimitPracticeFlight { get; set; }=true;
         internal bool Dueling;
-        internal GoblinDuel Pilot;
+        internal GoblinAgent Pilot;
         internal bool Linked,MoveCaptured;
         internal Vector3? ViewAnchor;
         internal Vector2 Axes=>Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(),1);

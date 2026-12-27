@@ -10,7 +10,7 @@ namespace Boxsand.Magic
         void TakeControl(LuaCast cast,in AbilityCommand c)
         {
             var t=Actor(cast,c.id);
-            if(!t||!t.TryGetComponent<GoblinDuel>(out var enemy)||!enemy.isActiveAndEnabled){
+            if(!t||!t.TryGetComponent<GoblinAgent>(out var enemy)||!enemy.isActiveAndEnabled){
                 Inform("조종할 수 있는 적이 없습니다");return;
             }
             ReleaseControl();

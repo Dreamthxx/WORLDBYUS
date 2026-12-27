@@ -11,7 +11,6 @@ namespace Boxsand.Magic
             {
                 if (node.parent != parent.id) continue;
                 if (!Allow(f.depth)) return;
-                RecordNode(recipe,node,f.castId);
                 Execute(recipe, node, f);
             }
         }

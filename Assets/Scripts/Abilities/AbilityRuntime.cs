@@ -79,7 +79,7 @@ namespace Boxsand.Magic
             }
         }
         static bool HasMobileEnemy(){
-            foreach(var t in TrainingTarget.All)if(t&&!t.Defeated&&t.Mobile&&t.TryGetComponent<GoblinDuel>(out var g)&&g.isActiveAndEnabled)return true;
+            foreach(var t in TrainingTarget.All)if(t&&!t.Defeated&&t.Mobile&&t.TryGetComponent<GoblinAgent>(out var g)&&g.isActiveAndEnabled)return true;
             return false;
         }
         internal bool CastScript(SpellRecipe recipe,Vector3 at,Vector3 dir,Vector3 aim,float charge,bool auto=false)
@@ -96,9 +96,9 @@ namespace Boxsand.Magic
             if(cost.steered&&!HasMobileEnemy()){
                 if(!auto)Inform("조종할 수 있는 적이 없습니다");return false;
             }
-            if(cost.deploys&&placements.Count==Capacity){
+            if(cost.deploys&&placements.Count==PlacementLimit){
                 bool full=true;foreach(var p in placements)if(!p.gameObject.activeSelf)full=false;
-                if(full){if(!auto)Inform("설치물 한도 4개");return false;}
+                if(full){if(!auto)Inform($"설치물 한도 {PlacementLimit}개");return false;}
             }
             if(!wizard.Vitals.Spend(cost.stamina)){
                 if(!auto)Inform("기력 부족");
@@ -246,7 +246,7 @@ namespace Boxsand.Magic
                         if(t.Defeated||Vector3.Distance(c.at,t.Point)>c.radius+.35f)continue;
                         if(c.op==Op.Strike)Strike(t,true,c.aspect,t.Point,t.Point-c.at);
                         else if(t.TryGetComponent<ILaunchReaction>(out var lift))lift.Launch(c.power);
-                        else if(t.TryGetComponent<GoblinDuel>(out var goblin))goblin.MagicInfluence(c.at,c.power,0);
+                        else if(t.TryGetComponent<GoblinAgent>(out var goblin))goblin.MagicInfluence(c.at,c.power,0);
                     }
                     break;
                 case Op.Bolt:
@@ -305,7 +305,7 @@ namespace Boxsand.Magic
             }
             foreach(var target in TrainingTarget.All){
                 if(!target.Mobile||Vector3.Distance(c.at,target.Point)>c.radius)continue;
-                var enemy=target.GetComponent<GoblinDuel>();
+                var enemy=target.GetComponent<GoblinAgent>();
                 if(enemy&&c.op!=Op.Reflect)enemy.MagicInfluence(c.at,power,slow?c.duration:0);
             }
             if(c.op is not (Op.Draw or Op.Force))return;

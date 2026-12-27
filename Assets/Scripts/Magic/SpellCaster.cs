@@ -45,20 +45,24 @@ namespace Boxsand.Magic
                 if(recipe.mode=="charge"){charging=recipe;chargeStart=Time.time;return;}
                 heldPower=1;
             }
-            if (!pressed && (Time.time < nextCast || recipe.nodes.Exists(n =>
-                n.rune is Rune.Field or Rune.Warp or Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter || n.motion == PathMode.Orbit))) return;
+            else if (!pressed && (Time.time < nextCast || recipe.RequiresPress)) return;
             queued = recipe;
             queuedUntil = Time.time + .125f;
         }
 
         public void Cancel() => charging = queued = null;
 
-        public void Aim()
+        internal Ray ReticleRay()
         {
             var mouse = UnityEngine.InputSystem.Mouse.current;
             Reticle = orbit.FreeAim && !orbit.Precision && mouse != null
                 ? mouse.position.ReadValue() : new Vector2(Screen.width*.5f, Screen.height*.5f);
-            var ray = view.ScreenPointToRay(Reticle);
+            return view.ScreenPointToRay(Reticle);
+        }
+
+        public void Aim()
+        {
+            var ray = ReticleRay();
             OverTarget = false;
             aim = ray.GetPoint(world.Exploring?24:55);
             if (!world.AimRay(ray,world.Exploring?52:90,out var hit)) return;

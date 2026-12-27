@@ -45,12 +45,26 @@ namespace Boxsand.Frontier
         internal WorldStore store;
         internal WildMatter matter;
         internal Survey survey;
+        internal GoblinRoster goblins;
         internal bool Active=>stream!=null;
         float saveAt,pruneAt,refresh;
         string message;
         float until;
         DepthZone zone;
-        internal string EnvironmentReadout {get;private set;}
+        // Only F3 (or a diagnostic probe) needs formatted readings. Sample once
+        // per refresh even when the coordinate label is updated every frame.
+        string environmentText,statsText;
+        internal string EnvironmentReadout {
+            get {
+                if(!Active)return null;
+                if(environmentText==null){
+                    var pos=motor.transform.position;
+                    var at=store.At(pos);
+                    environmentText=EnvironmentAt(at,store.map.At(at),pos.y+store.anchor.y*Step);
+                }
+                return environmentText;
+            }
+        }
         string EnvironmentAt(Vector3Int at,Valley valley,float y)
         {
             var map=store.map;
@@ -73,12 +87,16 @@ namespace Boxsand.Frontier
             return Color.Lerp(color,new Color(.415f,.30f,.26f),Blend(y,edges.z));
         }
         public string Status {get;private set;}
-        public string Stats {get;private set;}
-        internal void Begin(SpellCaster user,SpellWorld spells,OrbitCamera cameraRig,WorldSlot slot,SurfaceFire fire)
+        public string Stats => !Active ? null : statsText ??=
+            $"시드 {store.map.Seed}\n"+
+            $"청크  {stream.Count}   대기  {stream.Pending}    물질  {matter.LastWork} / {matter.Pending}    파편  {matter.Debris}    덩어리  {matter.BodyCount}\n"+
+            $"메모리  {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()/1048576} MB    G  실험    F5  저장    F7  복귀";
+        internal void Begin(SpellCaster user,SpellWorld spells,OrbitCamera cameraRig,WorldSlot slot,SurfaceFire fire,GoblinStats tuning)
         {
             caster=user;world=spells;orbit=cameraRig;motor=caster.Motor;lens=caster.View;
             home=motor.transform.position;
             store=new WorldStore(slot);
+            goblins=new GoblinRoster(caster,world,orbit,tuning,this);
             if(!stone){
                 stone=new Material(Resources.Load<Shader>("MeadowStone")){enableInstancing=true};
                 stone.SetVector("_DepthEdges",DepthBands.Boundaries);
@@ -100,6 +118,7 @@ namespace Boxsand.Frontier
             bool saved=store.Resume(out var start,r=>{
                 matter.LoadMotion(r);
                 motor.Vitals.Read(r);
+                goblins.Read(r);
             });
             if(!saved)motor.Vitals.Refill();
             bool moved=saved && RecoverPosition(ref start);
@@ -124,7 +143,7 @@ namespace Boxsand.Frontier
             stream.Centre(Chunk(matter.observer));
             saveAt=Time.unscaledTime+20;pruneAt=refresh=0;
             zone=DepthBands.At(start.y+store.anchor.y*Step);
-            EnvironmentReadout=EnvironmentAt(matter.observer,store.map.At(matter.observer),start.y+store.anchor.y*Step);
+            environmentText=statsText=null;
             Notice(moved?"저장 위치가 막혀 근처 빈 공간으로 이동했습니다":
                 zone.Name()+"\nM 지도    F3 상세    F7 복귀");
         }
@@ -186,12 +205,14 @@ namespace Boxsand.Frontier
             store.Flush(motor.transform.position,w=>{
                 matter.SaveMotion(w);
                 motor.Vitals.Write(w);
+                goblins.Write(w);
             });
             saveAt=Time.unscaledTime+20;
         }
         internal void AbortLoad()
         {
             if(Active)return;
+            goblins?.Clear();goblins=null;
             survey?.Dispose();survey=null;
             matter?.ClearBodies();matter=null;store=null;
             gameObject.SetActive(false);
@@ -199,6 +220,7 @@ namespace Boxsand.Frontier
         internal void End()
         {
             Save();
+            goblins.Clear();goblins=null;
             survey.Dispose();survey=null;
             matter.ClearBodies();
             stream.Dispose();stream=null;
@@ -217,7 +239,7 @@ namespace Boxsand.Frontier
             var offset=Chunk(Cell(motor.transform.position))*N;
             Vector3 delta=-(Vector3)offset*Step;
             store.anchor+=offset;
-            motor.Shift(delta);stream.Shift(delta);world.Shift(delta);
+            motor.Shift(delta);stream.Shift(delta);world.Shift(delta);goblins.Shift(delta);
             matter.Shift(delta);refresh=0;spray.Clear();flames.Clear();orbit.ResetView();
             Physics.SyncTransforms();
         }
@@ -239,6 +261,7 @@ namespace Boxsand.Frontier
             stream.Centre(Chunk(at));stream.Pump();
             motor.WaitingForGround=!stream.Ready(p)||!stream.Ready(p+Vector3.down*2)
                 ||!stream.Ready(p+motor.Travel*.22f);
+            goblins.Stream(p);
             float now=Time.unscaledTime;
             if(now>=pruneAt){stream.Evict();pruneAt=now+1;}
             if(now>=saveAt)Save();
@@ -278,14 +301,10 @@ namespace Boxsand.Frontier
             if(chip)matter.DrawChips(chip,stone);
             if(now<refresh)return;
             refresh=now+.22f;
-            var valley=store.map.At(at);
-            Lighting(valley,drift,a);
+            Lighting(store.map.At(at),drift,a);
             Status=motor.WaitingForGround?"주변 지형을 불러오는 중":motor.Shocked?"감전":motor.OnIce?"빙판":
                 now<until?message:null;
-            EnvironmentReadout=EnvironmentAt(at,valley,worldY);
-            Stats=$"시드 {store.map.Seed}\n"+
-                $"청크  {stream.Count}   대기  {stream.Pending}    물질  {matter.LastWork} / {matter.Pending}    파편  {matter.Debris}    덩어리  {matter.BodyCount}\n"+
-                $"메모리  {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()/1048576} MB    G  실험    F5  저장    F7  복귀";
+            environmentText=statsText=null;
         }
         void OnApplicationQuit()=>Save();
         void OnApplicationPause(bool paused){if(paused)Save();}
@@ -294,6 +313,7 @@ namespace Boxsand.Frontier
             if(Active)Save();
         }
         void OnDestroy(){
+            goblins?.Clear();
             survey?.Dispose();
             matter?.ClearBodies();
             stream?.Dispose();

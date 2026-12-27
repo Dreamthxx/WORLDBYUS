@@ -2,9 +2,9 @@
     <Style src="Workshop.uss" />
     <ui:VisualElement name="interface">
         <ui:VisualElement name="hud">
-            <ui:VisualElement name="enemyPlate" picking-mode="Ignore">
-                <ui:VisualElement name="enemyLoss" class="damageLoss"/>
-                <ui:VisualElement name="enemyFill" class="resourceFill"/>
+            <ui:VisualElement name="enemyPlate" class="enemyPlate" picking-mode="Ignore">
+                <ui:VisualElement name="enemyLoss" class="damageLoss enemyLoss"/>
+                <ui:VisualElement name="enemyFill" class="resourceFill enemyFill"/>
             </ui:VisualElement>
             <ui:VisualElement name="monitor">
                 <ui:VisualElement class="horizontal">
@@ -63,76 +63,7 @@
                 <ui:Label text="F" class="key" /><ui:Label text="수동 발동" />
             </ui:VisualElement>
         </ui:VisualElement>
-        <ui:VisualElement name="editor">
-            <ui:VisualElement name="bench">
-                <ui:VisualElement class="header horizontal">
-                    <ui:VisualElement name="brand" />
-                    <ui:Label text="능력 공방" class="title"/>
-                    <ui:Label text="연습장" class="legend"/>
-                    <ui:VisualElement class="spacer"/>
-                    <ui:Label text="장착 위치" class="legend"/>
-                    <ui:VisualElement name="equip" class="horizontal"/>
-                    <ui:VisualElement class="spacer"/>
-                    <ui:Button name="new" text="＋ 새 마법"/>
-                    <ui:Button name="close" text="닫기   Tab"/>
-                </ui:VisualElement>
-                <ui:VisualElement class="main horizontal">
-                    <ui:VisualElement class="archive">
-                        <ui:VisualElement class="horizontal tabs">
-                            <ui:Button name="runes" text="룬 보관함"/>
-                            <ui:Button name="books" text="설계도"/>
-                        </ui:VisualElement>
-                        <ui:VisualElement name="pouch">
-                            <ui:ScrollView name="inventory"/>
-                        </ui:VisualElement>
-                        <ui:VisualElement name="shelfPage">
-                            <ui:TextField name="search" max-length="24"/>
-                            <ui:ScrollView name="library"/>
-                            <ui:VisualElement class="horizontal">
-                                <ui:Button name="import" text="코드 붙여넣기"/>
-                                <ui:Button name="export" text="코드 복사"/>
-                            </ui:VisualElement>
-                            <ui:VisualElement class="horizontal">
-                                <ui:Button name="copy" text="사본 저장"/>
-                                <ui:Button name="delete" text="설계도 삭제" class="danger"/>
-                            </ui:VisualElement>
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:VisualElement class="workspace">
-                        <ui:VisualElement class="strip horizontal">
-                            <ui:TextField name="title" max-length="24" tooltip="마법 이름 변경"/>
-                            <ui:Label name="count" class="legend"/>
-                            <ui:VisualElement class="spacer"/>
-                            <ui:Button name="undo" text="실행 취소" tooltip="Ctrl + Z"/>
-                            <ui:Button name="redo" text="다시 실행" tooltip="Ctrl + Y"/>
-                        </ui:VisualElement>
-                        <ui:VisualElement name="tree"/>
-                        <ui:VisualElement class="strip horizontal">
-                            <ui:Button name="trace" text="시전 기록"/>
-                            <ui:Button name="paste" text="가지 붙이기"/>
-                            <ui:VisualElement class="spacer"/>
-                            <ui:Button name="axis" text="가로 배치"/>
-                            <ui:Button name="fit" text="자동 정렬"/>
-                            <ui:Button name="minus" text="－"/>
-                            <ui:Button name="zoom" text="100%" tooltip="전체 보기"/>
-                            <ui:Button name="plus" text="＋"/>
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:VisualElement name="inspector">
-                        <ui:VisualElement name="inspectorHead" class="horizontal"/>
-                        <ui:ScrollView name="properties"/>
-                        <ui:VisualElement name="actions" class="horizontal"/>
-                    </ui:VisualElement>
-                </ui:VisualElement>
-                <ui:VisualElement class="footer horizontal">
-                    <ui:Label name="feedback"/>
-                    <ui:VisualElement class="spacer"/>
-                    <ui:Button name="use" text="바로 장착"/>
-                    <ui:Button name="test" text="시험 장착" class="test" tooltip="Ctrl + Enter"/>
-                    <ui:Button name="save" text="저장 후 장착" class="save" tooltip="Ctrl + S"/>
-                </ui:VisualElement>
-            </ui:VisualElement>
-        </ui:VisualElement>
+        <ui:VisualElement name="editor" />
         <ui:VisualElement name="help">
             <ui:VisualElement name="sheet">
                 <ui:VisualElement class="horizontal">

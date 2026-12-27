@@ -7,13 +7,13 @@ import numpy as np
 RATE = 48000
 DEST = Path(__file__).resolve().parents[2] / "Assets/Resources/BoxsandAudio"
 DEST.mkdir(parents=True, exist_ok=True)
-DURATION = dict(Cast=.54, Ember=.61, Shard=.54, Arc=.52, Tide=.70,
-                Stone=.50, Strike=.56, Blast=1.14, Dash=.60, Pick=.16, Seat=.22, Deny=.20)
+# Preserve the seed of each original recording when families are removed.
+BANK = {"Cast": (.54, 419), "Stone": (.50, 469), "Strike": (.56, 479), "Dash": (.60, 499)}
 
 
 def make(name, variation, seed):
     rng = np.random.default_rng(seed)
-    n = int(RATE * DURATION[name])
+    n = int(RATE * BANK[name][0])
     t = np.arange(n) / RATE
     signal = np.zeros(n)
 
@@ -55,36 +55,16 @@ def make(name, variation, seed):
             u = np.maximum(0,t-start)
             signal[:] += level*weight*np.sin(2*np.pi*freq*u)*np.exp(-u*factor**.62/decay)*(-np.expm1(-u/.002))
 
-    ui = name in ('Pick','Seat','Deny')
-    if ui:
-        if name == 'Pick':
-            grain(0,.004,.023,330,1300,.32,.62)
-            chips(.003,.045,8,.13)
-        elif name == 'Seat':
-            grain(0,.0003,.008,400,3400,.31)
-            grain(.022,.0006,.012,180,1450,.62)
-            body(.022,.024,239,.44)
-            chips(.026,.032,4,.12)
-        else:
-            grain(0,.001,.017,85,580,.58)
-            body(0,.026,151,.58)
-    elif name in ('Strike','Stone','Blast'):
-        heavy = name == 'Blast'
+    if name in ('Strike','Stone'):
         direct = name == 'Strike'
         grain(0,.0006,.009,420,3900 if direct else 2300,.46)
         grain(.002,.0015,.034,100,590,.6,.42)
-        body(.001,.11 if heavy else .039,60 if heavy else 123 if direct else 86,.57 if heavy else .44)
-        if heavy:
-            grain(.016,.012,.185,35,142,.80,.24)
-            grain(.014,.007,.128,165,830,.37,.65)
-            grain(.04,.025,.118,790,2580,.12,.8)
-            chips(.055,.44,53,.23,.8)
-        else:
-            grain(.007,.004,.052,550,2450,.16,.67)
-            chips(.014,.16,18 if direct else 9,.37 if direct else .25)
-            if direct:
-                grain(.001,.0004,.022,1750,2400,.28)
-                grain(.002,.0006,.017,850,1310,.26)
+        body(.001,.039,123 if direct else 86,.44)
+        grain(.007,.004,.052,550,2450,.16,.67)
+        chips(.014,.16,18 if direct else 9,.37 if direct else .25)
+        if direct:
+            grain(.001,.0004,.022,1750,2400,.28)
+            grain(.002,.0006,.017,850,1310,.26)
     else:
         # The same cloth snap and turbulent wake apply to every launch.
         dash = name == 'Dash'
@@ -105,23 +85,6 @@ def make(name, variation, seed):
         if dash:
             breath(230,90,.139,.104,.42)
             breath(1280,415,.132,.051,.18)
-        elif name == 'Ember':
-            breath(146,55,.102,.123,.42)
-            chips(.06,.34,49,.37)
-            grain(.073,.01,.071,80,880,.37,.68)
-        elif name == 'Shard':
-            for k in [1940,2681,3761]:
-                breath(k,35,.083,.12,.051)
-            chips(.034,.24,29,.34,1.45)
-        elif name == 'Arc':
-            for at in (.018,.029,.054,.096,.12,.17):
-                grain(at,.00035,.005,640,4900,.52*np.exp(-at*6))
-            chips(.03,.19,28,.27,1.8)
-            breath(860,63,.09,.065,.22)
-        elif name == 'Tide':
-            breath(364,80,.156,.11,.32)
-            grain(.082,.027,.126,340,1700,.44,.83)
-            chips(.074,.30,76,.39,.72)
         else:
             breath(358,20,.092,.114,.17)
             breath(534,24,.086,.13,.096)
@@ -130,13 +93,12 @@ def make(name, variation, seed):
     dry = signal.copy()
     for delay, gain in ((.017,.13),(.029,.087),(.046,.059),(.073,.036)):
         lag = int(RATE*(delay+rng.uniform(-.002,.002)))
-        signal[lag:] += (gain*.45 if ui else gain)*dry[:-lag]
-    if not ui:
-        room = rng.normal(size=n)*np.exp(-t/.089)
-        room[t<.026]=0
-        room = np.convolve(room,np.ones(14)/14,mode='same')
-        room *= .21/np.linalg.norm(room)
-        signal += np.fft.irfft(np.fft.rfft(dry,2*n)*np.fft.rfft(room,2*n),2*n)[:n]
+        signal[lag:] += gain*dry[:-lag]
+    room = rng.normal(size=n)*np.exp(-t/.089)
+    room[t<.026]=0
+    room = np.convolve(room,np.ones(14)/14,mode='same')
+    room *= .21/np.linalg.norm(room)
+    signal += np.fft.irfft(np.fft.rfft(dry,2*n)*np.fft.rfft(room,2*n),2*n)[:n]
     signal *= np.clip(t/.0007,0,1)*np.clip((t[-1]-t)/.032,0,1)**2
     level = np.max(np.abs(signal))
     signal = np.tanh(signal*1.36/level)*.91
@@ -146,6 +108,6 @@ def make(name, variation, seed):
 
 
 if __name__ == '__main__':
-    for i,name in enumerate(DURATION):
+    for name, (_, seed) in BANK.items():
         for index in range(3):
-            make(name,index,419+10*i+index)
+            make(name,index,seed+index)

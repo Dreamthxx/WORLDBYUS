@@ -29,7 +29,9 @@ public sealed partial class MatterProbe:MonoBehaviour
         if(!Application.isBatchMode){enabled=false;return;}
         Time.captureFramerate=30;
         UnityEngine.Random.InitState(5319);
-        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinOnly")>=0)BeginGoblinTrial();
+        if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinLeaders")>=0)packTrial=LeaderTrial();
+        else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinPack")>=0)packTrial=PackTrial();
+        else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinOnly")>=0)BeginGoblinTrial();
         else BeginMatter();
     }
     void BeginMatter()
@@ -186,6 +188,11 @@ public sealed partial class MatterProbe:MonoBehaviour
     void LateUpdate()
     {
         try{
+        if(packTrial!=null){
+            frame++;
+            if(packTrial.MoveNext())return;
+            Debug.Log("MAT PACK DONE errors="+errors);enabled=false;EditorApplication.Exit(errors);return;
+        }
         if(duel||trialKeys!=null){
             if(!GoblinTrial())return;
             Debug.Log("MAT GOBLIN DONE errors="+errors);enabled=false;EditorApplication.Exit(errors);return;
@@ -345,7 +352,7 @@ public sealed partial class MatterProbe:MonoBehaviour
             Check(h>1.8f && h<2.2f && field.WaterUnits>62000,"wall orb stays elevated y="+h);
             world.ResetGround();
         }
-        if(t>=615 && t<670)FindFirstObjectByType<Boxsand.SpellWorkshop>().ProbeLinks(t-615,Check);
+        if(t is 615 or 633 or 654 or 667) ProbeRuneCasting(t-615);
         if(t>=670&&!checkingWorlds)checkingWorlds=ProbeCaverns(t-670);
         if(checkingWorlds&&!checkingDepth)checkingDepth=ProbeLibrary();
         if(checkingDepth&&!checkingSites)checkingSites=ProbeDepth();
@@ -353,6 +360,58 @@ public sealed partial class MatterProbe:MonoBehaviour
         if(checkingLand&&ProbeLand()){
             Debug.Log("MAT DONE errors="+errors);enabled=false;EditorApplication.Exit(errors);}
         }catch(Exception e){enabled=false;Debug.LogException(e);EditorApplication.Exit(1);}
+    }
+
+    int launchedBefore;
+    void ProbeRuneCasting(int tick)
+    {
+        if(tick==0)
+        {
+            var area=new SpellRecipe("진입");
+            var enter=area.Add(Rune.Enter,area.Add(Rune.Field));
+            area.Add(Rune.Capture,area.Add(Rune.Chance,enter));
+            Check(SpellCompiler.Valid(area),"nested capture accepts entry");
+            enter.rune=Rune.Pulse;
+            Check(!SpellCompiler.Valid(area),"nested capture rejects missing entry");
+
+            var boosted=new SpellRecipe("강화 사격");
+            var bolt=boosted.Add(Rune.Bolt);
+            bolt.sockets=new[]{new Socket(Boost.Volley,2),new Socket(Boost.Haste,30)};
+            var saved=SpellCompiler.Practice(boosted);
+            Check(saved!=null && saved.nodes[1].Shots==3 &&
+                Mathf.Approximately(saved.nodes[1].Speed,bolt.speed*1.3f),"saved rune socket bonuses");
+            bolt.sockets[0]=new Socket(Boost.Volley,5);
+            Check(!SpellCompiler.Valid(boosted) && saved?.nodes[1].Shots==3,"invalid bonus rejected, snapshot isolated");
+            return;
+        }
+        var lab=FindFirstObjectByType<SpellWorld>();
+        if(tick==18)
+        {
+            var instant=new SpellRecipe("연쇄 사격");
+            var first=instant.Add(Rune.Bolt);
+            first.time=.1f;
+            var delay=instant.Add(Rune.Delay,first);
+            delay.time=1;
+            instant.Add(Rune.Bolt,delay).origin=Boxsand.Magic.Origin.Player;
+            var delayed=SpellCompiler.Practice(instant);
+            delay.time=0;
+            Check(SpellCompiler.Valid(instant) && delayed!=null,"instant and timed casts valid");
+            lab.Clear();
+            Vector3 muzzle=Vector3.up*1.55f;
+            launchedBefore=lab.Launched;
+            lab.Cast(instant,muzzle,Vector3.forward,Vector3.forward*2);
+            Check(lab.Launched==launchedBefore+2,"immediate two shots");
+            lab.Clear();
+            launchedBefore=lab.Launched;
+            lab.Cast(delayed,muzzle,Vector3.forward,Vector3.forward*2);
+            Check(lab.Launched==launchedBefore+1,"first shot");
+        }
+        if(tick==39)Check(lab.Launched==launchedBefore+1 && lab.Active==0,"wait after expiry");
+        if(tick==52)
+        {
+            Check(lab.Launched==launchedBefore+2,"second shot after expiry");
+            lab.Clear();
+        }
     }
 }
 #endif

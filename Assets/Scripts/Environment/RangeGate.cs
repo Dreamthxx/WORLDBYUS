@@ -23,30 +23,65 @@ namespace Boxsand.Environment
 
         internal Frontier.Expedition expedition;
         [SerializeField] GoblinStats goblin=new();
-        internal GoblinDuel Opponent {get;private set;}
+        GoblinRoster practice;
+        internal GoblinRoster Goblins=>Exploring?expedition.goblins:practice;
+        internal bool Practicing=>!Exploring&&practice.Count>0;
+
+#if UNITY_EDITOR
+        // The motion regression uses one actor and a fixed starting mark.
+        internal GoblinAgent Opponent=>practice.Active.Count>0?practice.Active[0]:null;
         internal void ToggleDuel(bool observe=false)
         {
-            if(Inside||Exploring)return;
-            if(Opponent&&!observe){Dismiss();Report("고블린 연습 종료");return;}
+            if(Opponent&&!observe){Dismiss();return;}
             if(!Opponent){
-                caster.Motor.Dueling=true;
-                Opponent=new GameObject("Goblin • practice").AddComponent<GoblinDuel>();
-                Opponent.Setup(caster.Motor,world,orbit,goblin);
+                var mark=new Vector3(0,.035f,1.2f);
+                if(Vector3.ProjectOnPlane(mark-caster.Motor.transform.position,Vector3.up).sqrMagnitude<12)mark.z=-4.4f;
+                practice.Solo(mark);
             }
-            if(observe)Opponent.Watch(!Opponent.Watching);
-            if(Opponent.Watching){Report("순찰 관찰    Shift + F6  전투 전환    F6  종료");return;}
-            Report("고블린 연습    F6  종료    R  다시 시작");
+            if(observe){practice.ObserveNearest(out _);practice.RestartPractice();}
         }
+#endif
         int dismissedFrame=-1;
-        void Dismiss()
+        internal void Dismiss()
         {
-            if(!Opponent)return;
+            if(practice==null||practice.Count==0)return;
             dismissedFrame=Time.frameCount;
-            Opponent.gameObject.SetActive(false);
-            Destroy(Opponent.gameObject);
-            Opponent=null;
+            practice.Clear();
             caster.Motor.Dueling=false;
             caster.Motor.ResetPractice();
+            world.Effects.ClearImpacts();
+            Report("고블린 연습 종료");
+        }
+        // OrbitCamera updates rotation in Update and its boom in LateUpdate.
+        // Sample both together, using exactly the same reticle as spell casting.
+        bool summon,watch,mixed,leaders;
+        void GoblinKey(Keyboard keyboard)
+        {
+            leaders=keyboard.f4Key.wasPressedThisFrame;
+            if(leaders&&(keyboard.altKey.isPressed||keyboard.ctrlKey.isPressed))return;
+            if(keyboard.ctrlKey.isPressed){
+                if(!Exploring)Dismiss();
+                return;
+            }
+            summon=true;watch=keyboard.shiftKey.isPressed;mixed=!keyboard.altKey.isPressed;
+        }
+        void LateUpdate()
+        {
+            if(summon){
+                summon=false;
+                if(!caster.Motor.Suspended&&!caster.Motor.Vitals.Defeated&&dismissedFrame!=Time.frameCount)
+                    Summon();
+            }
+            if(!Exploring)practice.CleanPractice();
+            Goblins.Reveal();
+        }
+        void Summon()
+        {
+            string message=!leaders&&watch&&Goblins.ObserveNearest(out bool observing)
+                ?(observing?"순찰 관찰    Shift + F6  전투":"고블린 전투 전환")
+                :Goblins.Summon(caster.ReticleRay(),watch,mixed,leaders);
+            if(Exploring)expedition.Notice(message);
+            else Report(message);
         }
         bool returningInside;
         public bool Exploring=>expedition && expedition.Active;
@@ -75,7 +110,7 @@ namespace Boxsand.Environment
             if(!expedition)expedition=new GameObject("Caverns").AddComponent<Frontier.Expedition>();
             expedition.gameObject.SetActive(true);
             try{
-                expedition.Begin(caster,world,orbit,slot,terrain.GetComponentInChildren<SurfaceFire>(true));
+                expedition.Begin(caster,world,orbit,slot,terrain.GetComponentInChildren<SurfaceFire>(true),goblin);
             }catch{
                 expedition.AbortLoad();
                 targets.SetActive(!returningInside);
@@ -179,7 +214,11 @@ namespace Boxsand.Environment
         public VoxelTerrain Ground => terrain;
         public string Hint { get; private set; }
 
-        void Start()=>terrain.BindAudio(world.Effects,caster.Motor.transform,orbit.transform);
+        void Start()
+        {
+            practice=new GoblinRoster(caster,world,orbit,goblin);
+            terrain.BindAudio(world.Effects,caster.Motor.transform,orbit.transform);
+        }
 
         void OnEnable()
         {
@@ -218,8 +257,9 @@ namespace Boxsand.Environment
 
         void Restore()
         {
-            if(Opponent)Opponent.Restart();
-            else if(!Exploring)caster.Motor.ResetPractice();
+            if(Exploring)return;
+            caster.Motor.ResetPractice();
+            practice.RestartPractice();
             if(!Inside)return;
             terrain.ResetGround();
             announcement=nextShock=0;
@@ -235,6 +275,7 @@ namespace Boxsand.Environment
         void Update()
         {
             if(caster.Motor.Suspended || caster.Motor.Vitals.Defeated || Time.deltaTime<=0||dismissedFrame==Time.frameCount)return;
+            if(Keyboard.current is { } keys&&(keys.f6Key.wasPressedThisFrame||keys.f4Key.wasPressedThisFrame))GoblinKey(keys);
             if(Exploring){
                 if(Keyboard.current?.gKey.wasPressedThisFrame==true)expedition.Notice(ToggleExperiments());
                 Hint=expedition.Status;return;
@@ -259,10 +300,6 @@ namespace Boxsand.Environment
                 status=enter ? "월드 상호작용 연습장    G  실험용 슬롯    B  수조    R  복원" : "표적 연습장";
                 Hint=null;
                 return;
-            }
-            if(Keyboard.current?.f6Key.wasPressedThisFrame==true){
-                if(Inside)Report("고블린은 01 표적 연습장에서 소환할 수 있습니다");
-                else ToggleDuel(Keyboard.current.shiftKey.isPressed);
             }
             var motor=caster.Motor;
             if(Inside)

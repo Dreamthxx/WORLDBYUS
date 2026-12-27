@@ -16,10 +16,6 @@ namespace Boxsand.Magic
         public static int Max(Boost b)=> b switch {
             Boost.Volley=>4, Boost.Pierce or Boost.Bounce=>6, Boost.Rapid=>40, _=>100
         };
-        public static int Default(Boost b)=> b switch {
-            Boost.Volley=>1, Boost.Pierce or Boost.Bounce=>2, Boost.Rapid=>15, _=>30
-        };
-        public static bool Counted(Boost b)=>b is Boost.Volley or Boost.Pierce or Boost.Bounce;
         public static bool Fits(Rune host, Boost b)=>b switch {
             Boost.Haste or Boost.Volley or Boost.Pierce or Boost.Bounce=>host==Rune.Bolt,
             Boost.Size=>host is Rune.Bolt or Rune.Beam,
@@ -35,18 +31,12 @@ namespace Boxsand.Magic
         public const int Capacity=3;
         // Empty on existing version-one recipes. Values are raw rolls, never baked into base stats.
         public Socket[] sockets;
-        public bool Socketable=>rune is Rune.Cast or Rune.Bolt or Rune.Beam or Rune.Field or Rune.Blast;
         public Socket At(int index)=>sockets!=null && index>=0 && index<sockets.Length?sockets[index]:default;
         public int Bonus(Boost kind)
         {
             int total=0;
             if(sockets!=null) foreach(var slot in sockets) if(slot.kind==kind) total+=slot.value;
             return total;
-        }
-        public int Vacancy()
-        {
-            for(int i=0;i<Capacity;i++) if(At(i).kind==Boost.Empty)return i;
-            return -1;
         }
         public bool AcceptsBoost(Boost b,int index)
         {
@@ -55,14 +45,6 @@ namespace Boxsand.Magic
             if(motion is PathMode.Pierce or PathMode.Ricochet or PathMode.Orbit)return false;
             for(int i=0;i<Capacity;i++)
                 if(i!=index && At(i).kind!=b && At(i).kind is Boost.Pierce or Boost.Bounce)return false;
-            return true;
-        }
-        public bool SetSocket(int index,Socket slot)
-        {
-            if(index<0||index>=Capacity)return false;
-            if(slot.kind!=Boost.Empty && (!AcceptsBoost(slot.kind,index)||slot.value<1||slot.value>Socket.Max(slot.kind)))return false;
-            if(sockets==null || sockets.Length<Capacity)Array.Resize(ref sockets,Capacity);
-            sockets[index]=slot;
             return true;
         }
         public bool SocketsValid()

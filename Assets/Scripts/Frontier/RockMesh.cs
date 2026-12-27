@@ -16,6 +16,10 @@ namespace Boxsand.Frontier
         const int D=N+2,H=D*D,Size=D*D*D;
         internal sealed class Request
         {
+            // Reuse the callback with the request. A request only returns to the
+            // pool after its worker has finished reading the snapshot.
+            internal readonly Action bake;
+            internal Request()=>bake=()=>Bake(this);
             public Vector3Int id;
             public Geology geology;
             public List<KeyValuePair<Vector3Int,Voxel>> edits=new();

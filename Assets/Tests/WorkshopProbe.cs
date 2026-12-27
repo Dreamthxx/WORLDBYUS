@@ -126,6 +126,10 @@ namespace Boxsand
                 board=RenderTexture.GetTemporary(1600,900,24);
                 GetComponent<UIDocument>().panelSettings.targetTexture=board;
                 controls.Edit(true);
+                // Tab now opens the ability forge. Mount the legacy graph only
+                // for its pointer and layout tests, then restore the normal view.
+                Display(forge,false);
+                Display(root.Q("bench"),true);
                 Load(new SpellRecipe("연쇄 사격"),"new");
                 Attach(Rune.Bolt,draft.Root,null);
                 check(Allowed(selected,Rune.Bolt,null) && !Allowed(selected,Rune.Capture,null),"bolt choices");
@@ -193,6 +197,8 @@ namespace Boxsand
                 ChooseCondition(Rune.Delay,true);ApplyLink();
                 check(SpellCompiler.Valid(draft),"instant valid");
                 controls.Edit(false);
+                Display(root.Q("bench"),false);
+                Display(forge,true);
                 GetComponent<UIDocument>().panelSettings.targetTexture=null;
                 RenderTexture.ReleaseTemporary(board);
                 world.Clear();

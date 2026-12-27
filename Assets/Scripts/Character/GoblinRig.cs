@@ -39,7 +39,7 @@ namespace Boxsand
             GoblinRole.Scout=>.39f,GoblinRole.Shield=>1.03f,GoblinRole.Slinger=>.49f,
             GoblinRole.Chief=>.76f,GoblinRole.Shaman=>.83f,_=>.55f
         },0);
-        internal GoblinRig(Transform actor,GoblinRole role)
+        internal GoblinRig(Transform actor,GoblinRole role,bool pooled=false)
         {
             root=actor;this.role=role;
             var b=new Sculpt(actor);
@@ -78,7 +78,8 @@ namespace Boxsand
             skin.rootBone=actor;
             skin.sharedMaterial=paint;
             skin.localBounds=new Bounds(Vector3.up*.7f,new Vector3(3,3,3));
-            actor.gameObject.AddComponent<ToonEntity>();
+            if(pooled)ToonEntity.Palette(actor).pieces.Add((skin,1,false));
+            else actor.gameObject.AddComponent<ToonEntity>();
         }
         internal void Dispose(){
             int slot=(int)role;

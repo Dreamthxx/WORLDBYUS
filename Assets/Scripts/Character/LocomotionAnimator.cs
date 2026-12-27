@@ -73,6 +73,7 @@ namespace Boxsand
                 pelvis.localPosition=Vector3.Lerp(pelvis.localPosition,hip,Buckle);
                 pelvis.localRotation=Quaternion.Slerp(pelvis.localRotation,Quaternion.Euler(5,10,12+66*Topple),Buckle);
             }
+            if(motor.SpellYaw!=0)pelvis.localRotation=Quaternion.Euler(0,motor.SpellYaw,0)*pelvis.localRotation;
             left.Place(this,phase,stride,step);
             right.Place(this,Mathf.Repeat(phase+.5f,1),stride,step);
         }

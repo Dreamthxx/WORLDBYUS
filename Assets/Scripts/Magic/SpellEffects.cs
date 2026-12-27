@@ -66,6 +66,7 @@ namespace Boxsand.Magic
             At(heal?SpellAudio.Cue.Cast:SpellAudio.Cue.Stone,point,heal?.37f:.68f);
         }
 
+        internal SpellFlash PreviewFlash=>flashPrefab;
         public void Explosion(Vector3 at,Aspect style,float size)
         {
             Next().Play(at,at,style,size,false);
@@ -124,7 +125,7 @@ namespace Boxsand.Magic
         {
             glow.transform.position = at;
             glow.color = SpellVisual.Tint(style);
-            glow.intensity = 6;
+            glow.intensity = 2.4f;
             glow.enabled = true;
         }
 

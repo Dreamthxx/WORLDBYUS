@@ -74,8 +74,17 @@ namespace Boxsand.Frontier
         {
             string tmp=path+".tmp";
             using(var w=new BinaryWriter(File.Create(tmp))){w.Write(Format);write(w);}
-            if(File.Exists(path))File.Replace(tmp,path,null);
-            else File.Move(tmp,path);
+            if(!File.Exists(path)){File.Move(tmp,path);return;}
+            // Windows may refuse to remove a recently read session file (ERROR_UNABLE_TO_REMOVE_REPLACED).
+            // Keep the previous session on disk, as the spell book does. Avoid backups per terrain chunk.
+            if(Path.GetFileName(path)!="session.bin"){File.Replace(tmp,path,null);return;}
+            for(int attempt=0;;attempt++){
+                try{File.Replace(tmp,path,path+".bak");return;}
+                catch(IOException ex) when(attempt<3 && (ex.HResult&0xffff) is 32 or 33 or 1175
+                    && File.Exists(tmp) && File.Exists(path)){
+                    System.Threading.Thread.Sleep(4<<attempt);
+                }
+            }
         }
         internal static void Verify(BinaryReader r){if(r.ReadInt32()!=Format)throw new InvalidDataException("Unknown cavern format");}
         static bool Edge(Vector3Int p)=>(p.x&31) is 0 or 31 || (p.y&31) is 0 or 31 || (p.z&31) is 0 or 31;

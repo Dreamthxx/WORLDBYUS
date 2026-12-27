@@ -12,9 +12,9 @@
                     <ui:Label text="적중" class="minor" />
                     <ui:Label name="hits" class="bold" />
                     <ui:VisualElement class="divider" />
-                    <ui:Label name="stats" class="minor" />
+                    <ui:Label name="resourceDetails" class="minor" />
                 </ui:VisualElement>
-                <ui:Label name="resourceDetails" class="minor" />
+                <ui:Label name="stats" class="minor" />
                 <ui:Label name="history" class="muted" />
             </ui:VisualElement>
             <ui:VisualElement name="chain">
@@ -22,7 +22,7 @@
                 <ui:VisualElement name="chainBar" />
             </ui:VisualElement>
             <ui:VisualElement name="guide" class="horizontal">
-                <ui:Label text="TAB" class="key" /><ui:Label text="룬 공방" />
+                <ui:Label text="TAB" class="key" /><ui:Label text="능력 공방" />
                 <ui:VisualElement name="duelHint" class="horizontal">
                     <ui:Label text="F6" class="key" /><ui:Label text="고블린" />
                 </ui:VisualElement>
@@ -54,7 +54,10 @@
                     <ui:VisualElement class="rail"><ui:VisualElement name="dashBar" /></ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Label name="equippedName"/>
+            <ui:VisualElement name="slotCard" picking-mode="Ignore">
+                <ui:Label name="equippedName" picking-mode="Ignore"/>
+                <ui:Label name="equippedText" picking-mode="Ignore"/>
+            </ui:VisualElement>
             <ui:VisualElement name="slots" class="horizontal" />
             <ui:VisualElement name="manual" class="horizontal">
                 <ui:Label text="F" class="key" /><ui:Label text="수동 발동" />
@@ -64,7 +67,7 @@
             <ui:VisualElement name="bench">
                 <ui:VisualElement class="header horizontal">
                     <ui:VisualElement name="brand" />
-                    <ui:Label text="룬 공방" class="title"/>
+                    <ui:Label text="능력 공방" class="title"/>
                     <ui:Label text="연습장" class="legend"/>
                     <ui:VisualElement class="spacer"/>
                     <ui:Label text="장착 위치" class="legend"/>

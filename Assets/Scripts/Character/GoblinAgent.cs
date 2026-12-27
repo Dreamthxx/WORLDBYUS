@@ -47,17 +47,17 @@ namespace Boxsand
         internal GoblinMember Member=>pack.members[index];
         float removeAt;
         internal bool Finished=>Health==0&&Time.time>=removeAt&&!flying;
-        internal bool CanApproach=>Health>0&&!Watching&&Sees&&Free;
+        internal bool CanApproach=>Health>0&&!Watching&&(Sees||distracted)&&Free&&!Directed;
         internal float Priority(float now)=>-Max(0,nextAttack-now)*5-Min(12,Distance(goal,Here))*.26f;
         internal void Watch(bool value)
         {
             if(Health<=0)return;
-            Watching=value;alerted=heard=Sees=false;awareness=default;memory=-10;
+            Watching=value;alerted=heard=Sees=distracted=false;awareness=default;memory=-10;
             if(Free||Move is Alarm or Listen or Charge or Maul or Thorns or Mend)Change(Idle,1.5f);
         }
         internal void Investigate(Vector3 point,float now)
         {
-            if(Watching||Sees||Health<=0||!Free)return;
+            if(Watching||Sees||distracted||Directed||Health<=0||!Free)return;
             goal=Limit(point);memory=now+2.4f;heard=true;
         }
         float barHeight;
@@ -133,9 +133,27 @@ namespace Boxsand
             player.Dashed+=HearDash;
             Restart(pack.members[index]);
         }
+        bool distracted;
+        bool Directed=>motionSource!=null||player.Pilot==this&&player.Piloting;
+        internal LuaCast motionSource;
+        internal Vector3 motionCommand;
+        internal void ChangeHealth(int amount){
+            if(Health<=0)return;
+            Health=Clamp(Health+amount,0,MaxHealth);
+            if(amount<0)Rig.HitTint(.32f);
+            if(Health==0)Die(zero);
+        }
+        internal void Direct(bool active)
+        {
+            if(Health<=0)return;
+            if(Move is not (Down or Rise or Flinch))Change(Idle,0);
+            velocity=wanted=zero;goal=Here;nextSense=0;Sees=distracted=false;awareness=default;
+            if(active){wake?.Clear();if(flying){stone.SetActive(false);flying=false;}}
+        }
         void OnDisable()
         {
             rite?.Hide();
+            if(player&&player.Pilot==this&&spells)spells.ReleaseControl();
             wake?.Clear();
             if(spells){
                 spells.Struck-=Hurt;spells.CastSound-=HearCast;spells.Exploded-=HearBlast;
@@ -186,6 +204,8 @@ namespace Boxsand
         internal void Restart(GoblinMember state)
         {
             wake?.Clear();
+            if(player.Pilot==this)spells.ReleaseControl();
+            conditions.Clear();magicLeft=0;motionSource=null;motionCommand=zero;
             body.enabled=false;
             home=state.home;Watching=state.watching;
             transform.SetPositionAndRotation(state.position,Quaternion.Euler(0,state.yaw,0));
@@ -196,7 +216,7 @@ namespace Boxsand
             barHeight=1.42f;
             Rig.HitTint(0);
             impulse=wanted=velocity=zero;goal=home;vertical=0;
-            Sees=flying=heard=alerted=airborne=false;
+            Sees=distracted=flying=heard=alerted=airborne=false;
             awareness=default;flankUntil=0;nextMend=nextCharge=ralliedUntil=0;
             if(stone)stone.SetActive(false);
             memory=nextDodge=nextThrow=nextSense=nextAttack=lastHurt=-10;
@@ -221,10 +241,11 @@ namespace Boxsand
         }
         void HearCast(Vector3 at)=>Hear(at,13);
         void HearBlast(Vector3 at,float radius,Aspect aspect)=>Hear(at,15+radius);
-        void HearDash()=>Hear(player.transform.position,9);
+        void HearDash()=>Hear(player.transform.position,9*player.Factor("noise"));
         void Hear(Vector3 at,float range)
         {
-            if(Watching||Health<=0||player.Vitals.Defeated||Sees||!Free)return;
+            range*=conditions.Factor("hearing");
+            if(Directed||range<=0||Watching||Health<=0||player.Vitals.Defeated||Sees||!Free)return;
             var noise=at+up*.15f;
             if((noise-Eye).sqrMagnitude>range*range)return;
             if(Physics.Linecast(Eye,noise,World,QueryTriggerInteraction.Ignore))range*=.55f;
@@ -236,38 +257,43 @@ namespace Boxsand
         void Hurt(TrainingTarget hit,bool direct)
         {
             if(hit!=target||Health<=0||player.Vitals.Defeated)return;
-            var stroke=direct&&hit.Incoming.sqrMagnitude>.001f?hit.Incoming:Here-player.transform.position;
+            var stroke=hit.HitDirection.sqrMagnitude>.001f?hit.HitDirection:Here-player.transform.position;
             Damage(direct?stats.directHit:stats.blastHit,stroke,!direct,true);
+        }
+        void Die(Vector3 knockback)
+        {
+            // Keep the target registered until the current hit enumeration finishes.
+            target.Defeated=true;removeAt=Time.time+Max(2,stats.corpseSeconds);
+            impulse=knockback;motionSource=null;
+            if(player.Pilot==this)spells.ReleaseControl();
+            Change(Dead,float.PositiveInfinity);
         }
         void Damage(int amount,Vector3 stroke,bool heavy,bool byPlayer)
         {
             if(amount<=0||Health<=0)return;
             if(byPlayer)Watching=false;
             float now=Time.time;
+            amount=RoundToInt(amount*conditions.Factor("damage"));
+            if(amount<=0)return;
             bool guarded=Move==Brace&&!heavy&&Dot(transform.forward,-Flat(stroke).normalized)>.55f;
             if(guarded)amount=Max(1,RoundToInt(amount*.25f));
             Health=Max(0,Health-amount);
             Rig.HitTint(heavy?.32f:.41f);
             Vector3 away=Flat(stroke).normalized;
-            if(Health==0){
-                target.Defeated=true;removeAt=now+Max(2,stats.corpseSeconds);
-                impulse=away*3.8f;
-                Change(Dead,float.PositiveInfinity);
-                // Don't remove from TrainingTarget.All inside the blast enumeration.
-                return;
-            }
+            if(away.sqrMagnitude<.01f)away=-transform.forward;
+            if(Health==0){Die(away*3.8f*conditions.Factor("impact"));return;}
             // Friendly fire can interrupt a swing, but never gives away the
             // player's location or turns a companion into an attack target.
             if(byPlayer){
-                if(Sees)goal=player.transform.position;
+                if(Sees&&player.Factor("visibility")>0)goal=player.transform.position;
                 else if(now>=memory)goal=Limit(Here-away*2);
                 memory=now+4;alerted=true;
             }
-            if(guarded){impulse=away*.9f;return;}
+            if(guarded){impulse=away*.9f*conditions.Factor("impact");return;}
             if(Move is Mend or Thorns)lastHurt=-10;
             if(Move is Down or Rise||now-lastHurt<(heavy?.28f:.57f))return;
             lastHurt=now;
-            impulse=away*(heavy?5.4f:2.8f);
+            impulse=away*(heavy?5.4f:2.8f)*conditions.Factor("impact");
             Change(heavy?Down:Flinch,heavy?.93f:.37f);
         }
 
@@ -275,17 +301,26 @@ namespace Boxsand
         {
             Vector3 point=player.transform.position;
             Vector3 focus=point+opponent.center;
-            float range=player.Crouch>.6f?8:Role is GoblinRole.Slinger or GoblinRole.Shaman?18:14;
+            float sight=player.Factor("visibility")*conditions.Factor("sight");
+            float range=(player.Crouch>.6f?8:Role is GoblinRole.Slinger or GoblinRole.Shaman?18:14)*sight;
+            if(sight<=0)awareness=default;
             Vector3 estimate=default;
-            var contact=Watching?CombatAwareness.Contact.Lost:
+            var contact=Watching||sight<=0?CombatAwareness.Contact.Lost:
                 awareness.Sense(now,alerted,Eye,transform.forward,point,opponent.center,range,World,out estimate);
-            Sees=contact==CombatAwareness.Contact.Visible;
+            var lure=Watching||conditions.Factor("sight")==0?null:spells.Lure(Eye,contact==CombatAwareness.Contact.Visible?(point-Here).magnitude:16);
+            if(lure){
+                estimate=point=lure.transform.position;focus=lure.Center;
+                contact=CombatAwareness.Contact.Visible;
+            }
+            Sees=!lure&&contact==CombatAwareness.Contact.Visible;
+            distracted=lure;
+            bool locked=Sees||distracted;
             if(contact!=CombatAwareness.Contact.Lost){
                 goal=estimate;memory=now+3.6f;
             }else if(player.Grounded&&player.Speed>1&&player.Crouch<.4f)
-                Hear(point,player.Sprinting?9:4.4f);
-            if(Sees){
-                pack.Relay(this,point,now);
+                Hear(point,(player.Sprinting?9:4.4f)*player.Factor("noise"));
+            if(locked){
+                if(Sees)pack.Relay(this,point,now);
                 if(Move==Throw&&age<.63f||Move==Sling&&age<.71f)throwAim=focus;
                 if(Move==Threat&&age>.19f&&Flat(point-Here).sqrMagnitude<.81f){
                     direction=-transform.forward;
@@ -294,19 +329,19 @@ namespace Boxsand
             }
             if(Role==GoblinRole.Shaman&&Free&&!Watching&&now>=nextMend&&TryMend(now))return;
             if(!Free&&Move!=Listen)return;
-            if(Sees&&!alerted){
+            if(locked&&!alerted){
                 alerted=true;heard=false;
                 Change(Alarm,.56f);nextAttack=now+.86f;flankUntil=now+2.5f;return;
             }
             if(Move==Listen)return;
             float distance=Flat(goal-Here).magnitude;
             var toward=Flat(goal-Here).normalized;
-            if(Sees){
+            if(locked){
                 if(Role!=GoblinRole.Brawler){
                     Specialty(now,distance,toward,focus);
                     return;
                 }
-                if(now>=nextDodge&&player.Aiming&&distance>2&&distance<8&&
+                if(!lure&&now>=nextDodge&&player.Aiming&&distance>2&&distance<8&&
                    Dot(player.transform.forward,-toward)>.9f&&body.isGrounded){
                     side=-side;
                     direction=Cross(up,toward)*side;
@@ -392,10 +427,22 @@ namespace Boxsand
             return Obstacle(rightTurn,.65f)?zero:rightTurn;
         }
 
+        internal readonly AbilityStates conditions=new();
+        internal Vector3 Travel=>body.velocity;
+        internal bool Grounded=>body.isGrounded;
+        internal void Push(Vector3 v)=>impulse=ClampMagnitude(impulse+Flat(v)*conditions.Factor("impact"),16);
+        float magicRate=1,magicLeft;
+        internal void MagicInfluence(Vector3 at,float amount,float duration)
+        {
+            if(duration>0){magicRate=amount;magicLeft=duration;}
+            else Push(Flat(Here-at).normalized*amount);
+        }
         void Update()
         {
             float dt=Min(.08f,Time.deltaTime);
             if(player.Suspended||player.WaitingForGround||dt<=0)return;
+            conditions.Prune();dt*=conditions.Factor("time");if(dt<=0)return;
+            if(magicLeft>0){magicLeft-=dt;dt*=magicRate;if(dt<=0)return;}
             float now=Time.time;
             Rig.FadeHit(dt);
             if(flying)FlyStone(dt);
@@ -426,7 +473,17 @@ namespace Boxsand
                     Change(finished?Idle:Search,0);nextSense=0;
                 }
             }
-            if(!finished&&now>=nextSense&&Health>0){
+            bool directed=Directed;
+            if(directed&&!finished){
+                if(Free){
+                    var input=motionSource!=null?motionCommand/4.3f:player.MoveInput;
+                    var next=input.sqrMagnitude>.001f?Chase:Idle;
+                    if(Move!=next)Change(next,0);
+                    goal=Here+input*3;
+                    wanted=input*4.3f;
+                }
+            }
+            else if(!finished&&now>=nextSense&&Health>0){
                 nextSense=now+.1f;Observe(now);
                 if(Free&&pack.members.Length>1){
                     wanted=ClampMagnitude(wanted+pack.Separate(this,Here),Role==GoblinRole.Scout?5.65f:4.2f);
@@ -436,12 +493,12 @@ namespace Boxsand
             float before=age;
             age+=dt;
             var face=Flat((Move==Mend&&patient?patient.Here:goal)-Here);
-            if((Free&&Move!=Idle||Move==Mend||Move==Throw&&Sees&&age<.63f||Move==Sling&&Sees&&age<.71f||Move==Alarm||Move==Listen&&age>.22f)&&face.sqrMagnitude>.02f){
+            if((Free&&Move!=Idle||Move==Mend||(Sees||distracted)&&(Move==Throw&&age<.63f||Move==Sling&&age<.71f)||Move==Alarm||Move==Listen&&age>.22f)&&face.sqrMagnitude>.02f){
                 transform.rotation=Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(face),dt*(Move==Patrol?185:415));
             }
             float gaze=face.sqrMagnitude<.04f||Move==Idle?0:SignedAngle(transform.forward,face,up);
             if(!Free&&Move!=Listen&&Move!=Alarm)gaze=0;
-            if(Free&&Dot(wanted,transform.forward)<-.05f&&Move is not (Circle or Brace))wanted=zero;
+            if(!directed&&Free&&Dot(wanted,transform.forward)<-.05f&&Move is not (Circle or Brace))wanted=zero;
             velocity=MoveTowards(velocity,wanted,dt*24);
             if(Move==Charge)ChargeStep(before,dt);
             if(Move==Maul)velocity=direction*(1.5f*Sin(PI*InverseLerp(.51f,.89f,age)));
@@ -454,8 +511,8 @@ namespace Boxsand
             if(Move==Swing&&age>.31f&&age<.51f)velocity=direction*.76f;
             if(Move==Smash&&age>.59f&&age<.79f)velocity=direction*.54f;
             var old=Here;
-            var step=(velocity+impulse)*dt;
-            impulse=MoveTowards(impulse,zero,dt*16);
+            var step=(velocity*conditions.Factor("speed")+impulse)*dt;
+            impulse=MoveTowards(impulse,zero,dt*16*conditions.Factor("grip"));
             step.y=(vertical-.5f*Gravity*dt)*dt;
             vertical-=Gravity*dt;
             var hit=body.Move(Limit(old+step)-old);
@@ -530,6 +587,9 @@ namespace Boxsand
                     other.Damage(ClubDamage,other.Here-Here,Move is Leap or Smash or Maul,false);
                 }
                 if(struck||evaded)continue;
+                if(spells.ClubHit(start,end,ClubRadius,ClubDamage)){
+                    struck=true;return;
+                }
                 if(!Physics.CheckCapsule(start,end,ClubRadius,Player,QueryTriggerInteraction.Ignore)){
                     if(grazeStroke==zero&&Physics.CheckCapsule(start,end,ClubRadius+GrazeMargin,Player,QueryTriggerInteraction.Ignore)
                         &&!Physics.Linecast(Eye,player.transform.position+opponent.center,World,QueryTriggerInteraction.Ignore)){
@@ -581,6 +641,7 @@ namespace Boxsand
                 if(hit.collider==opponent)HitPlayer(hit.point,rockSpeed,Flat(rockSpeed).normalized,2.5f,damage,
                     sling?DamageCause.GoblinSling:DamageCause.GoblinStone);
                 else if(hit.collider.TryGetComponent<GoblinAgent>(out var other))other.Damage(damage,rockSpeed,false,false);
+                else if(hit.collider.TryGetComponent<Construct>(out var obj))obj.Damage(damage);
                 flying=false;
             }else stone.transform.position+=delta;
             if(flight>2.5f)flying=false;

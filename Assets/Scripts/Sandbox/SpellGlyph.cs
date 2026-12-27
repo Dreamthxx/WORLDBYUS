@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 namespace Boxsand
 {
     // Vector glyphs stay crisp when the panel scale changes.
-    sealed class SpellGlyph : VisualElement
+    sealed partial class SpellGlyph : VisualElement
     {
         string key;
         Color ink;
@@ -20,6 +20,7 @@ namespace Boxsand
 
         public void Set(string shape, Color tint)
         {
+            paths = null;
             key = shape;
             ink = tint;
             MarkDirtyRepaint();
@@ -73,6 +74,7 @@ namespace Boxsand
             float u = contentRect.width/40;
             if (u <= 0) return;
             var p = ctx.painter2D;
+            if(paths!=null){PaintMark(p,contentRect.width);return;}
             p.strokeColor = p.fillColor = ink;
             p.lineWidth = 2.6f*u;
             p.lineJoin = LineJoin.Round;

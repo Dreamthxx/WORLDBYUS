@@ -118,6 +118,36 @@ public sealed partial class MatterProbe
         Check(mage.Move==Mend,"shaman responds to wounded ally");
         for(int i=0;i<34;i++)yield return null;
         Check(chief.Health==226,"mend restores 28 HP "+chief.Health);
+
+        // Select a ranged specialist inside a real pack. Unlike the original
+        // duelist, the shaman has neither a melee trail nor a throwable stone.
+        Reset(false,false);
+        Place(mage,start+forward*3);
+        Place(chief,start+forward*5);
+        var control=AbilityExamples.Make("무리 조종","가장 가까운 고블린 조종","active",
+            @"function on_cast()
+ local x,y,z=player()
+ local h=mobile_target(x,y,z,16)
+ if h then
+  affect(h,'damage',0.5,3)
+  possess(h,3)
+ end
+end",Aspect.Void);
+        AbilityTrial.Run(control).Approve(control);
+        Check(spells.CastScript(control,start+up,forward,mage.transform.position,1)
+            &&walker.Pilot==mage&&walker.Piloting,"Lua selects nearest shaman in five-member squad");
+        Shoot(mage,1);
+        Check(mage.Health==85&&chief.Health==240&&team.Count==5,"only possessed shaman has reduced damage");
+        spells.Clear();
+        Check(!walker.Piloting&&mage.Health==92&&mage.conditions.Factor("damage")==1,
+            "practice reset releases control and clears modifiers");
+        Place(mage,start+forward*3);
+        Place(chief,start+forward*5);
+        mage.ChangeHealth(-mage.MaxHealth);
+        yield return null;
+        Check(mage&&mage.Health==0&&mage.Move==Dead&&team.Count==5,"skill death retains a temporary corpse");
+        for(int i=0;i<170&&team.Count==5;i++)yield return null;
+        Check(team.Count==4&&!walker.Piloting,"skill corpse cleanup preserves other members");
         portal.Dismiss();
         var library=new WorldLibrary(Path.Combine(Application.temporaryCachePath,"GoblinLeaders"));
         var slot=library.Create("다섯 고블린",1957);

@@ -20,16 +20,20 @@ Shader "Boxsand/Rift"
     o.normal=TransformObjectToWorldNormal(n);o.pos=p;return o;
    }
    half4 frag(Output i):SV_Target {
-    float facing=saturate(dot(normalize(i.normal),normalize(GetWorldSpaceViewDir(i.world))));
+    float3 n=normalize(i.normal);
+    float facing=saturate(dot(n,normalize(GetWorldSpaceViewDir(i.world))));
     float edge=pow(1-facing,1.7);
     float t=_Time.y*5;
     float3 p=i.pos*13;
     float waves=sin(p.y*2+t+sin(p.z*1.3-t)+cos(p.x+t));
     float band=smoothstep(.68,.98,waves);
     float3 color=_Tint.rgb;
-    if(_Style==4) return half4(color*(.022+edge*5+band*.12),1);
-    if(_Style==3) band=pow(abs(waves),25);
-    return half4(color*(1.2+band*3+edge*3)+pow(facing,5)*1.4,1);
+    float key=dot(n,float3(.48,.76,-.44))+.14*facing;
+    float light=.46+.36*smoothstep(-.18,0,key)+.39*smoothstep(.48,.58,key);
+    if(_Style==4)light*=.45;
+    if(_Style==3)band=pow(abs(waves),25);
+    float seam=smoothstep(.67,.91,edge);
+    return half4(color*(light+.18*band+.44*seam)+.08*pow(facing,8),1);
    }
    ENDHLSL
   }

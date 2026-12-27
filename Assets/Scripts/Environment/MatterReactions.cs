@@ -26,6 +26,13 @@ namespace Boxsand.Environment
             chain.Clear();conductors.Clear();wet.Clear();sources.Clear();
         }
 
+        internal MatterSample? SampleAt(Vector3 at){
+            var q=Grid(at);if(!Valid(q))return null;
+            int i=Id(q);var a=sites[i];
+            if(a.fill>0)return new MatterSample(a.kind,a.degrees,a.Velocity,a.charged>now,a.burn>0);
+            var cell=grid.cells[i];
+            return cell.Solid?new MatterSample(MatterRules.Kind(cell.kind),18,Vector3.zero):null;
+        }
         public bool Sense(Vector3 center,float radius,Inscription n,out Vector3 point)
         {
             if(terrain.SenseDebris(center,radius,n,out point))return true;

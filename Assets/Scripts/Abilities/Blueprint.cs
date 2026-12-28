@@ -21,8 +21,13 @@ namespace Boxsand.Magic
         internal int count,triangles;
         internal BodyProfile profile;
         internal bool actor=>profile!=null;
-        internal bool player=>profile==BodyProfile.Player;
-        internal bool club,mirror;
+        internal bool Supports(RigSocket joint)=>profile!=null?
+            profile.Supports(joint):roleParts!=null&&roleParts[(int)joint]!=0;
+        internal bool TryMotion(string name,out int id){
+            id=0;
+            return profile!=null&&profile.TryMotion(name,out id);
+        }
+        internal bool skinOption,copySource;
         internal int[] roleParts;
         internal int number;
         internal Bounds bounds;
@@ -46,9 +51,8 @@ namespace Boxsand.Magic
             }
             bool any=actor;
             if(actor){
-                bounds=new Bounds(new Vector3(0,.695f,0),new Vector3(1.55f,1.39f,1.65f));
-                if(player)bounds=new Bounds(new Vector3(0,1,0),new Vector3(2,2,2));
-                if(collision.y<=0)collision=player?new Vector3(.65f,1.8f,.65f):new Vector3(.68f,1.24f,.68f);
+                bounds=profile.Bounds;
+                if(collision.y<=0)collision=profile.Collision;
             }
             for(int j=0;j<=count;j++){
                 var g=parts[j].geometry;

@@ -11,7 +11,7 @@ public sealed partial class MatterProbe
     string testFolder;
     RangeGate portal;
     Expedition cavern;
-    PlayerMotor walker;
+    HumanMotor walker;
     Vector3Int breach;
     Vector3 savedSpawn;
     int ready;

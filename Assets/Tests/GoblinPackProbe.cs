@@ -8,7 +8,6 @@ using Boxsand.Frontier;
 using Boxsand.Magic;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.LowLevel;
 using static Boxsand.GoblinMove;
 using static UnityEngine.Vector3;
 
@@ -63,7 +62,7 @@ public sealed partial class MatterProbe
     IEnumerator PackTrial()
     {
         portal=FindFirstObjectByType<RangeGate>();
-        walker=FindFirstObjectByType<PlayerMotor>();
+        walker=FindFirstObjectByType<HumanMotor>();
         spells=FindFirstObjectByType<SpellWorld>();
         FindFirstObjectByType<LabControls>().HitPause=false;
         TrialKeyboard();var keys=trialKeys;
@@ -77,16 +76,15 @@ public sealed partial class MatterProbe
         var ray=caster.ReticleRay();
         Physics.Raycast(ray,out var target,30,spells.SpellMask,QueryTriggerInteraction.Ignore);
         var mark=target.point;
-        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.LeftAlt,Key.F6));
+        portal.Summon(ray,false,false);
         yield return null;
-        InputSystem.QueueStateEvent(keys,new KeyboardState());
         var actors=portal.Goblins.Active;
         Check(actors.Count==3&&Distance(mark,actors[0].transform.position)<.25f&&walker.Vitals.Health==89,
-            "F6 reticle pack without healing "+portal.Hint);
+            "reticle pack without healing "+portal.Hint);
 
         if(actors.Count!=3)yield break;
         Check(actors.All(a=>a.Role==GoblinRole.Brawler&&a.GetComponent<SkinnedMeshRenderer>().sharedMesh==
-            actors[0].GetComponent<SkinnedMeshRenderer>().sharedMesh),"Alt F6 original squad shares one mesh");
+            actors[0].GetComponent<SkinnedMeshRenderer>().sharedMesh),"original squad shares one mesh");
         mark=new Vector3(0,0,-.4f);
         int mask=0,starts=0,after=0;
         float lastAttack=-10;
@@ -112,6 +110,20 @@ public sealed partial class MatterProbe
             $"alternating attacks, flank and handoff {mask} {flanked} {starts} {spaced} {after}");
         spells.Clear();
         Check(portal.Goblins.Alive==3,"practice restart");
+        var survivor=actors[2];
+        walker.Relocate(mark-forward*4);
+        Place(survivor,mark+up*.05f);
+        survivor.transform.rotation=Quaternion.LookRotation(-forward);
+        actors[0].ChangeHealth(-actors[0].MaxHealth);
+        actors[1].ChangeHealth(-actors[1].MaxHealth);
+        for(int i=0;i<40;i++)yield return null;
+        Check(survivor.Fleeing&&survivor.transform.position.z>mark.z+2&&
+            !survivor.CanApproach&&survivor.HitsTaken==0,"last survivor runs from contact");
+        survivor.Watch(true);
+        for(int i=0;i<6;i++)yield return null;
+        Check(!survivor.Retreating&&survivor.Watching&&survivor.Move==Idle,"observation stops flight");
+        survivor.Watch(false);
+        spells.Clear();
         var striker=actors[0];var ally=actors[1];var spare=actors[2];
         ally.Watch(true);spare.Watch(true);
         Place(striker,mark+up*.04f);striker.transform.rotation=Quaternion.LookRotation(-forward);
@@ -135,10 +147,9 @@ public sealed partial class MatterProbe
         for(int t=0;t<10;t++)yield return null;
         Check(ally.Health==91&&striker.Health==100&&walker.Vitals.Health==100&&spells.Hits==0,
             "stone stops at ally "+ally.Health);
-        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.LeftCtrl,Key.F6));
+        portal.Dismiss();
         yield return null;
-        InputSystem.QueueStateEvent(keys,new KeyboardState());
-        Check(actors.Count==0&&!walker.Dueling,"Ctrl F6 clears practice");
+        Check(actors.Count==0&&!walker.Dueling,"dismiss clears practice");
         BeginMatter();yield return null;
         var message=portal.Goblins.Summon(new Ray(new Vector3(0,3,-2),down),true);
         Check(portal.Inside&&actors.Count==3,"sector 02 "+message);
@@ -176,11 +187,10 @@ public sealed partial class MatterProbe
         var start=walker.transform.position;
         actors=portal.Goblins.Active;
         orbit.ResetView(17,-12);
-        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.LeftShift,Key.F6));
+        portal.Summon(caster.ReticleRay(),true);
         yield return null;
-        InputSystem.QueueStateEvent(keys,new KeyboardState());
         var heading=ProjectOnPlane(caster.View.transform.forward,up).normalized;
-        Check(actors.Count==3&&actors.All(a=>a.Watching),"F7 Shift F6 "+start+" "+portal.Hint);
+        Check(actors.Count==3&&actors.All(a=>a.Watching),"world observation "+start+" "+portal.Hint);
         if(actors.Count!=3){portal.LeaveWorld();yield break;}
         for(int i=0;i<18;i++)yield return null;
         var center=actors[0].transform.position+up*.68f;
@@ -210,9 +220,8 @@ public sealed partial class MatterProbe
         Check(portal.Goblins.Count==0,"same seed isolated");
         for(int t=0;t<300&&(walker.WaitingForGround||t<50);t++)yield return null;
         orbit.ResetView(17,-12);
-        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.F6));
+        portal.Summon(caster.ReticleRay(),false);
         yield return null;
-        InputSystem.QueueStateEvent(keys,new KeyboardState());
         actors=portal.Goblins.Active;
         Check(actors.Count==3&&actors.All(a=>!a.Watching),"F7 direct combat summon");
         bool capture=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-packFrames")>=0;

@@ -29,7 +29,7 @@ namespace Boxsand.Magic
         readonly AbilityShapes shapes=new();
         readonly AbilityRigs rigs=new();
         readonly AbilityParticles motes=new();
-        PlayerMotor wizard;
+        HumanMotor wizard;
         SpellCaster controller;
         float elapsed,noticeEnd,passiveCheck;
         int commandFrame,commandCount;
@@ -53,7 +53,7 @@ namespace Boxsand.Magic
         internal void Inform(string msg){message=msg;noticeEnd=Time.unscaledTime+1.6f;}
         internal void InitMagic()
         {
-            wizard=player.GetComponent<PlayerMotor>();
+            wizard=player.GetComponent<HumanMotor>();
             controller=FindFirstObjectByType<SpellCaster>();
             wizard.Struck+=ScriptHurt;
         }
@@ -79,7 +79,7 @@ namespace Boxsand.Magic
             }
         }
         static bool HasMobileEnemy(){
-            foreach(var t in TrainingTarget.All)if(t&&!t.Defeated&&t.Mobile&&t.TryGetComponent<GoblinAgent>(out var g)&&g.isActiveAndEnabled)return true;
+            foreach(var t in TrainingTarget.All)if(t&&!t.Defeated&&t.Mobile&&t.TryGetComponent<EntityMotor>(out var g)&&g.isActiveAndEnabled)return true;
             return false;
         }
         internal bool CastScript(SpellRecipe recipe,Vector3 at,Vector3 dir,Vector3 aim,float charge,bool auto=false)
@@ -246,7 +246,7 @@ namespace Boxsand.Magic
                         if(t.Defeated||Vector3.Distance(c.at,t.Point)>c.radius+.35f)continue;
                         if(c.op==Op.Strike)Strike(t,true,c.aspect,t.Point,t.Point-c.at);
                         else if(t.TryGetComponent<ILaunchReaction>(out var lift))lift.Launch(c.power);
-                        else if(t.TryGetComponent<GoblinAgent>(out var goblin))goblin.MagicInfluence(c.at,c.power,0);
+                        else if(t.TryGetComponent<EntityMotor>(out var goblin))goblin.MagicInfluence(c.at,c.power,0);
                     }
                     break;
                 case Op.Bolt:
@@ -264,7 +264,7 @@ namespace Boxsand.Magic
                     break;
                 case Op.Heal:wizard.Vitals.Heal(c.power);break;
                 case Op.Guard:wizard.Ward(owner,c.power,c.duration);break;
-                case Op.Dash:wizard.MagicPush(c.direction*c.power);break;
+                case Op.Dash:wizard.Push(c.direction*c.power);break;
                 case Op.Buff:wizard.Recover(owner,c.power,c.duration);break;
                 case Op.Pop:effects.Pop(c.at,c.aspect,c.radius,false);break;
                 case Op.Line:effects.Line(c.at,c.direction,c.aspect,c.radius);break;
@@ -305,7 +305,7 @@ namespace Boxsand.Magic
             }
             foreach(var target in TrainingTarget.All){
                 if(!target.Mobile||Vector3.Distance(c.at,target.Point)>c.radius)continue;
-                var enemy=target.GetComponent<GoblinAgent>();
+                var enemy=target.GetComponent<EntityMotor>();
                 if(enemy&&c.op!=Op.Reflect)enemy.MagicInfluence(c.at,power,slow?c.duration:0);
             }
             if(c.op is not (Op.Draw or Op.Force))return;

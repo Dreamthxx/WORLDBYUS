@@ -70,6 +70,7 @@ namespace Boxsand.Magic
         internal Pattern pattern;
         internal Structure structure;
         internal PathMode motion;
+        internal MotionPreset preset;
         internal float radius, power, duration, speed, spin;
         internal int count, degrees, id,model;
         internal Color startColor,endColor;

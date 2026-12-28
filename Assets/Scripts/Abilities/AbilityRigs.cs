@@ -19,71 +19,58 @@ namespace Boxsand.Magic
             internal Construct placed;
             internal Transform root;
             internal ToonEntity ink;
-            internal GoblinRig actor;
-            internal AvatarView avatar;
-            SkinnedMeshRenderer skin;
-            Vector3 previousPosition;
-            float playhead,playSpeed,gaze;
-            GoblinMove action;
+            Dictionary<BodyProfile,CharacterView> views;
+            internal CharacterView view {get;private set;}
+            internal bool Matches(BodyProfile profile)=>profile==null?views==null:views!=null&&views.ContainsKey(profile);
+            internal void Dispose(){
+                if(views!=null)foreach(var cached in views.Values)cached.Dispose();
+                if(root)Object.Destroy(root.gameObject);
+            }
             readonly Quaternion[] adjustments=new Quaternion[(int)RigSocket.Count];
             int changed;
 
-            internal Transform RigSocketAt(RigSocket socket)=>data.plan.player?avatar.At(socket):data.plan.roleParts!=null?pivots[data.plan.roleParts[(int)socket]]:socket switch{
-                RigSocket.LeftShoulder=>actor.arms[0],RigSocket.RightShoulder=>actor.arms[1],
-                RigSocket.LeftElbow=>actor.wrists[0],RigSocket.RightElbow=>actor.wrists[1],
-                RigSocket.LeftHip=>actor.legs[0],RigSocket.RightHip=>actor.legs[1],
-                RigSocket.LeftKnee=>actor.knees[0],RigSocket.RightKnee=>actor.knees[1],
-                RigSocket.Head=>actor.head,RigSocket.Chest=>actor.chest,RigSocket.Hips=>actor.hips,
-                RigSocket.LeftHand=>actor.hands[0],RigSocket.RightHand=>actor.hands[1],
-                RigSocket.LeftFoot=>actor.feet[0],RigSocket.RightFoot=>actor.feet[1],
-                RigSocket.LeftEar=>actor.ears[0],RigSocket.RightEar=>actor.ears[1],
-                _=>actor.club
-            };
+            internal Transform RigSocketAt(RigSocket socket)=>view!=null?view.At(socket):pivots[data.plan.roleParts[(int)socket]];
             internal void SetActor(Blueprint plan,Transform player){
                 changed=0;
+                view=null;
                 if(!plan.actor)return;
-                if(plan.player){
-                    avatar??=new AvatarView(player,pivots[0]);
-                    avatar.Begin(ink,plan.mirror);
-                    return;
+                views??=new();
+                if(!views.TryGetValue(plan.profile,out var next)){
+                    next=plan.profile.CreateView(player,pivots[0]);
+                    views.Add(plan.profile,next);
                 }
-                if(actor==null){
-                    var host=new GameObject("Lua skin").transform;
-                    host.SetParent(pivots[0],false);
-                    actor=new GoblinRig(host,GoblinRole.Brawler,pooled:true);
-                    skin=host.GetComponent<SkinnedMeshRenderer>();
-                }
-                actor.root.SetParent(pivots[0],false);
-                skin.SetPropertyBlock(null);
-                skin.gameObject.layer=pivots[0].gameObject.layer;
-                actor.club.localScale=plan.club?Vector3.one:Vector3.one*.0001f;
-                actor.root.gameObject.SetActive(true);
-                action=GoblinMove.Idle;playSpeed=1;playhead=gaze=0;changed=0;
-                previousPosition=root.position;
-                actor.ResetPose();
+                view=next;
+                view.Begin(plan.skinOption,plan.copySource,root.position);
             }
             internal void Animate(in AbilityCommand cmd){
-                if(data.plan.player){avatar.live=cmd.count!=0;return;}
-                action=(GoblinMove)cmd.count;playhead=cmd.duration;
-                playSpeed=cmd.speed;gaze=cmd.power;
+                RestorePose();
+                view.Play(cmd.count,cmd.speed,cmd.power,cmd.duration,cmd.preset);
             }
             internal void Bend(in AbilityCommand cmd){
                 int bit=1<<cmd.count;
                 if(cmd.direction==Vector3.zero)changed&=~bit;
                 else{adjustments[cmd.count]=Quaternion.Euler(cmd.direction);changed|=bit;}
             }
-            void TickActor(float dt){
-                var delta=root.position-previousPosition;
-                previousPosition=root.position;
-                Vector3 velocity=dt>0?Vector3.ClampMagnitude(delta/dt,7):Vector3.zero;
-                float step=dt*playSpeed;
-                playhead+=step;
-                actor.Pose(action,playhead,velocity,gaze,step);
+            // A paused solver can leave the previous frame intact. Keep bone offsets additive only once.
+            Quaternion[] original;
+            int applied;
+            internal void RestorePose(){
+                if(applied==0)return;
+                for(int i=0;i<adjustments.Length;i++)
+                    if((applied&(1<<i))!=0)RigSocketAt((RigSocket)i).localRotation=original[i];
+                applied=0;
             }
             void Overlay(){
-                if(changed!=0)for(int i=0;i<adjustments.Length;i++){
-                    if((changed&(1<<i))!=0)RigSocketAt((RigSocket)i).localRotation*=adjustments[i];
+                if(changed==0)return;
+                if(view!=null)original??=new Quaternion[adjustments.Length];
+                for(int i=0;i<adjustments.Length;i++){
+                    if((changed&(1<<i))==0)continue;
+                    var bone=RigSocketAt((RigSocket)i);
+                    var pose=bone.localRotation;
+                    if(view!=null)original[i]=pose;
+                    bone.localRotation=pose*adjustments[i];
                 }
+                if(view!=null)applied=changed;
             }
             internal readonly Transform[] pivots=new Transform[Blueprint.MaxJoints+1];
             internal readonly MeshFilter[] filters=new MeshFilter[Blueprint.MaxJoints+1];
@@ -110,8 +97,7 @@ namespace Boxsand.Magic
                 pigment.SetFloat("_Palette",.35f);
                 pigment.SetColor("_BaseColor",new Color(rgb.x,rgb.y,rgb.z));
                 for(int j=0;j<=data.plan.count;j++)renderers[j].SetPropertyBlock(pigment);
-                if(data.plan.player)avatar.Tint(pigment);
-                else if(data.plan.actor)skin.SetPropertyBlock(pigment);
+                view?.Tint(pigment);
             }
             internal int id,anchor;
             internal float age,duration;
@@ -129,8 +115,8 @@ namespace Boxsand.Magic
             internal void Tick(float dt){
                 age+=dt;
                 var plan=data.plan;
-                if(plan.player)avatar.Sample();
-                else if(plan.actor)TickActor(dt);
+                RestorePose();
+                view?.Sample(dt,root.position);
                 for(int i=1;i<=plan.count;i++){
                     var joint=plan.parts[i];
                     ref var s=ref slides[i];
@@ -180,7 +166,7 @@ namespace Boxsand.Magic
             int figures=0,actors=0;
             foreach(var candidate in pool){
                 if(candidate.data==null){
-                    if(rig==null||(plan.player?candidate.avatar!=null:plan.actor?candidate.actor!=null:candidate.actor==null&&candidate.avatar==null))rig=candidate;
+                    if(rig==null||candidate.Matches(plan.profile))rig=candidate;
                 }else{
                     if(!candidate.placed)figures++;
                     if(candidate.data.plan.actor)actors++;
@@ -226,9 +212,9 @@ namespace Boxsand.Magic
         }
         internal void Release(Rig rig){
             if(rig==null||rig.data==null)return;
+            rig.RestorePose();
             rig.root.gameObject.SetActive(false);
-            if(rig.avatar!=null)rig.avatar.root.gameObject.SetActive(false);
-            if(rig.actor!=null)rig.actor.root.gameObject.SetActive(false);
+            rig.view?.root.gameObject.SetActive(false);
             for(int i=0;i<=rig.data.plan.count;i++){
                 rig.filters[i].sharedMesh=null;rig.pivots[i].gameObject.SetActive(false);
             }
@@ -292,7 +278,7 @@ namespace Boxsand.Magic
         internal void Clear(LuaCast cast){foreach(var r in pool)if(r.owner==cast)Release(r);}
         internal void Shift(Vector3 delta){foreach(var r in pool)if(r.owner!=null)r.root.position+=delta;}
         internal void Dispose(){
-            foreach(var r in pool){r.actor?.Dispose();if(r.root)Object.Destroy(r.root.gameObject);}
+            foreach(var r in pool)r.Dispose();
             foreach(var e in cache)e.Dispose();
             if(paint)Object.Destroy(paint);
         }

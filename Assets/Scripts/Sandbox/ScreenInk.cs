@@ -68,7 +68,7 @@ namespace Boxsand
         }
         static float Beat(float t)=>Max(0,1-Abs(t))*Max(0,1-Abs(t));
 
-        internal void Tick(PlayerMotor player,Camera camera)
+        internal void Tick(HumanMotor player,Camera camera)
         {
             if(Gain<=0||player.Vitals.Defeated){
                 ResetEffects();

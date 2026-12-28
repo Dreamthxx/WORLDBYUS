@@ -130,16 +130,20 @@ namespace Boxsand
         void DrawReadouts()
         {
             bool show=controls.Readouts&&!controls.Mapping;
-            Display(fps,show);Display(coords,show);
-            guide.EnableInClassList("withReadouts",show);
-            compassPanel.EnableInClassList("withReadouts",show);
+            bool timing=controls.Diagnostics&&!controls.Mapping;
+            Display(fps,timing);Display(coords,show);
+            guide.EnableInClassList("withReadouts",timing||show);
+            compassPanel.EnableInClassList("withReadouts",timing);
+            coords.EnableInClassList("withTiming",timing);
             Display(compassText,!show);
-            if(!show){frames=0;elapsed=0;return;}
-            elapsed+=Time.unscaledDeltaTime;frames++;
-            if(elapsed>=.25f||fps.text.Length==0){
-                fps.text=$"{Mathf.RoundToInt(frames/Mathf.Max(.001f,elapsed))} FPS";
-                elapsed=0;frames=0;
-            }
+            if(timing){
+                elapsed+=Time.unscaledDeltaTime;frames++;
+                if(elapsed>=.25f||fps.text.Length==0){
+                    fps.text=$"{Mathf.RoundToInt(frames/Mathf.Max(.001f,elapsed))} FPS";
+                    elapsed=0;frames=0;
+                }
+            }else{frames=0;elapsed=0;}
+            if(!show)return;
             var pos=caster.Motor.transform.position;
             if(CanMap)pos+=(Vector3)gate.expedition.store.anchor*Step;
             var cell=Vector3Int.FloorToInt(pos);

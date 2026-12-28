@@ -94,6 +94,47 @@ public static class AbilityChecks
             throw new Exception("기술언어.md의 명령 명세 또는 전차 예제를 갱신하세요.");
         if(!AbilityGenerator.CloudGuide.Contains(LuaCast.Manual)||AbilityGenerator.CloudGuide.Contains(AbilityExamples.CrawlerCode))
             throw new Exception("GPT must receive the full language without a preset program");
+        string Listed(string prefix){
+            int start=LuaCast.Manual.IndexOf(prefix,StringComparison.Ordinal);
+            if(start<0)throw new Exception("Missing motion guidance "+prefix);
+            start+=prefix.Length;
+            return LuaCast.Manual.Substring(start,LuaCast.Manual.IndexOf('.',start)-start);
+        }
+        string[] Bindings(string list,Boxsand.BodyProfile profile){
+            var pairs=list.Split(' ');
+            for(int i=0;i<pairs.Length;i++){
+                string[] parts=pairs[i].Split('=');
+                if(parts.Length!=2||!profile.TryMotion(parts[0],out int id)||
+                    profile.Clip(id).number!=parts[0]||profile.Clip(id).key!=parts[1])
+                    throw new Exception("AI motion number mismatch "+profile.key+"/"+pairs[i]);
+                pairs[i]=parts[1];
+            }
+            return pairs;
+        }
+        var bySkin=new System.Collections.Generic.Dictionary<string,string>();
+        foreach(var group in Listed("Role clips by skin: ").Split(", ")){
+            int split=group.IndexOf(' ');
+            string key=group.Substring(0,split);
+            bySkin.Add(key=="goblin"?key:"goblin_"+key,group.Substring(split+1));
+        }
+        foreach(var profile in Boxsand.BodyProfile.Models){
+            bool wolf=profile==Boxsand.BodyProfile.Wolf;
+            var names=Bindings(Listed(wolf?"Wolf shared: ":"Shared clips: "),profile);
+            var expected=new System.Collections.Generic.HashSet<string>();
+            for(int i=0;i<profile.commonCount;i++)expected.Add(profile.Clip(i).key);
+            if(names.Length!=(wolf?10:42)||names.Length!=profile.commonCount||!expected.SetEquals(names))
+                throw new Exception("AI motion list mismatch "+profile.key);
+            string unique=wolf?Listed("Wolf adds "):profile==Boxsand.BodyProfile.Human?Listed("Human adds "):
+                Listed("Goblins add ")+" "+bySkin[profile.key];
+            expected.Clear();
+            for(int i=profile.commonCount;i<profile.clips.Count;i++)expected.Add(profile.Clip(i).key);
+            var extra=Bindings(unique,profile);
+            if(extra.Length!=expected.Count||!expected.SetEquals(extra))throw new Exception("AI unique motion mismatch "+profile.key);
+            for(int n=0;n<1000;n++)
+                if(profile.TryMotion($"M{n:000}",out _))throw new Exception("Old three-digit motion "+n);
+            foreach(string retired in new[]{"Grab","Knockdown","SkyCast","Target","Absorb","Stagger","Cast"})
+                if(profile.TryMotion(retired,out _))throw new Exception("Retired motion "+profile.key+"/"+retired);
+        }
         var runtime=new LuaCast(AbilityExamples.Gravity(),new AbilityTrial(),1);
         var missing=new System.Collections.Generic.HashSet<string>(runtime.RegisteredNames);
         int count=missing.Count;
@@ -110,6 +151,7 @@ public static class AbilityChecks
             throw new Exception("갈고리 또는 분신 문서 예제 불일치");
         Debug.Log($"ABILITY_CHECK all {count} registered commands documented");
         CheckCloud();
+        CheckMotionBindings();
         var samples=System.Text.RegularExpressions.Regex.Matches(doc,@"(?s)```lua\n(.*?)\n```");
         if(samples.Count<8)throw new Exception("기술언어.md 예제 누락");
         foreach(System.Text.RegularExpressions.Match sample in samples){
@@ -119,6 +161,40 @@ public static class AbilityChecks
                 throw new Exception("documented charge transfer did not reach world matter");
         }
         Debug.Log($"ABILITY_CHECK language manual and {samples.Count} programs passed");
+    }
+    static void CheckMotionBindings()
+    {
+        // Exercise the real Lua dispatcher, including its model-local index in the preview.
+        foreach(var profile in Boxsand.BodyProfile.Models){
+            var calls=new System.Collections.Generic.List<(string name,int index,bool strong)>();
+            for(int i=0;i<profile.clips.Count;i++){
+                var clip=profile.Clip(i);
+                calls.Add((clip.key,i,false));
+                calls.Add((clip.number,i,clip.action==Boxsand.MotionId.Hit));
+            }
+            // Keep each generated cast within the per-tick work budget.
+            for(int start=0;start<calls.Count;start+=20){
+                int stop=Math.Min(start+20,calls.Count);
+                var lua=new System.Text.StringBuilder();
+                lua.AppendLine($"function design() model(1) skin('{profile.key}') end");
+                lua.AppendLine("function on_cast() local h=figure(0,0,0,1,1)");
+                for(int i=start;i<stop;i++){
+                    var call=calls[i];
+                    lua.AppendLine($"if has_motion(h,'{call.name}') then animate(h,'{call.name}'{(call.strong?",1,0,0,1":"")}) end");
+                }
+                lua.AppendLine("end");
+                var trial=AbilityTrial.Run(AbilityExamples.Make("모션","검사","active",lua.ToString(),Aspect.Wind));
+                int next=start;
+                foreach(var mark in trial.preview){
+                    if(mark.op!=Op.Motion)continue;
+                    var call=calls[next++];
+                    if(mark.cmd.count!=call.index||(mark.cmd.preset==Boxsand.MotionPreset.Strong)!=call.strong)
+                        throw new Exception("Wrong motion command "+profile.key+"/"+call.name);
+                }
+                if(next!=stop)throw new Exception("Missing motion command "+profile.key+"/"+calls[next].name);
+            }
+        }
+        Debug.Log("ABILITY_CHECK all Lua motion names, numbers and hit presets passed");
     }
     static void CheckContracts()
     {
@@ -189,7 +265,22 @@ function on_cast()
  local j,lo,hi,hz,x,y,z=joint_info(h,'LeftElbow')
  if not has_bone(h,'LeftElbow') or has_motion(h,'Swing') or j~=24 or lo~=-12 or hi~=47 or hz~=0 or x~=1 then heal(999) end
 end");
-        if(rig.skins!=1)throw new Exception("player rig");
+        if(rig.healing>0||rig.skins!=1)throw new Exception("player rig");
+        var actors=Run(@"
+function design()
+ model(1) skin('human')
+ model(2) skin('goblin_chief')
+end
+function on_cast()
+ local h=figure(0,0,0,1,1)
+ local g=figure(2,0,0,2,1)
+ if not has_motion(h,'Aim') or has_motion(h,'Maul') or not has_motion(g,'Maul') or has_motion(g,'Mend') then heal(999) end
+ if not has_motion(h,'M2005') or not has_motion(g,'Roll') or has_motion(g,'M4010') then heal(999) end
+ if has_motion(g,'M9999') or has_motion(g,'Run') or has_motion(h,'Eat') or has_motion(h,'Ward') then heal(999) end
+ animate(h,'M2001') animate(g,'Maul') animate(h,'Roll') animate(g,'M2005')
+ animate(h,'Land') animate(g,'M7001',1,0,0,1) animate(g,'Death') animate(g,'StandUp') animate(h,'Channel')
+end");
+        if(actors.healing>0||actors.skins!=2||!actors.Ran(Op.Motion))throw new Exception("independent body profiles");
         Debug.Log("ABILITY_CHECK contacts, spell snapshots, attacks and 24-joint rig capabilities passed");
     }
     static void CheckActions()

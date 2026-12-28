@@ -23,14 +23,21 @@ namespace Boxsand
         [SerializeField, Min(0)] float hidePlayerDistance = 1.3f;
 
         Camera lens;
-        PlayerMotor motor;
+        HumanMotor motor;
         Vector3 focus, followVelocity;
         float boomLength, baseFov, zoom;
         int playerMask, ignoreUntil;
         bool captured;
         public bool FreeAim { get; set; }
         public bool Precision { get; private set; }
-        public bool CanFire => Time.frameCount > ignoreUntil && (FreeAim || captured);
+        internal bool ToolsOpen { get; private set; }
+        internal bool PointerBlocked { get; set; }
+        public bool CanFire => !PointerBlocked && Time.frameCount > ignoreUntil && (FreeAim || captured || ToolsOpen);
+        internal void ToolCursor(bool visible)
+        {
+            ToolsOpen=visible;
+            Capture(!visible&&!FreeAim);
+        }
         public float Sensitivity { get; set; } = 1;
         public float Feedback { get; set; } = 1;
         float kick, shock, tilt;
@@ -40,7 +47,7 @@ namespace Boxsand
             lens = GetComponent<Camera>();
             baseFov = lens.fieldOfView;
             playerMask = lens.cullingMask & LayerMask.GetMask("Player");
-            if (target) motor = target.GetComponentInParent<PlayerMotor>();
+            if (target) motor = target.GetComponentInParent<HumanMotor>();
         }
 
         void OnEnable()
@@ -50,7 +57,7 @@ namespace Boxsand
             followVelocity = Vector3.zero;
             boomLength = distance;
             PositionCamera(0);
-            Capture(!FreeAim);
+            Capture(!FreeAim&&!ToolsOpen);
         }
 
         public void ResetView(float elevation=2.5f,float heading=-4.5f)
@@ -68,7 +75,7 @@ namespace Boxsand
         {
             captured = active && Application.isFocused;
             Cursor.lockState = captured ? CursorLockMode.Locked : CursorLockMode.None;
-            Cursor.visible = !captured && (!FreeAim || !isActiveAndEnabled || !Application.isFocused);
+            Cursor.visible = !captured && (ToolsOpen || !FreeAim || !isActiveAndEnabled || !Application.isFocused);
             ignoreUntil = Time.frameCount;
         }
 
@@ -80,9 +87,9 @@ namespace Boxsand
             if (Time.frameCount > ignoreUntil && Keyboard.current?.escapeKey.wasPressedThisFrame == true) { Capture(false); return; }
             if (mouse != null)
             {
-                if (!captured && (mouse.rightButton.wasPressedThisFrame || (!FreeAim && mouse.leftButton.wasPressedThisFrame)))
+                if (!PointerBlocked && !captured && (mouse.rightButton.wasPressedThisFrame || (!FreeAim && !ToolsOpen && mouse.leftButton.wasPressedThisFrame)))
                     Capture(true);
-                if (FreeAim && captured && !mouse.rightButton.isPressed) Capture(false);
+                if ((FreeAim || ToolsOpen) && captured && !mouse.rightButton.isPressed) Capture(false);
             }
 
             var pad = Gamepad.current;
@@ -156,7 +163,7 @@ namespace Boxsand
         void OnApplicationFocus(bool focused)
         {
             if (!focused) Capture(false);
-            else if (enabled) Capture(!FreeAim);
+            else if (enabled) Capture(!FreeAim&&!ToolsOpen);
         }
 
         void OnDisable()

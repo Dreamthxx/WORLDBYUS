@@ -19,7 +19,7 @@ public sealed class ConstructProbe:MonoBehaviour
     float hiddenAt;bool reset;
     SpellWorld world;
     RangeGate gate;
-    PlayerMotor motor;
+    HumanMotor motor;
     LabControls controls;
     SpellWorkshop workshop;
     RenderTexture board;
@@ -117,22 +117,23 @@ public sealed class ConstructProbe:MonoBehaviour
                 Check(tower.rig.pivots[3].localPosition.z<-.19f,"local recoil");
                 world.Clear();
                 Cast(AbilityExamples.Scout());tower=world.Placements[0];
-                Check(tower.rig.actor!=null&&tower.rig.pivots[1].parent==tower.rig.actor.hands[1],"equipment attached to animated hand");
-                Debug.Log("ABILITY_CHECK rig triangles "+tower.rig.actor.root.GetComponent<SkinnedMeshRenderer>().sharedMesh.GetIndexCount(0)/3);
+                Check(tower.rig.view!=null&&tower.rig.pivots[1].parent==tower.rig.view.At(RigSocket.RightHand),"equipment attached to animated hand");
+                Debug.Log("ABILITY_CHECK rig triangles "+tower.rig.view.root.GetComponent<SkinnedMeshRenderer>().sharedMesh.GetIndexCount(0)/3);
             }
             if(t==28){
                 Shot("Scout");
-                wingAngle=tower.rig.actor.hands[1].rotation;
-                tower.rig.Animate(new AbilityCommand{op=Op.Motion,count=(int)GoblinMove.Swing,speed=1});
+                wingAngle=tower.rig.view.At(RigSocket.RightHand).rotation;
+                Check(tower.rig.view.profile.TryMotion("Swing",out int swing),"registered club swing");
+                tower.rig.Animate(new AbilityCommand{op=Op.Motion,count=swing,speed=1});
             }
             if(t>=29&&t<=60&&t%2==0)Shot("ScoutFrame"+(t-30).ToString("D2"));
-            if(t==44)Check(Quaternion.Angle(wingAngle,tower.rig.actor.hands[1].rotation)>25,"joint swing");
+            if(t==44)Check(Quaternion.Angle(wingAngle,tower.rig.view.At(RigSocket.RightHand).rotation)>25,"joint swing");
             if(t==65){
-                var avatar=tower.rig.actor;
+                var avatar=tower.rig.view;
                 world.Clear();
                 Check(!avatar.root.gameObject.activeInHierarchy,"skin hidden on reset");
                 Cast(AbilityExamples.Scout());
-                Check(avatar==world.Placements[0].rig.actor,"pooled skeleton reused");
+                Check(avatar==world.Placements[0].rig.view,"pooled skeleton reused");
                 Debug.Log("ABILITY_CHECK sculpture passed");
                 EditorApplication.Exit(0);
             }

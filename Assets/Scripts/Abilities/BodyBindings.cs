@@ -14,11 +14,12 @@ namespace Boxsand.Magic
         Vector3 viewOffset,bodyOffset;
         readonly RaycastHit[] rayHits=new RaycastHit[12];
         bool awaitingRelease,pressed;
-        static bool Held=>Mouse.current?.leftButton.isPressed==true||Gamepad.current?.rightTrigger.isPressed==true;
+        internal bool PointerBlocked {get;set;}
+        bool Held=>!PointerBlocked&&Mouse.current?.leftButton.isPressed==true||Gamepad.current?.rightTrigger.isPressed==true;
         void SamplePrimary(){
             if(!PrimaryCaptured)return;
             if(awaitingRelease){awaitingRelease=Held;return;}
-            if(!wizard.Suspended)pressed|=Mouse.current?.leftButton.wasPressedThisFrame==true||
+            if(!wizard.Suspended)pressed|=!PointerBlocked&&Mouse.current?.leftButton.wasPressedThisFrame==true||
                 Gamepad.current?.rightTrigger.wasPressedThisFrame==true;
         }
         internal bool PrimaryCaptured=>primaryOwner!=null;
@@ -27,7 +28,7 @@ namespace Boxsand.Magic
 
         float IAbilityWorld.Axis(string key){
             if(wizard.Suspended)return 0;
-            var pad=Gamepad.current;var mouse=Mouse.current;
+            var pad=Gamepad.current;var mouse=PointerBlocked?null:Mouse.current;
             return key switch{
                 "x"=>wizard.Axes.x,"z"=>wizard.Axes.y,
                 "jump"=>wizard.JumpHeld?1:0,"sprint"=>wizard.SprintHeld?1:0,
@@ -120,8 +121,8 @@ namespace Boxsand.Magic
             foreach(var p in placements)if(p&&p.serial==owner.serialId){
                 p.dynamics.velocity=Vector3.zero;p.dynamics.yawRate=0;p.dynamics.forces=default;p.dynamics.remaining=0;
             }
-            foreach(var t in owner.actors)if(t&&t.TryGetComponent<GoblinAgent>(out var g)&&g.motionSource==owner){
-                g.motionSource=null;g.Direct(false);
+            foreach(var t in owner.actors)if(t&&t.TryGetComponent<EntityMotor>(out var g)&&g.MotionOwner==owner){
+                g.ReleaseDrive(owner);
             }
         }
 
@@ -130,19 +131,16 @@ namespace Boxsand.Magic
                 if(c.op==Op.Rate)wizard.SetFactor(owner,"pace",c.power,c.duration);
                 else if(c.op==Op.Velocity)wizard.SetMotion(c.direction);
                 else if(c.shape=="stamina")wizard.Vitals.AdjustStamina(c.power);
-                else if(c.power>0)wizard.Vitals.Heal(c.power);
-                else wizard.Vitals.Damage(-c.power);
+                else wizard.ChangeHealth(c.power);
                 return;
             }
             if(c.id<0){
                 var target=Actor(owner,c.id);
-                if(!target||!target.TryGetComponent<GoblinAgent>(out var g))return;
+                if(!target||!target.TryGetComponent<EntityMotor>(out var g))return;
                 if(c.op==Op.Rate)g.conditions.Set(owner,"time",c.power,c.duration);
                 if(c.op==Op.Delta)g.ChangeHealth(Mathf.RoundToInt(c.power*g.conditions.Factor("damage")));
                 if(c.op==Op.Velocity){
-                    if(g.motionSource==null)g.Direct(true);
-                    Claim(ref g.motionSource,owner,true);
-                    g.motionCommand=Vector3.ClampMagnitude(Vector3.ProjectOnPlane(c.direction,Vector3.up),7);
+                    g.Drive(owner,c.direction);
                 }
                 return;
             }

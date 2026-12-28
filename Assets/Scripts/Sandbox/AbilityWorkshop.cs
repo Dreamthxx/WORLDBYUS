@@ -275,7 +275,7 @@ namespace Boxsand
                 if(r.spinClone)Note("분신 회전");
                 if(r.overlap)Note("같은 크기의 부품이 겹칩니다.");
                 if(r.buried)Note("모형 일부가 기준 지면 아래에 있습니다.");
-                if(r.requestsLift)Note("고블린은 밀림만 지원합니다.");
+                if(r.requestsLift)Note("고블린과 늑대는 수평으로만 밀립니다.");
             }
             Display(report,report.text.Length>0);
             Display(improved,!busy&&(HasOldTurret()||HasOldVeil()));

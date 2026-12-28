@@ -92,7 +92,7 @@ function on_cast()
  local a,b,c=forward()
  a,b,c=normalize(a,0,c)
  h=spawn(x+a*2.5,y,z+c*2.5,'custom',80,7,'Wind',2,1)
- animate(h,'Patrol',1,0)
+ animate(h,'Walk',1,0)
 end
 local ready=0
 function on_tick(dt,t)
@@ -128,7 +128,7 @@ function on_tick(dt,t)
      strike(i+u*0.95,j+0.72,k+w*0.95,0.79,'Wind')
     end
    end)
-   after(1,function() animate(h,'Patrol',1,0) end)
+   after(1,function() animate(h,'Walk',1,0) end)
   end
  end
 end",Aspect.Wind);

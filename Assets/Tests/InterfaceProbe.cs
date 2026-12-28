@@ -32,9 +32,12 @@ namespace Boxsand
 {
     public sealed partial class SpellWorkshop
     {
+        float stepStart;
         int simulatedRequests;
         SpellRecipe beforeFailure;
         Vector3 startPilot,startBody;
+        IEntityController nativeDriver;
+        EntityVitals nativeVitals;
         Keyboard simulated;
         Mouse wheel;
         int initialSlot;
@@ -55,7 +58,7 @@ namespace Boxsand
                 GL.Clear(true,true,Color.clear);RenderTexture.active=prev;
             }
             void Snap(string name)=>SaveBoard(name,true);
-            if(t is 49 or 55 or 64 or 79 or 88 or 97 or 109 or 117 or 129)ClearFrame();
+            if(t is 49 or 55 or 64 or 79 or 88 or 97 or 101 or 106 or 109 or 117 or 126 or 129)ClearFrame();
             void ChangeSize(int w,int h){
                 var oldPanel=board;
                 fullPanel??=board;
@@ -132,9 +135,11 @@ end",Aspect.Fire);
                 gate.ToggleDuel();
             }
             if(t==6){
+                nativeDriver=gate.Opponent.Controller;
+                nativeVitals=gate.Opponent.Vitals;
                 Run(AbilityExamples.Make("pilot","적 조종","active",
                     "function on_cast() local h=mobile_target(0,0,0,16) if h then possess(h,8) end end",Aspect.Void));
-                Check(motor.Piloting,"input acquired");
+                Check(motor.Piloting&&ReferenceEquals(gate.Opponent.Controller,motor.InputDriver),"input acquired");
                 startPilot=gate.Opponent.transform.position;startBody=motor.transform.position;
                 simulated=InputSystem.AddDevice<Keyboard>();
                 InputSystem.EnableDevice(simulated);
@@ -142,15 +147,16 @@ end",Aspect.Fire);
             if(t>=6&&t<23){
                 // Headless editors route queued keyboard events to the editor.
                 InputSystem.QueueStateEvent(simulated,new KeyboardState(Key.D));
-                if(t==9)Debug.Log($"ABILITY_CHECK keyboard {simulated.enabled} {simulated.dKey.isPressed} {motor.MoveInput} {gate.Opponent.Move}");
+                if(t==9)Debug.Log($"ABILITY_CHECK keyboard {simulated.enabled} {simulated.dKey.isPressed} {motor.InputDriver.Read().direction} {gate.Opponent.Move}");
             }
             if(t==23){
                 Check((gate.Opponent.transform.position-startPilot).magnitude>1&&
-                    (motor.transform.position-startBody).magnitude<.3f,$"movement routed to goblin {motor.MoveInput} {simulated.dKey.isPressed} {gate.Opponent.transform.position-startPilot} {motor.transform.position-startBody} {motor.Piloting} {Time.deltaTime}");
+                    (motor.transform.position-startBody).magnitude<.3f,$"movement routed to goblin {motor.InputDriver.Read().direction} {simulated.dKey.isPressed} {gate.Opponent.transform.position-startPilot} {motor.transform.position-startBody} {motor.Piloting} {Time.deltaTime}");
                 InputSystem.QueueStateEvent(simulated,new KeyboardState(Key.F));
             }
             if(t==25){
-                Check(!motor.Piloting,"release with F");
+                Check(!motor.Piloting&&gate.Opponent.Controller==nativeDriver&&nativeDriver!=null&&
+                    ReferenceEquals(gate.Opponent.Vitals,nativeVitals),"release with F restores AI and preserves vitals");
                 InputSystem.RemoveDevice(simulated);
                 gate.ToggleDuel();world.Clear();
                 var spin=AbilityExamples.Veil();
@@ -260,7 +266,24 @@ end
                 Check(rail.worldBound.width>30&&rail.worldBound.height>16&&root.Q("sheet").worldBound.Contains(rail.worldBound.center),"settings switch visible");
                 Check(settingsModels.worldBound.xMax<=root.Q("resume").worldBound.xMin+1&&
                     settingsModels.worldBound.xMin>root.Q("sheet").Q<Label>().worldBound.xMax,"settings model choices fit");
-                Snap("Options");controls.Edit(false);
+                Snap("Options");
+                PressTool("openTools");
+            }
+            if(t==102){
+                Check(!controls.HelpOpen&&Time.timeScale==1&&controls.CameraRig.enabled&&!motor.Suspended&&toolsOpen,
+                    "floating tools keep simulation and camera running");
+                Check(!tank.enabledSelf&&!experiments.enabledSelf,"terrain tools gated");
+                PressTool("displayTab");
+            }
+            if(t==104){
+                PressTool("diagnostics");
+                Check(controls.Diagnostics&&!controls.Readouts,"diagnostics independent from F3");
+                bool oldOutline=controls.Outlines;
+                PressTool("outline");
+                Check(oldOutline!=controls.Outlines,"outline toggle");
+                PressTool("outline");
+                PressTool("closeTools");
+                Check(!toolsOpen&&!controls.CameraRig.ToolsOpen,"close floating panel");
                 library=new WorldLibrary(Path.GetFullPath("Logs/UI-"+Guid.NewGuid().ToString("N")));
                 library.Create("강 너머의 초원",1957);library.Create("안개 숲",27183);
                 controls.WorldKey();seedField.value="1957";
@@ -291,12 +314,118 @@ end
                 view.targetTexture=rt;view.Render();view.targetTexture=null;
                 var overlay=board;board=rt;SaveBoard("Field");board=overlay;
                 RenderTexture.ReleaseTemporary(rt);
-                Snap("PlayUI");controls.ToggleReadouts();}
-            if(t==127){Snap("DebugUI");
-                Check(stats.worldBound.yMin>=resourceDetails.worldBound.yMax,"F3 rows do not overlap");
-                Check(history.resolvedStyle.display==DisplayStyle.Flex,"F3 details");controls.ToggleReadouts();controls.Map(true);}
+                Check(monitor.resolvedStyle.display==DisplayStyle.Flex&&history.resolvedStyle.display==DisplayStyle.Flex&&
+                    stats.text.Contains("시드")&&resourceDetails.text.Contains("기력")&&fps.text.EndsWith(" FPS")&&
+                    stats.worldBound.yMin>=resourceDetails.worldBound.yMax,"diagnostics include resources, world, history and FPS");
+                controls.Diagnostics=false;controls.ToggleReadouts();}
+            if(t==127){Snap("PlayUI");
+                Check(coords.text.Contains("°C")&&coords.resolvedStyle.display==DisplayStyle.Flex&&
+                    monitor.resolvedStyle.display==DisplayStyle.None&&fps.resolvedStyle.display==DisplayStyle.None,
+                    "F3 shows only coordinates and environment");
+                controls.ToggleReadouts();controls.Map(true);}
             if(t==139){
                 Snap("Cartography");controls.Map(false);gate.LeaveWorld();
+                controls.CameraRig.FreeAim=false;
+                motor.Relocate(new Vector3(0,.05f,-5.4f));
+                controls.CameraRig.ResetView(17,-12);
+            }
+            if(t==142)controls.Help(true);
+            if(t==149)PressTool("openTools");
+            if(t==156){
+                Check(tools.worldBound.width>200&&tools.worldBound.height>200&&tools.enabledInHierarchy,"tools expanded on reopen");
+                ClearFrame();
+            }
+            if(t==157){
+                Snap("ToolsDisplay");
+                PressTool("squadTab");
+            }
+            if(t==160){
+                Check(squadPage.resolvedStyle.display==DisplayStyle.Flex&&tools.Q<Button>("warbandWatch").worldBound.width>0,"squad tab");
+                PressTool("warbandWatch");
+            }
+            if(t==163)Check(!controls.HelpOpen&&gate.Goblins.Alive==5&&gate.Goblins.Active[0].Watching,
+                    $"warband button spawns a patrol {gate.Goblins.Alive} {gate.Hint}");
+            if(t==164){
+                Check(tools.worldBound.xMax<root.worldBound.center.x&&tools.worldBound.yMax<=hud.worldBound.yMax&&
+                    tools.worldBound.yMin>0&&patrol.enabledSelf&&dismiss.enabledSelf,
+                    $"panel clears central aim and refreshes {tools.worldBound} hud={hud.worldBound} center={root.worldBound.center.x} buttons={patrol.enabledSelf}/{dismiss.enabledSelf}");
+                ClearFrame();
+            }
+            if(t==165){
+                Snap("DeveloperTools");
+                var rt=RenderTexture.GetTemporary(board.width,board.height,24);
+                var view=caster.View;
+                view.targetTexture=rt;view.Render();view.targetTexture=null;
+                var overlay=board;board=rt;SaveBoard("ToolsField");board=overlay;
+                RenderTexture.ReleaseTemporary(rt);
+            }
+            if(t==168)PressTool("togglePatrol");
+            if(t==171)Check(!gate.Goblins.Active[0].Watching,"patrol enters combat");
+            if(t==173)PressTool("foldTools");
+            if(t==177){
+                Check(tools.worldBound.height<70&&toolsOpen&&!controls.HelpOpen,"fold to title bar during combat");
+                PressTool("foldTools");
+            }
+            if(t==183)PressTool("dismissPack");
+            if(t==186){
+                Check(!gate.Practicing,"end practice button");
+                PressTool("wolfWatch");
+            }
+            if(t==187){
+                Check(gate.Wolves.Alive==3&&gate.Wolves.Active[0].Watching,"wolf observation button");
+                gate.Dismiss();
+            }
+            if(t==188){
+                var grip=tools.Q("toolGrip");
+                var pt=grip.worldBound.center;
+                using(var e=PointerDownEvent.GetPooled(new Event{type=EventType.MouseDown,button=0,mousePosition=pt}))grip.SendEvent(e);
+                using(var e=PointerMoveEvent.GetPooled(new Event{type=EventType.MouseDrag,button=0,mousePosition=pt+new Vector2(2500,-2500)}))grip.SendEvent(e);
+                using(var e=PointerUpEvent.GetPooled(new Event{type=EventType.MouseUp,button=0,mousePosition=pt}))grip.SendEvent(e);
+            }
+            if(t==192){
+                Check(Mathf.Abs(tools.worldBound.xMax-hud.worldBound.xMax)<2&&Mathf.Abs(tools.worldBound.yMin-hud.worldBound.yMin)<2,
+                    $"drag clamped to screen {tools.worldBound} vs {hud.worldBound}");
+                ChangeSize(1024,768);
+            }
+            if(t==196){
+                Check(tools.worldBound.xMax<=hud.worldBound.xMax+1&&tools.worldBound.yMax<=hud.worldBound.yMax+1,
+                    "resized tools stay on screen");
+                ChangeSize(0,0);
+            }
+            if(t==198)PressTool("rate1");
+            if(t==200)Check(!controls.HelpOpen&&Time.timeScale==.25f,"slow motion");
+            if(t==202){
+                wheel=InputSystem.AddDevice<Mouse>();InputSystem.EnableDevice(wheel);
+                initialSlot=book.Slot;
+                var p=tools.worldBound.center-hud.worldBound.min;
+                var pixel=new Vector2(p.x*Screen.width/hud.layout.width,(1-p.y/hud.layout.height)*Screen.height);
+                InputSystem.QueueStateEvent(wheel,new MouseState{position=pixel,scroll=Vector2.down*120}.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
+            }
+            if(t==204){
+                Check(world.PointerBlocked&&!controls.CameraRig.CanFire&&book.Slot==initialSlot,"panel consumes click and wheel");
+                InputSystem.QueueStateEvent(wheel,new MouseState{position=Vector2.zero}.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
+            }
+            if(t==206){
+                Check(world.PointerBlocked,"press remains captured outside tools");
+                InputSystem.QueueStateEvent(wheel,new MouseState{position=Vector2.zero});
+            }
+            if(t==210){
+                Check(!world.PointerBlocked,"world input restored after release");
+                InputSystem.RemoveDevice(wheel);
+            }
+            if(t==212)PressTool("pauseSimulation");
+            if(t==214)Check(controls.Paused&&Time.timeScale==0&&!motor.Suspended,"paused outside menu");
+            if(t==222){
+                Check(stepFrame.enabledInHierarchy&&tools.resolvedStyle.display==DisplayStyle.Flex,"tools stay open when paused");
+                stepStart=Time.time;
+                PressTool("stepSimulation");
+            }
+            if(t==227)Check(controls.Paused&&Time.timeScale==0&&Mathf.Abs(Time.time-stepStart-1f/30)<.001f,
+                    $"exactly one simulation step {Time.time-stepStart}");
+            if(t==235)PressTool("pauseSimulation");
+            if(t==238){
+                Check(!controls.Paused&&Time.timeScale==.25f&&controls.CameraRig.enabled,"resumed at selected speed");
+                PressTool("rate0");PressTool("closeTools");
                 GetComponent<UIDocument>().panelSettings.targetTexture=null;RenderTexture.ReleaseTemporary(board);
                 Debug.Log("ABILITY_CHECK interface passed");UnityEditor.EditorApplication.Exit(0);
             }

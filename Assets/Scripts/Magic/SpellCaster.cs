@@ -9,7 +9,7 @@ namespace Boxsand.Magic
         [SerializeField] SpellWorld world;
         [SerializeField] Transform actor;
         [SerializeField, Min(.05f)] float castInterval = .16f;
-        PlayerMotor motor;
+        HumanMotor motor;
         OrbitCamera orbit;
         Vector3 aim;
         float cycle = .16f, nextCast, queuedUntil, lastShot = -1;
@@ -29,12 +29,12 @@ namespace Boxsand.Magic
         public float ShotAge => Time.time - lastShot;
         Vector3 OriginOffset => transform.localPosition - Vector3.up* motor.Drop;
         public Vector3 AimDirection => (aim - actor.TransformPoint(OriginOffset)).normalized;
-        public PlayerMotor Motor => motor;
+        public HumanMotor Motor => motor;
         public Camera View => view;
 
         void Awake()
         {
-            motor = actor.GetComponent<PlayerMotor>();
+            motor = actor.GetComponent<HumanMotor>();
             orbit = view.GetComponent<OrbitCamera>();
         }
 
@@ -55,7 +55,7 @@ namespace Boxsand.Magic
         internal Ray ReticleRay()
         {
             var mouse = UnityEngine.InputSystem.Mouse.current;
-            Reticle = orbit.FreeAim && !orbit.Precision && mouse != null
+            Reticle = orbit.FreeAim && !orbit.ToolsOpen && !orbit.Precision && mouse != null
                 ? mouse.position.ReadValue() : new Vector2(Screen.width*.5f, Screen.height*.5f);
             return view.ScreenPointToRay(Reticle);
         }

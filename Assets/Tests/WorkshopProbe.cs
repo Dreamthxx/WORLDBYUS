@@ -10,10 +10,19 @@ namespace Boxsand
         RenderTexture board;
         internal void CheckResourceDetails(bool visible,Action<bool,string> check)
         {
-            check(controls.Readouts==visible&&(resourceDetails.style.display.value==DisplayStyle.Flex)==visible&&
-                (history.style.display.value==DisplayStyle.Flex)==visible&&(fps.style.display.value==DisplayStyle.Flex)==visible&&
-                resourceDetails.text.Contains("체력 100/100")&&resourceDetails.text.Contains("기력")&&resourceDetails.text.Contains("비행"),
-                visible?"F3 shows precise resources, history and FPS":"F3 closes resource readout");
+            check(controls.Readouts==visible&&(coords.style.display.value==DisplayStyle.Flex)==visible&&
+                monitor.style.display.value==DisplayStyle.None&&fps.style.display.value==DisplayStyle.None,
+                visible?"F3 shows coordinates without diagnostics":"F3 closes coordinate readout");
+        }
+        internal void PressTool(string name)
+        {
+            var b=root.Q<Button>(name);
+            if(!b.enabledInHierarchy)throw new Exception("Disabled tool "+name);
+            var center=b.worldBound.center;
+            using(var down=PointerDownEvent.GetPooled(new Event{type=EventType.MouseDown,button=0,mousePosition=center}))
+                b.SendEvent(down);
+            using(var up=PointerUpEvent.GetPooled(new Event{type=EventType.MouseUp,button=0,mousePosition=center}))
+                b.SendEvent(up);
         }
         internal void DefeatBoard(int tick,Action<bool,string> check)
         {

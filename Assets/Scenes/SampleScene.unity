@@ -4673,7 +4673,7 @@ PrefabInstance:
       propertyPath: world
       value: 
       objectReference: {fileID: 380723846}
-    - target: {fileID: 3894040002890569651, guid: 6c210fc44bb8ca74388d26217f5dc4a1, type: 3}
+    - target: {fileID: 3617224857275180752, guid: 6c210fc44bb8ca74388d26217f5dc4a1, type: 3}
       propertyPath: view
       value: 
       objectReference: {fileID: 1088286656}

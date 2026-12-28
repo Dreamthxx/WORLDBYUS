@@ -19,7 +19,8 @@ public static class MatterCheck
             if(state!=PlayModeStateChange.EnteredPlayMode||!SessionState.GetBool("MaterialProbe",false))return;
             SessionState.EraseBool("MaterialProbe");
             var host=Object.FindFirstObjectByType<AudioListener>().gameObject;
-            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-primitiveCheck")>=0)host.AddComponent<PrimitiveProbe>();
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-motionCheck")>=0)host.AddComponent<MotionProbe>();
+            else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-primitiveCheck")>=0)host.AddComponent<PrimitiveProbe>();
             else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-interfaceCheck")>=0)host.AddComponent<InterfaceProbe>();
             else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-constructCheck")>=0||
                 System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-designCheck")>=0)host.AddComponent<ConstructProbe>();

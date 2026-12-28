@@ -97,12 +97,11 @@ namespace Boxsand
                 int uploads=gate.expedition.survey.Uploads-idleUploads;
                 check(scans<=3&&uploads==0,$"idle survey in 20 frames: {scans} scans, {uploads} uploads");
                 SaveBoard("Readouts",true);
-                check(stats.text.Contains("시드")&&monitor.resolvedStyle.display==DisplayStyle.Flex&&
-                    resourceDetails.resolvedStyle.display==DisplayStyle.Flex&&history.resolvedStyle.display==DisplayStyle.Flex,
-                    "F3 shows world stats, resources and spell history together");
-                check(fps.text.EndsWith(" FPS")&&coords.text.Contains("Y ")&&coords.text.Contains("°C")&&
-                    coords.text.Contains("습도")&&!gate.expedition.Stats.Contains("습도")&&coords.worldBound.yMin>compass.worldBound.yMax&&
-                    fps.worldBound.yMax<compass.worldBound.yMin,"F3 readouts clear of minimap "+coords.text);
+                check(monitor.resolvedStyle.display==DisplayStyle.None&&fps.resolvedStyle.display==DisplayStyle.None&&
+                    history.resolvedStyle.display==DisplayStyle.None&&resourceDetails.resolvedStyle.display==DisplayStyle.None,
+                    "F3 excludes diagnostic panels");
+                check(coords.text.Contains("Y ")&&coords.text.Contains("°C")&&coords.text.Contains("습도")&&
+                    coords.worldBound.yMin>compass.worldBound.yMax,"F3 environment clears minimap "+coords.text);
                 controls.ToggleReadouts();
             }
             if(t==65)ShowHelp(true);

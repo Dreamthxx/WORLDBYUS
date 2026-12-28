@@ -1,6 +1,5 @@
 using Boxsand.Magic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Boxsand.Environment
 {
@@ -24,8 +23,11 @@ namespace Boxsand.Environment
         internal Frontier.Expedition expedition;
         [SerializeField] GoblinStats goblin=new();
         GoblinRoster practice;
+        WolfRoster den;
+        internal WolfRoster Wolves=>Exploring?expedition.wolves:den;
+        internal int EnemiesAlive=>Goblins.Alive+Wolves.Alive;
         internal GoblinRoster Goblins=>Exploring?expedition.goblins:practice;
-        internal bool Practicing=>!Exploring&&practice.Count>0;
+        internal bool Practicing=>!Exploring&&(practice.Count>0||den.Count>0);
 
 #if UNITY_EDITOR
         // The motion regression uses one actor and a fixed starting mark.
@@ -44,44 +46,48 @@ namespace Boxsand.Environment
         int dismissedFrame=-1;
         internal void Dismiss()
         {
-            if(practice==null||practice.Count==0)return;
+            if(practice==null||practice.Count==0&&den.Count==0)return;
             dismissedFrame=Time.frameCount;
-            practice.Clear();
+            practice.Clear();den.Clear();
             caster.Motor.Dueling=false;
             caster.Motor.ResetPractice();
             world.Effects.ClearImpacts();
-            Report("고블린 연습 종료");
-        }
-        // OrbitCamera updates rotation in Update and its boom in LateUpdate.
-        // Sample both together, using exactly the same reticle as spell casting.
-        bool summon,watch,mixed,leaders;
-        void GoblinKey(Keyboard keyboard)
-        {
-            leaders=keyboard.f4Key.wasPressedThisFrame;
-            if(leaders&&(keyboard.altKey.isPressed||keyboard.ctrlKey.isPressed))return;
-            if(keyboard.ctrlKey.isPressed){
-                if(!Exploring)Dismiss();
-                return;
-            }
-            summon=true;watch=keyboard.shiftKey.isPressed;mixed=!keyboard.altKey.isPressed;
+            Report("무리 연습 종료");
         }
         void LateUpdate()
         {
-            if(summon){
-                summon=false;
-                if(!caster.Motor.Suspended&&!caster.Motor.Vitals.Defeated&&dismissedFrame!=Time.frameCount)
-                    Summon();
-            }
-            if(!Exploring)practice.CleanPractice();
+            if(!Exploring){practice.CleanPractice();den.CleanPractice();}
             Goblins.Reveal();
         }
-        void Summon()
+        internal void Summon(Ray aim,bool watch,bool mixed=true,bool leaders=false)
         {
-            string message=!leaders&&watch&&Goblins.ObserveNearest(out bool observing)
-                ?(observing?"순찰 관찰    Shift + F6  전투":"고블린 전투 전환")
-                :Goblins.Summon(caster.ReticleRay(),watch,mixed,leaders);
+            Notify(Goblins.Summon(aim,watch,mixed,leaders));
+        }
+        internal void SummonWolves(Ray aim,bool watch)=>Notify(Wolves.Summon(aim,watch));
+        internal void TogglePatrol()
+        {
+            var wolf=Wolves.Nearest(out float distance);
+            if(!Goblins.ObserveNearest(out bool observing,distance)){
+                if(wolf==null){Notify("주변에 살아 있는 무리가 없습니다");return;}
+                observing=WolfRoster.Toggle(wolf);
+            }
+            Notify(observing?"가까운 무리 관찰 시작":"가까운 무리 전투 전환");
+        }
+        void Notify(string message)
+        {
             if(Exploring)expedition.Notice(message);
             else Report(message);
+        }
+        internal void FillTank()
+        {
+            if(!Inside||Exploring)return;
+            if(!terrain.FillTank(caster.Motor.transform.position)){
+                Report("R로 복원한 후 시작 지점에서 수조를 채우세요");
+                return;
+            }
+            book.Experiment(true);
+            book.Slot=4;
+            Report("수조  17,248 L    벽 하단을 조준해 폭파하세요");
         }
         bool returningInside;
         public bool Exploring=>expedition && expedition.Active;
@@ -119,11 +125,11 @@ namespace Boxsand.Environment
             }
         }
 
-        string ToggleExperiments()
+        internal void ToggleExperiments()
         {
             caster.Cancel();
             book.Experiment(!book.Experimenting);
-            return book.Experimenting ? "1  물     2  번개     3  냉기     4  석벽     5  화염" : "내 마법으로 복귀";
+            Notify(book.Experimenting ? "1  물     2  번개     3  냉기     4  석벽     5  화염" : "내 마법으로 복귀");
         }
 
         void Report(string value)
@@ -217,6 +223,7 @@ namespace Boxsand.Environment
         void Start()
         {
             practice=new GoblinRoster(caster,world,orbit,goblin);
+            den=new WolfRoster(caster.Motor,world);
             terrain.BindAudio(world.Effects,caster.Motor.transform,orbit.transform);
         }
 
@@ -259,7 +266,7 @@ namespace Boxsand.Environment
         {
             if(Exploring)return;
             caster.Motor.ResetPractice();
-            practice.RestartPractice();
+            practice.RestartPractice();den.RestartPractice();
             if(!Inside)return;
             terrain.ResetGround();
             announcement=nextShock=0;
@@ -275,11 +282,7 @@ namespace Boxsand.Environment
         void Update()
         {
             if(caster.Motor.Suspended || caster.Motor.Vitals.Defeated || Time.deltaTime<=0||dismissedFrame==Time.frameCount)return;
-            if(Keyboard.current is { } keys&&(keys.f6Key.wasPressedThisFrame||keys.f4Key.wasPressedThisFrame))GoblinKey(keys);
-            if(Exploring){
-                if(Keyboard.current?.gKey.wasPressedThisFrame==true)expedition.Notice(ToggleExperiments());
-                Hint=expedition.Status;return;
-            }
+            if(Exploring){Hint=expedition.Status;return;}
             Vector3 p=transform.InverseTransformPoint(caster.Motor.transform.position);
             if(Mathf.Abs(p.x)<1.98f && Mathf.Abs(p.z)<.82f && p.y<3.85f)
             {
@@ -297,24 +300,13 @@ namespace Boxsand.Environment
                 veil.SetPropertyBlock(tint);
                 if(enter){terrain.Surface.Actor=caster.Motor.transform;Spawn();}
                 announcement=Time.time+4;
-                status=enter ? "월드 상호작용 연습장    G  실험용 슬롯    B  수조    R  복원" : "표적 연습장";
+                status=enter ? "월드 상호작용 연습장    F1  개발자 도구    R  복원" : "표적 연습장";
                 Hint=null;
                 return;
             }
             var motor=caster.Motor;
             if(Inside)
             {
-                if(Keyboard.current?.bKey.wasPressedThisFrame==true)
-                {
-                    if(terrain.FillTank(motor.transform.position))
-                    {
-                        book.Experiment(true);
-                        book.Slot=4;
-                        Report("수조  17,248 L    벽 하단을 조준해 폭파하세요");
-                    }
-                    else Report("R로 복원 후 시작 지점에서 B를 누르세요");
-                }
-                if(Keyboard.current?.gKey.wasPressedThisFrame==true)Report(ToggleExperiments());
                 terrain.Surface.Footing(motor.transform.position,out bool ice,out bool shock);
                 if(terrain.TouchesFire(motor.transform.position))motor.TouchFire();
                 motor.OnIce=ice;

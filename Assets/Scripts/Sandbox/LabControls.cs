@@ -19,6 +19,33 @@ namespace Boxsand
         internal bool ChoosingWorld { get; private set; }
         internal bool Readouts { get; private set; }
         internal void ToggleReadouts()=>Readouts=!Readouts;
+        internal bool Diagnostics {get;set;}
+        internal bool Outlines {get=>outlines.Enabled;set=>outlines.Enabled=value;}
+        internal float Rate=>rate;
+        internal void SetRate(float value)
+        {
+            rate=value;
+            paused=false;
+            resumeAt=0;
+            if(!HelpOpen)Time.timeScale=rate;
+            RefreshLimit();
+        }
+        internal void PauseSimulation()
+        {
+            paused=true;
+            step=-1;
+            caster.Cancel();
+            Time.timeScale=0;
+            RefreshLimit();
+        }
+        internal void StepSimulation()
+        {
+            if(paused)step=Time.frameCount+1;
+        }
+        internal void EndPractice()
+        {
+            if(workshop.EndDuel()&&DeathOpen)ResumePlay();
+        }
         internal void Worlds(bool open)
         {
             ChoosingWorld=open;
@@ -37,7 +64,7 @@ namespace Boxsand
         public bool HitPause { get; set; } = true;
         public bool Paused => paused;
         float rate = 1, resumeAt, lastFreeze = -1;
-        bool paused;
+        bool paused,panelPress;
         int step = -1, previousSlot = 1;
 
         internal bool LowPower {get;private set;}
@@ -199,10 +226,6 @@ namespace Boxsand
 
         void Defeat(Keyboard keyboard)
         {
-            if(keyboard?.f6Key.wasPressedThisFrame==true&&workshop.EndDuel()){
-                ResumePlay();
-                return;
-            }
             if(DeathOpen){
                 if(keyboard?.rKey.wasPressedThisFrame==true)Retry();
                 return;
@@ -249,11 +272,18 @@ namespace Boxsand
                 return;
             }
             if (Editing) return;
-            if(k?.f8Key.wasPressedThisFrame==true)outlines.Enabled=!outlines.Enabled;
 
             const int slots = SpellBook.SlotCount;
             int slot = book.Slot;
-            float wheel = Mouse.current?.scroll.ReadValue().y ?? 0;
+            var mouse=Mouse.current;
+            // UI callbacks run after this Update. Latch a press through release
+            // so dragging off the panel cannot start a spell or capture the view.
+            bool over=orbit.ToolsOpen&&mouse!=null&&Cursor.lockState!=CursorLockMode.Locked&&
+                workshop.OverTools(mouse.position.ReadValue());
+            if(mouse==null||!mouse.leftButton.isPressed&&!mouse.rightButton.isPressed)panelPress=false;
+            else if(over&&(mouse.leftButton.wasPressedThisFrame||mouse.rightButton.wasPressedThisFrame))panelPress=true;
+            orbit.PointerBlocked=world.PointerBlocked=over||panelPress;
+            float wheel = orbit.PointerBlocked?0:mouse?.scroll.ReadValue().y??0;
             if (wheel != 0) slot = (slot + (wheel < 0 ? 1 : slots-1)) % slots;
             if (k != null)
             {
@@ -264,9 +294,6 @@ namespace Boxsand
                 if (k.fKey.wasPressedThisFrame&&!caster.Motor.Vitals.Defeated){
                     if(caster.Motor.Piloting)world.ReleaseControl();else world.Signal(Rune.Signal);
                 }
-                if (k.tKey.wasPressedThisFrame) rate = rate > .9f ? .25f : rate > .15f ? .1f : 1;
-                if (k.pKey.wasPressedThisFrame) { paused = !paused; RefreshLimit();caster.Cancel(); }
-                if (paused && k.periodKey.wasPressedThisFrame) step = Time.frameCount;
             }
             if (pad?.rightShoulder.wasPressedThisFrame == true) slot = (slot+1)%slots;
             if (pad?.leftShoulder.wasPressedThisFrame == true) slot = (slot+slots-1)%slots;
@@ -281,7 +308,6 @@ namespace Boxsand
             if(caster.Motor.Piloting){caster.Cancel();if(pad?.buttonEast.wasPressedThisFrame==true)world.ReleaseControl();return;}
             if(world.PrimaryCaptured){caster.Cancel();return;}
             if (paused || !Application.isFocused || caster.Motor.Vitals.Defeated) return;
-            var mouse = Mouse.current;
             bool press = mouse != null && orbit.CanFire && mouse.leftButton.wasPressedThisFrame;
             bool held = mouse != null && orbit.CanFire && mouse.leftButton.isPressed;
             press |= pad?.rightTrigger.wasPressedThisFrame == true;

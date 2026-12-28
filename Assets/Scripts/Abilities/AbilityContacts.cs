@@ -29,7 +29,7 @@ namespace Boxsand.Magic
         int IAbilityWorld.Target(LuaCast cast,Vector3 at,float range,int nth,bool mobile){
             int count=0;
             foreach(var candidate in TrainingTarget.All){
-                if(!candidate||candidate.Defeated||mobile&&!candidate.TryGetComponent<GoblinAgent>(out _))continue;
+                if(!candidate||candidate.Defeated||mobile&&!candidate.TryGetComponent<EntityMotor>(out _))continue;
                 float d=(candidate.Point-at).sqrMagnitude;
                 if(d>range*range||(candidate.Point-player.position).sqrMagnitude>3600)continue;
                 int k=count;
@@ -57,7 +57,7 @@ namespace Boxsand.Magic
             var actor=Actor(cast,id);
             if(!actor)return null;
             if(!velocity)return actor.Point;
-            return actor.TryGetComponent<GoblinAgent>(out var g)?g.Travel:Vector3.zero;
+            return actor.TryGetComponent<EntityMotor>(out var g)?g.Travel:Vector3.zero;
         }
         float IAbilityWorld.Measure(LuaCast cast,int id,string key){
             if(id==0)return key switch{
@@ -70,8 +70,8 @@ namespace Boxsand.Magic
             var actor=Actor(cast,id);
             if(!actor)return 0;
             if(key=="alive")return 1;
-            if(!actor.TryGetComponent<GoblinAgent>(out var g))return 0;
-            return key switch{"hp"=>g.Health,"sees"=>g.Sees?1:0,"grounded"=>g.Grounded?1:0,_=>0};
+            if(!actor.TryGetComponent<EntityMotor>(out var g))return 0;
+            return key switch{"hp"=>g.Vitals.Health,"sees"=>g.Sees?1:0,"grounded"=>g.Grounded?1:0,_=>0};
         }
         static void Propel(SpellBody b,Vector3 impulse){
             float mass=b.physicsSpec.power>0?b.physicsSpec.power:1;
@@ -84,9 +84,9 @@ namespace Boxsand.Magic
                 Contact?.Invoke(c.at,c.direction.normalized,n);return;
             }
             if(c.op==Op.Field){
-                if((c.count&1)!=0)wizard.MagicPush(FieldMath.Delta(c,player.position,wizard.Travel));
+                if((c.count&1)!=0)wizard.Push(FieldMath.Delta(c,player.position,wizard.Travel));
                 if((c.count&2)!=0)foreach(var t in TrainingTarget.All){
-                    if(!t.Defeated&&t.TryGetComponent<GoblinAgent>(out var g))g.Push(FieldMath.Delta(c,t.Point,g.Travel));
+                    if(!t.Defeated&&t.TryGetComponent<EntityMotor>(out var g))g.Push(FieldMath.Delta(c,t.Point,g.Travel));
                 }
                 if((c.count&4)!=0)foreach(var b in active){
                     if(!b.dead&&!b.Field&&(b.Position-c.at).sqrMagnitude<c.radius*c.radius)
@@ -104,15 +104,15 @@ namespace Boxsand.Magic
                 }
                 return;
             }
-            if(c.id==0){wizard.MagicPush(c.direction);return;}
+            if(c.id==0){wizard.Push(c.direction);return;}
             if(c.id>0){var b=Owned(cast,c.id);if(b)Propel(b,c.direction);return;}
             var actor=Actor(cast,c.id);
-            if(!actor||!actor.TryGetComponent<GoblinAgent>(out var goblin))return;
+            if(!actor||!actor.TryGetComponent<EntityMotor>(out var goblin))return;
             if(c.op==Op.Kick)goblin.Push(c.direction);
-            else goblin.conditions.Set(cast,c.shape,c.power,c.duration);
+            else goblin.SetFactor(cast,c.shape,c.power,c.duration);
         }
         static void EndConditions(LuaCast cast){
-            foreach(var actor in cast.actors)if(actor&&actor.TryGetComponent<GoblinAgent>(out var g))g.conditions.Prune(cast);
+            foreach(var actor in cast.actors)if(actor&&actor.TryGetComponent<EntityMotor>(out var g))g.conditions.Prune(cast);
         }
     }
 }

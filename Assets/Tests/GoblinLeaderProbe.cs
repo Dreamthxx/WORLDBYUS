@@ -8,7 +8,6 @@ using Boxsand.Frontier;
 using Boxsand.Magic;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.LowLevel;
 using static Boxsand.GoblinMove;
 using static UnityEngine.Vector3;
 
@@ -17,7 +16,7 @@ public sealed partial class MatterProbe
     IEnumerator LeaderTrial()
     {
         portal=FindFirstObjectByType<RangeGate>();
-        walker=FindFirstObjectByType<PlayerMotor>();
+        walker=FindFirstObjectByType<HumanMotor>();
         spells=FindFirstObjectByType<SpellWorld>();
         FindFirstObjectByType<LabControls>().HitPause=false;
         TrialKeyboard();
@@ -27,11 +26,10 @@ public sealed partial class MatterProbe
         walker.Relocate(start);
         yield return null;
         orbit.ResetView(17,-12);
-        InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.LeftShift,Key.F4));
+        portal.Summon(FindFirstObjectByType<SpellCaster>().ReticleRay(),true,leaders:true);
         yield return null;
-        InputSystem.QueueStateEvent(trialKeys,new KeyboardState());
         var team=portal.Goblins.Active;
-        Check(team.Count==5&&team.All(a=>a.Watching),"F4 observation "+portal.Hint);
+        Check(team.Count==5&&team.All(a=>a.Watching),"warband observation "+portal.Hint);
         if(team.Count!=5)yield break;
         var chief=team.Single(a=>a.Role==GoblinRole.Chief);
         var mage=team.Single(a=>a.Role==GoblinRole.Shaman);
@@ -119,6 +117,47 @@ public sealed partial class MatterProbe
         for(int i=0;i<34;i++)yield return null;
         Check(chief.Health==226,"mend restores 28 HP "+chief.Health);
 
+        // The same squad holds its ground with a leader, then splits by role.
+        Reset(false,false);
+        for(int i=0;i<team.Count;i++){
+            var a=team[i];
+            Place(a,start+forward*4+right*((i-2)*1.55f));
+            a.transform.rotation=Quaternion.LookRotation(-forward);
+            a.Watch(false);
+        }
+        for(int i=0;i<6;i++)yield return null;
+        var scout=team.Single(a=>a.Role==GoblinRole.Scout);
+        var controls=FindFirstObjectByType<LabControls>();
+        var hud=FindFirstObjectByType<SpellWorkshop>();
+        var panel=Member<UnityEngine.UIElements.VisualElement>(hud,"monitor");
+        var details=Member<UnityEngine.UIElements.Label>(hud,"stats");
+        Check(panel.style.display.value==UnityEngine.UIElements.DisplayStyle.None,"morale hidden by default");
+        controls.Diagnostics=true;
+        int beforeLoss=scout.Morale;
+        var origin=scout.transform.position;
+        chief.ChangeHealth(-chief.MaxHealth);
+        for(int i=0;i<24;i++)yield return null;
+        Check(beforeLoss>=75&&scout.Morale<30&&scout.Retreating&&!scout.Fleeing&&
+            bystander.Morale>=30&&!scout.Rallied&&scout.transform.position.z>origin.z+.2f&&
+            Dot(scout.transform.forward,-forward)>.6f,
+            $"leader loss, guard holds and scout backs away {beforeLoss}->{scout.Morale} guard {bystander.Morale}");
+        Check(panel.style.display.value==UnityEngine.UIElements.DisplayStyle.Flex&&details.text.Contains("사기")&&
+            details.text.Contains("후퇴"),"diagnostics show morale and retreat");
+        controls.Diagnostics=false;
+        mage.ChangeHealth(-mage.MaxHealth);
+        var retreatStart=scout.transform.position;
+        for(int i=0;i<35;i++)yield return null;
+        Check(scout.Fleeing&&!scout.CanApproach&&Dot(scout.transform.forward,forward)>.5f&&
+            scout.transform.position.z>retreatStart.z+1.5f&&walker.Vitals.Health==100,
+            $"rapid losses turn retreat into flight {scout.Morale} {scout.Label} {scout.transform.position}");
+        Check(panel.style.display.value==UnityEngine.UIElements.DisplayStyle.None,"diagnostics hide morale again");
+        var pack=Member<GoblinPack>(scout,"pack");
+        Check(pack.Resolve(scout,Time.time+30,55)>30&&pack.Resolve(scout,Time.time+30,55)<beforeLoss,
+            "shock subsides while missing allies still count");
+        Reset(false,false);
+        Check(team.All(a=>a.Health==a.MaxHealth&&!a.Retreating&&a.Morale==60),
+            "practice reset clears panic and restores casualties");
+
         // Select a ranged specialist inside a real pack. Unlike the original
         // duelist, the shaman has neither a melee trail nor a throwable stone.
         Reset(false,false);
@@ -154,11 +193,10 @@ end",Aspect.Void);
         portal.EnterWorld(slot);
         for(int i=0;i<300&&(walker.WaitingForGround||i<55);i++)yield return null;
         orbit.ResetView(17,-12);
-        InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.F4));
+        portal.Summon(FindFirstObjectByType<SpellCaster>().ReticleRay(),false,leaders:true);
         yield return null;
-        InputSystem.QueueStateEvent(trialKeys,new KeyboardState());
         team=portal.Goblins.Active;
-        Check(team.Count==5&&team.All(a=>!a.Watching),"direct F4 in open world");
+        Check(team.Count==5&&team.All(a=>!a.Watching),"direct warband in open world");
         if(team.Count!=5){portal.LeaveWorld();library.Delete(slot);yield break;}
         chief=team.Single(a=>a.Role==GoblinRole.Chief);
         mage=team.Single(a=>a.Role==GoblinRole.Shaman);

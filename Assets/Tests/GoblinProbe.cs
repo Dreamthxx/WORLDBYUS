@@ -35,7 +35,7 @@ public sealed partial class MatterProbe
         portal=FindFirstObjectByType<RangeGate>();
         controls=FindFirstObjectByType<LabControls>();
         spells=FindFirstObjectByType<SpellWorld>();
-        walker=FindFirstObjectByType<PlayerMotor>();
+        walker=FindFirstObjectByType<HumanMotor>();
         duelHud=FindFirstObjectByType<SpellWorkshop>();
         cloth=walker.GetComponentInChildren<MantleMotion>();
         playerStart=walker.transform.position;
@@ -50,7 +50,7 @@ public sealed partial class MatterProbe
         if(trialKeys!=null&&t-grazeAt-165==297){
             InputSystem.RemoveDevice(trialKeys);
             Check(!controls.DeathOpen&&Time.timeScale==1&&walker.Vitals.Health==100&&!portal.Opponent&&!duel,
-                "F6 exits death and dismisses goblin once");
+                "end practice exits death and dismisses goblin once");
             Check(walker.GetComponentInChildren<ToonEntity>().Cutaway==0,"robe restored after duel");
             controls.HitPause=hitPause;
             walker.Relocate(playerStart);
@@ -320,17 +320,17 @@ public sealed partial class MatterProbe
         }
         if(elapsed==296){
             Check(controls.DeathOpen&&walker.Vitals.FatalHit==DamageCause.GoblinSwing,"second death opens again");
-            InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.F6));
+            duelHud.PressTool("endPractice");
         }
         return false;
     }
     void CheckResources()
     {
         Check(walker.LimitedFlight&&walker.Vitals.Health==100,"duel uses full stats and flight limit");
-        var v=new PlayerVitals(PlayerStats.Default);
-        var relic=new PlayerStats{maxHealth=40,maxStamina=20,dashCost=-4,flightSeconds=2};
+        var v=new EntityVitals(EntityStats.Default);
+        var relic=new EntityStats{maxHealth=40,maxStamina=20,dashCost=-4,flightSeconds=2};
         v.SetModifier("relic",relic);v.SetModifier("relic",relic);
-        v.SetModifier("skill",new PlayerStats{maxHealth=10,staminaPerSecond=10});
+        v.SetModifier("skill",new EntityStats{maxHealth=10,staminaPerSecond=10});
         v.Refill();
         Check(v.Health==150&&v.Stamina==120&&v.Flight==5.5f&&v.Stats.dashCost==20,"modifiers stack once per source");
         v.RemoveModifier("relic");

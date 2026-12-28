@@ -14,7 +14,7 @@ namespace Boxsand.Frontier
         readonly List<Collider> disabled=new();
         SpellCaster caster;
         SpellWorld world;
-        PlayerMotor motor;
+        HumanMotor motor;
         OrbitCamera orbit;
         Camera lens;
         Vector3 home;
@@ -46,12 +46,13 @@ namespace Boxsand.Frontier
         internal WildMatter matter;
         internal Survey survey;
         internal GoblinRoster goblins;
+        internal WolfRoster wolves;
         internal bool Active=>stream!=null;
         float saveAt,pruneAt,refresh;
         string message;
         float until;
         DepthZone zone;
-        // Only F3 (or a diagnostic probe) needs formatted readings. Sample once
+        // Coordinates and diagnostics are independently optional. Sample once
         // per refresh even when the coordinate label is updated every frame.
         string environmentText,statsText;
         internal string EnvironmentReadout {
@@ -90,13 +91,14 @@ namespace Boxsand.Frontier
         public string Stats => !Active ? null : statsText ??=
             $"시드 {store.map.Seed}\n"+
             $"청크  {stream.Count}   대기  {stream.Pending}    물질  {matter.LastWork} / {matter.Pending}    파편  {matter.Debris}    덩어리  {matter.BodyCount}\n"+
-            $"메모리  {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()/1048576} MB    G  실험    F5  저장    F7  복귀";
+            $"메모리  {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()/1048576} MB";
         internal void Begin(SpellCaster user,SpellWorld spells,OrbitCamera cameraRig,WorldSlot slot,SurfaceFire fire,GoblinStats tuning)
         {
             caster=user;world=spells;orbit=cameraRig;motor=caster.Motor;lens=caster.View;
             home=motor.transform.position;
             store=new WorldStore(slot);
             goblins=new GoblinRoster(caster,world,orbit,tuning,this);
+            wolves=new WolfRoster(motor,world,this);
             if(!stone){
                 stone=new Material(Resources.Load<Shader>("MeadowStone")){enableInstancing=true};
                 stone.SetVector("_DepthEdges",DepthBands.Boundaries);
@@ -118,7 +120,8 @@ namespace Boxsand.Frontier
             bool saved=store.Resume(out var start,r=>{
                 matter.LoadMotion(r);
                 motor.Vitals.Read(r);
-                goblins.Read(r);
+                goblins.Read(r,hasMore:true);
+                wolves.Read(r);
             });
             if(!saved)motor.Vitals.Refill();
             bool moved=saved && RecoverPosition(ref start);
@@ -145,7 +148,7 @@ namespace Boxsand.Frontier
             zone=DepthBands.At(start.y+store.anchor.y*Step);
             environmentText=statsText=null;
             Notice(moved?"저장 위치가 막혀 근처 빈 공간으로 이동했습니다":
-                zone.Name()+"\nM 지도    F3 상세    F7 복귀");
+                zone.Name()+"\nM 지도    F3 환경    F7 복귀");
         }
         internal void Respawn()
         {
@@ -206,6 +209,7 @@ namespace Boxsand.Frontier
                 matter.SaveMotion(w);
                 motor.Vitals.Write(w);
                 goblins.Write(w);
+                wolves.Write(w);
             });
             saveAt=Time.unscaledTime+20;
         }
@@ -213,6 +217,7 @@ namespace Boxsand.Frontier
         {
             if(Active)return;
             goblins?.Clear();goblins=null;
+            wolves?.Clear();wolves=null;
             survey?.Dispose();survey=null;
             matter?.ClearBodies();matter=null;store=null;
             gameObject.SetActive(false);
@@ -221,6 +226,7 @@ namespace Boxsand.Frontier
         {
             Save();
             goblins.Clear();goblins=null;
+            wolves?.Clear();wolves=null;
             survey.Dispose();survey=null;
             matter.ClearBodies();
             stream.Dispose();stream=null;
@@ -239,7 +245,7 @@ namespace Boxsand.Frontier
             var offset=Chunk(Cell(motor.transform.position))*N;
             Vector3 delta=-(Vector3)offset*Step;
             store.anchor+=offset;
-            motor.Shift(delta);stream.Shift(delta);world.Shift(delta);goblins.Shift(delta);
+            motor.Shift(delta);stream.Shift(delta);world.Shift(delta);goblins.Shift(delta);wolves.Shift(delta);
             matter.Shift(delta);refresh=0;spray.Clear();flames.Clear();orbit.ResetView();
             Physics.SyncTransforms();
         }
@@ -261,7 +267,7 @@ namespace Boxsand.Frontier
             stream.Centre(Chunk(at));stream.Pump();
             motor.WaitingForGround=!stream.Ready(p)||!stream.Ready(p+Vector3.down*2)
                 ||!stream.Ready(p+motor.Travel*.22f);
-            goblins.Stream(p);
+            goblins.Stream(p);wolves.Stream(p);
             float now=Time.unscaledTime;
             if(now>=pruneAt){stream.Evict();pruneAt=now+1;}
             if(now>=saveAt)Save();

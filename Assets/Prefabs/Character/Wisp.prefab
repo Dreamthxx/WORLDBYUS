@@ -1254,6 +1254,7 @@ GameObject:
   - component: {fileID: 2118123233952872538}
   - component: {fileID: 1958402727234272936}
   - component: {fileID: 3894040002890569651}
+  - component: {fileID: 3617224857275180752}
   m_Layer: 6
   m_Name: Wisp
   m_TagString: Untagged
@@ -1304,6 +1305,22 @@ CharacterController:
   m_SkinWidth: 0.03
   m_MinMoveDistance: 0
   m_Center: {x: 0, y: 0.92, z: 0}
+--- !u!114 &3617224857275180752
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4361775163189233842}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ee3e600775eb41c4c870e714253aadb0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  view: {fileID: 0}
+  move: {fileID: -1680190386980627800, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  sprint: {fileID: -7471211009204490832, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  jump: {fileID: -2099379676528639254, guid: 052faaac586de48259a63d0c4782560b, type: 3}
 --- !u!114 &3894040002890569651
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1314,12 +1331,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 52320a4fae257234e9b5da267768ed6e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  view: {fileID: 0}
-  move: {fileID: -1680190386980627800, guid: 052faaac586de48259a63d0c4782560b, type: 3}
-  sprint: {fileID: -7471211009204490832, guid: 052faaac586de48259a63d0c4782560b, type: 3}
-  jump: {fileID: -2099379676528639254, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
   walkSpeed: 5
   runSpeed: 8.3
   acceleration: 74

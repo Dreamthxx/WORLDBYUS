@@ -10,20 +10,18 @@ namespace Boxsand.Magic
         void TakeControl(LuaCast cast,in AbilityCommand c)
         {
             var t=Actor(cast,c.id);
-            if(!t||!t.TryGetComponent<GoblinAgent>(out var enemy)||!enemy.isActiveAndEnabled){
+            if(!wizard.InputDriver||!t||!t.TryGetComponent<EntityMotor>(out var enemy)||!enemy.isActiveAndEnabled||enemy==wizard){
                 Inform("조종할 수 있는 적이 없습니다");return;
             }
             ReleaseControl();
             pilotOwner=cast;pilotEnd=Time.time+c.duration;
-            controller.Cancel();wizard.Pilot=enemy;enemy.Direct(true);
+            controller.Cancel();wizard.InputDriver.Transfer(enemy);
         }
         internal void ReleaseControl()
         {
             if(pilotOwner==null)return;
             pilotOwner=null;
-            if(!wizard)return;
-            var enemy=wizard.Pilot;wizard.Pilot=null;
-            if(enemy&&enemy.isActiveAndEnabled)enemy.Direct(false);
+            if(wizard&&wizard.InputDriver)wizard.InputDriver.Transfer(null);
         }
 
         // Visual yaw never steers the motor, collision box, muzzle or targeting AI.

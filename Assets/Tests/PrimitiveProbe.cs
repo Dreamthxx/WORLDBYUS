@@ -11,7 +11,7 @@ public sealed class PrimitiveProbe:MonoBehaviour
 {
     SpellWorld world;
     SpellCaster caster;
-    PlayerMotor motor;
+    HumanMotor motor;
     Keyboard keys;
     Mouse mouse;
     int frame,shots;
@@ -114,15 +114,16 @@ end",Aspect.Wind));start=body.transform.position;
             InputSystem.QueueStateEvent(keys,new KeyboardState(Key.F));
         }
         if(t==82){
-            Check(!motor.MoveCaptured&&!motor.ViewAnchor.HasValue&&gate.Opponent.motionSource==null,"Lua enemy control released");
+            Check(!motor.MoveCaptured&&!motor.ViewAnchor.HasValue&&gate.Opponent.MotionOwner==null,"Lua enemy control released");
             gate.ToggleDuel();
             world.Clear();Run(AbilityExamples.Mirror());shots=world.Launched;
         }
         if(t==86){
-            var avatar=Array.Find(world.GetComponentsInChildren<Transform>(),p=>p.name=="Lua player skin");
+            var avatar=world.GetComponentInChildren<LocomotionAnimator>()?.transform;
             Check(avatar&&avatar.GetComponentsInChildren<MeshRenderer>().Length>3&&
                 Array.Exists(avatar.GetComponentsInChildren<Transform>(),p=>p.name=="Wrist R")&&
-                !avatar.GetComponentInChildren<PlayerMotor>()&&!avatar.GetComponentInChildren<Collider>(),"player visual isolation");
+                !avatar.GetComponentInChildren<EntityMotor>()&&!avatar.GetComponentInChildren<Collider>()&&
+                !avatar.GetComponent<LocomotionAnimator>().enabled,"player visual isolation");
             var s=AbilityExamples.Make("발사","발사","active","function on_cast() bolt(0,2,0,0,0,1,16,0.1,1,'Wind') end",Aspect.Wind);
             AbilityTrial.Run(s).Approve(s);motor.Vitals.Refill();
             Check(world.CastScript(s,Vector3.up,Vector3.forward,Vector3.forward*8,1)&&
@@ -146,7 +147,7 @@ end",Aspect.Wind));start=body.transform.position;
             var aim=start+Vector3.up*.74f;
             Check(world.CastScript(s,origin,(aim-origin).normalized,aim,1),"launch hook "+(start-origin));
         }
-        if(t>108&&gate.Opponent.motionSource!=null)pulled=true;
+        if(t>108&&gate.Opponent.MotionOwner!=null)pulled=true;
         if(t==166){
             Check(pulled&&Vector3.Distance(gate.Opponent.transform.position,origin)<Vector3.Distance(start,origin)-1,"pull struck actor "+(gate.Opponent.transform.position-start));
             world.Clear();gate.ToggleDuel();

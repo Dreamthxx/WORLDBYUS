@@ -29,7 +29,8 @@ public sealed partial class MatterProbe:MonoBehaviour
         if(!Application.isBatchMode){enabled=false;return;}
         Time.captureFramerate=30;
         UnityEngine.Random.InitState(5319);
-        if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinLeaders")>=0)packTrial=LeaderTrial();
+        if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-wolfCheck")>=0)packTrial=WolfTrial();
+        else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinLeaders")>=0)packTrial=LeaderTrial();
         else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinPack")>=0)packTrial=PackTrial();
         else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinOnly")>=0)BeginGoblinTrial();
         else BeginMatter();

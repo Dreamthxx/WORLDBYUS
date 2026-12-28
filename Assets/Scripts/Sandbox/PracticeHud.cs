@@ -25,7 +25,7 @@ namespace Boxsand
         readonly Popup[] popups = new Popup[8];
         Label equipped,equippedText;
         VisualElement slotCard;
-        VisualElement guide,manual,movement,monitor,duelHint;
+        VisualElement guide,manual,movement,monitor;
         Label hits, stats, history, notice, chainCount, dashLabel;
         VisualElement cross, chain, chainBar, dashBar;
         VisualElement healthFill,staminaFill,flightFill,flightLine;
@@ -37,7 +37,7 @@ namespace Boxsand
         HealthBar life;
         sealed class EnemyBar
         {
-            internal GoblinAgent actor;
+            internal EnemyMotor actor;
             internal readonly VisualElement plate;
             internal readonly HealthBar life;
             internal bool visible;
@@ -106,12 +106,12 @@ namespace Boxsand
             world.Warped+=Ink.Warp;
             deathScreen=root.Q("deathScreen");
             Bind("retry",controls.Retry);
+            Bind("endPractice",controls.EndPractice);
             root.Q<Button>("mainMenu").SetEnabled(false);
             slotCard=root.Q("slotCard");
             equipped=root.Q<Label>("equippedName");
             equippedText=root.Q<Label>("equippedText");
             equipped.enableRichText=equippedText.enableRichText=false;
-            duelHint=root.Q("duelHint");
             guide=root.Q("guide");manual=root.Q("manual");movement=root.Q("movement");monitor=root.Q("monitor");
             hits = root.Q<Label>("hits");
             stats = root.Q<Label>("stats");
@@ -271,7 +271,7 @@ namespace Boxsand
             for(int i=0;i<live.Count;i++){
                 var obj=live[i];
                 var box=objectBars[i];
-                bool show=obj.Alive&&(controls.Readouts||obj.showUntil>Time.time);
+                bool show=obj.Alive&&(controls.Diagnostics||obj.showUntil>Time.time);
                 Vector3 pos=default;
                 if(show){
                     var top=obj.Center+Vector3.up*(obj.box.size.y*.5f+.24f);
@@ -287,8 +287,8 @@ namespace Boxsand
                     var fill=Box(track,"resourceFill");fill.style.backgroundColor=(Color)new Color32(206,98,78,255);
                     objectFills[i]=new HealthBar(fill,loss);
                 }
-                Display(box,true);Display(objectValues[i],controls.Readouts);
-                if(controls.Readouts)objectValues[i].text=$"{obj.hp:0}/{obj.maxHp:0}";
+                Display(box,true);Display(objectValues[i],controls.Diagnostics);
+                if(controls.Diagnostics)objectValues[i].text=$"{obj.hp:0}/{obj.maxHp:0}";
                 objectFills[i].Update(obj.hp,obj.maxHp);
                 box.style.translate=new Translate(Mathf.Round(pos.x*size.x-34),Mathf.Round((1-pos.y)*size.y-24));
             }
@@ -306,8 +306,9 @@ namespace Boxsand
                 if(bar.visible){bar.visible=false;Display(bar.plate,false);}
                 bar.actor=null;
             }
-            for(int i=0;i<actors.Count;i++){
-                var enemy=actors[i];
+            var wolves=gate.Wolves.Active;
+            for(int i=0;i<actors.Count+wolves.Count;i++){
+                EnemyMotor enemy=i<actors.Count?actors[i]:wolves[i-actors.Count];
                 EnemyBar slot=null;
                 foreach(var bar in bars){
                     if(bar.actor==enemy){slot=bar;break;}
@@ -379,8 +380,8 @@ namespace Boxsand
                 lastFlight=flight;
                 flightFill.style.width=Length.Percent(flight);
             }
-            Display(resourceDetails,controls.Readouts);
-            if(controls.Readouts){
+            Display(resourceDetails,controls.Diagnostics);
+            if(controls.Diagnostics){
                 string air=limited?$"{v.Flight/limits.flightDrain:0.0}초":"무제한";
                 resourceDetails.text=$"체력 {Mathf.CeilToInt(v.Health)}/{Mathf.CeilToInt(limits.maxHealth)}    기력 {Mathf.FloorToInt(v.Stamina)}/{Mathf.FloorToInt(limits.maxStamina)}    비행 {air}";
             }
@@ -405,7 +406,8 @@ namespace Boxsand
             deathAt=Time.unscaledTime;
             deathScreen.style.opacity=0;
             root.Q<Label>("deathReason").text=caster.Motor.Vitals.DeathReason;
-            root.Q<Label>("deathKeys").text=gate&&gate.Practicing?"R  다시 시작      F6  대련 종료":"R  다시 시작";
+            Display(root.Q("endPractice"),gate&&gate.Practicing);
+            root.Q<Label>("deathKeys").text="R  다시 시작";
         }
 
         void LateUpdate()
@@ -450,54 +452,59 @@ namespace Boxsand
             active.box.style.scale = new Scale(Vector3.one*(1-.045f*Mathf.Exp(-(now-switchTime)*18)));
             dashBar.style.width = Length.Percent(100*caster.Motor.DashReady);
             Display(chain,world.ChainLife>0);
-            chain.EnableInClassList("recording",controls.Readouts);
+            chain.EnableInClassList("recording",controls.Diagnostics);
             chainBar.style.width = Length.Percent(world.ChainLife*100);
             float since=now-switchTime;
-            if(controls.Readouts||since<2.8f){
+            if(controls.Diagnostics||since<2.8f){
                 if(slotCard.style.display.value!=DisplayStyle.Flex)Display(slotCard,true);
-                slotCard.style.opacity=controls.Readouts?1:Mathf.SmoothStep(1,0,(since-2.55f)*4);
+                slotCard.style.opacity=controls.Diagnostics?1:Mathf.SmoothStep(1,0,(since-2.55f)*4);
             }else if(slotCard.style.display.value!=DisplayStyle.None)Display(slotCard,false);
-            if (now < refresh&&(history.style.display.value==DisplayStyle.Flex)==controls.Readouts) return;
+            if (now < refresh&&(history.style.display.value==DisplayStyle.Flex)==controls.Diagnostics) return;
             refresh = now+.08f;
+            if(toolsOpen&&!folded)RefreshSceneTools();
             DrawVitals();
             var vitals=caster.Motor.Vitals;
-            bool guideOn=controls.Readouts || now<7;
+            bool guideOn=now<7;
             Display(guide,guideOn&&!CanMap);
-            Display(duelHint,gate&&!gate.Exploring&&!gate.Inside&&!gate.Practicing);
-            Display(monitor,controls.Readouts);
-            Display(manual,controls.Readouts || world.Stored>0 || manualSignal);
+            Display(monitor,controls.Diagnostics);
+            Display(manual,world.Stored>0 || manualSignal);
             Display(movement,!vitals.Defeated&&(guideOn || caster.Motor.DashReady<1 || !vitals.CanDash));
-            if(controls.Readouts){
+            if(controls.Diagnostics){
                 if(shownHits!=world.Hits){
                     shownHits=world.Hits;
                     hits.text=shownHits.ToString("D2");
                 }
                 stats.text=gate&&gate.Exploring?gate.expedition.Stats:gate&&gate.Inside?
-                    $"파괴  {gate.Ground.Removed:N0}    연소  {gate.Ground.Burning}    B  수조    R  복원    G  {(book.Experimenting?"내 마법":"실험 슬롯")}" : $"활성  {world.Active} / {world.Limit}";
+                    $"파괴  {gate.Ground.Removed:N0}    연소  {gate.Ground.Burning}    {(book.Experimenting?"실험 슬롯":"내 마법")}" : $"활성  {world.Active} / {world.Limit}";
                 if(gate&&gate.Goblins.Count>0){
                     var roster=gate.Goblins;
                     string detail=$"고블린  {roster.Count}무리    주변 생존 {roster.Alive}";
                     int shown=0;
                     foreach(var a in roster.Active){
                         if(a.Health<=0)continue;
-                        detail+=$"    {a.RoleName} {a.Health}/{a.MaxHealth} {(a.Watching?"관찰":a.Rallied?"고무·"+a.Label:a.Label)}";
-                        if(++shown==3)detail+="\n";
-                        if(shown==5)break;
+                        string state=a.Directed?"조종":a.Watching?"관찰":$"사기 {a.Morale}  {(a.Rallied?"고무·":"")}{a.Label}";
+                        detail+=$"\n{a.RoleName}  {a.Health}/{a.MaxHealth}    {state}";
+                        if(++shown==5)break;
                     }
                     detail=detail.TrimEnd();
                     stats.text=gate.Exploring||gate.Inside?stats.text+"\n"+detail:detail;
                 }
+            }
+            if(controls.Diagnostics&&gate&&gate.Wolves.Alive>0){
+                stats.text+=$"\n늑대    주변 생존 {gate.Wolves.Alive}";
+                foreach(var wolf in gate.Wolves.Active)
+                    if(wolf.Health>0)stats.text+=$"\n늑대  {wolf.Health}/{wolf.MaxHealth}    {(wolf.Directed?"조종":wolf.Watching?"관찰":wolf.Label)}";
             }
             if(shownChain!=world.Chain){
                 shownChain=world.Chain;
                 chainCount.text=$"{shownChain}   COMBO";
             }
             dashLabel.text = !vitals.CanDash?"기력 부족":caster.Motor.DashReady >= 1 ? "Q   대시" : "회복 중";
-            Display(history,controls.Readouts);
-            if (controls.Readouts) history.text = world.AbilityLog + world.History + (gate && gate.Exploring?"\nR   시전 정리      P   일시 정지      T   감속":"\nR   초기화      P   일시 정지      T   감속");
-            notice.text = world.AbilityNotice??world.ControlHint??(caster.Motor.Piloting ? "적 조종 중     WASD  이동       F  해제" : gate&&gate.Practicing&&gate.Goblins.Alive==0 ? "승리    R  다시 시작    Ctrl + F6  종료" :
+            Display(history,controls.Diagnostics);
+            if (controls.Diagnostics) history.text = world.AbilityLog + world.History;
+            notice.text = world.AbilityNotice??world.ControlHint??(caster.Motor.Piloting ? "적 조종 중     WASD  이동       F  해제" : gate&&gate.Practicing&&gate.EnemiesAlive==0 ? "승리    R  다시 시작    F1  개발자 도구" :
                 world.Limited ? "실행 한도 도달    R  초기화" :
-                controls.Paused ? "일시 정지    .  한 프레임    P  재개" :
+                controls.Paused ? "일시 정지" :
                 gate && gate.Hint!=null ? gate.Hint :
                 caster.Motor.LimitedFlight && vitals.Stats.flightDrain>0 && vitals.Flight<=0 ? "비행 소진    착지 후 충전" :
                 world.Stored > 0 ? $"저장한 마법  {world.Stored}    F  방출" :
@@ -526,12 +533,10 @@ namespace Boxsand
             Key("휠 · 1 – 5  /  E","슬롯 선택  /  직전 슬롯");
             Key("F  /  R","수동 발동  /  초기화");
             Key("Tab","능력 공방");
-            Key("T  /  P  /  .","감속  /  정지  /  한 프레임");
-            Key("F4  /  Shift + F4","우두머리·주술사 포함 다섯 마리 소환  /  관찰 소환");
-            Key("F6  /  Shift + F6","방패병·척후병·투척병 소환  /  관찰·전투 전환");
-            Key("Alt + F6  /  Ctrl + F6","일반 고블린 세 마리 소환  /  연습장 무리 해제");
-            Key("F7  /  M","월드 선택·복귀  /  탐사 지도");
-            Key("F3  /  F8","상세 정보·기록  /  캐릭터 윤곽선");
+            Key("F1","조작과 설정");
+            Key("F3","좌표 · 지역 환경");
+            Key("F5  /  F7","월드 저장  /  월드 선택·복귀");
+            Key("M","탐사 지도");
             Key("Esc","마우스 해제 · 클릭으로 복귀");
 
             var rig = controls.CameraRig;
@@ -561,11 +566,13 @@ namespace Boxsand
             Switch("자유 연습 비행 제한",caster.Motor.LimitPracticeFlight,v=>caster.Motor.LimitPracticeFlight=v);
             Switch("자유 조준",rig.FreeAim,v=>rig.FreeAim=v);
             Text(options,"자유 조준을 켜면 커서가 조준점이 되고 우클릭을 누르는 동안만 시점이 회전합니다.","info");
+            InitDeveloperTools(keys);
             Bind("resume",()=>controls.Help(false));
         }
 
         public void ShowHelp(bool active)
         {
+            if(active)openTools.SetEnabled(!controls.Editing);
             helpMotion.Set(active);
             Display(hud,!active&&!controls.Editing&&!controls.Mapping&&!controls.ChoosingWorld&&!controls.DeathOpen);
         }

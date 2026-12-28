@@ -147,7 +147,7 @@ namespace Boxsand
         void AnimateMenus(){
             // Recorded frames can have highly variable wall times during shader warmup.
             float dt=Time.captureDeltaTime>0?Time.captureDeltaTime:Mathf.Min(.05f,Time.unscaledDeltaTime);
-            forgeMotion.Tick(dt);helpMotion.Tick(dt);atlasMotion.Tick(dt);worldMotion.Tick(dt);
+            forgeMotion.Tick(dt);helpMotion.Tick(dt);toolMotion.Tick(dt);atlasMotion.Tick(dt);worldMotion.Tick(dt);
             foreach(var wheel in wheels)wheel.Tick(dt);
         }
 

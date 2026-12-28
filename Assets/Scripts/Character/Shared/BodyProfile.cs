@@ -15,7 +15,8 @@ namespace Boxsand
     {
         static readonly Dictionary<string,RigSocket> names=new(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<string,BodyProfile> profiles=new(StringComparer.Ordinal);
-        internal static readonly BodyProfile Human, Goblin, Wolf;
+        internal static readonly BodyProfile Human, Goblin, Wolf, Deer, Rabbit;
+        internal bool Quadruped=>this==Wolf||this==Deer||this==Rabbit;
         internal static readonly List<BodyProfile> Models=new();
         static readonly Dictionary<GoblinRole,BodyProfile> roles=new();
         internal readonly List<MotionClip> clips=new();
@@ -36,6 +37,7 @@ namespace Boxsand
             actor.localScale=Vector3.one*Scale;
             return actor;
         }
+        internal readonly CastAnchor cast;
         internal readonly Bounds Bounds;
         internal readonly Vector3 Collision;
 
@@ -47,9 +49,11 @@ namespace Boxsand
             foreach(GoblinRole role in Enum.GetValues(typeof(GoblinRole)))roles.Add(role,GoblinView.Register(role));
             Goblin=For(GoblinRole.Brawler);
             Wolf=WolfView.Register();
+            Deer=HerbivoreView.Register(false);
+            Rabbit=HerbivoreView.Register(true);
         }
 
-        internal BodyProfile(string key,string name,string resource,IEnumerable<RigSocket> joints,Bounds bounds,Vector3 collision,
+        internal BodyProfile(string key,string name,string resource,IEnumerable<RigSocket> joints,CastAnchor cast,Bounds bounds,Vector3 collision,
             Func<BodyProfile,Transform,Transform,CharacterView> create,float scale,float height,float stride,float framing=1,params MotionId[] optional)
         {
             foreach(var joint in joints)available[(int)joint]=true;
@@ -58,6 +62,7 @@ namespace Boxsand
             this.create=create;
             this.key=key;this.name=name;this.resource=resource;
             Scale=scale;Height=height*scale;Stride=stride;Framing=framing;
+            this.cast=cast;cast.Validate(this);
             Models.Add(this);
             MotionCatalog.Common(this,optional);
             commonCount=clips.Count;

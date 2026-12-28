@@ -14,18 +14,20 @@ namespace Boxsand
         internal static float ClimbHeight(float p)=>
             .085f*Ease(.12f,.26f,p)+.09f*Ease(.29f,.405f,p)+.52f*Ease(.39f,.625f,p)+.305f*Ease(.66f,.925f,p);
         internal static float ClimbDepth(float p)=>.22f*Ease(.49f,.66f,p)+.49f*Ease(.67f,.91f,p);
-        static float RollDepth(float p)=>2.86f*Ease(.075f,.795f,p);
+        internal static float SlideRecovery(float p)=>Ease(.64f,.97f,p);
+        internal static float RollTuck(float p)=>Ease(.14f,.32f,p)*(1-Ease(.54f,.83f,p));
+        internal static float RollDepth(float p)=>2.86f*Ease(.075f,.795f,p);
 
         internal static float Sample(BodyProfile body,ref MotionFrame f)
         {
             var id=f.clip.action;
             float p=f.phase,t=f.time;
             float previous=p-1f/Max(1,f.clip.frames);
-            float size=body==BodyProfile.Human?1:.62f;
-            float run=body==BodyProfile.Human?8.3f:body==BodyProfile.Wolf?6:3.85f;
+            float size=body==BodyProfile.Human?1:body==BodyProfile.Rabbit?.28f:body==BodyProfile.Deer?1:.62f;
+            float run=body==BodyProfile.Human?8.3f:body==BodyProfile.Wolf?9.8f:body==BodyProfile.Deer?6.6f:body==BodyProfile.Rabbit?3.2f:3.85f;
             if(f.studio){
                 f.velocity=id switch {
-                    Pounce=>forward*(t>=WolfView.LaunchAt&&t<WolfView.LandAt?6:0),
+                    Pounce=>forward*(t>=WolfView.LaunchAt&&t<WolfView.LandAt?7.5f:0),
                     Dash=>right*size*(t>=.16f&&t<.305f?23:0),
                     Roll=>forward*size*(RollDepth(p)-RollDepth(previous))*30,
                     Slide=>forward*run*Ease(0,.09f,p)*(1-Ease(.11f,.8f,p)),
@@ -71,7 +73,7 @@ namespace Boxsand
             if(f.grounded)return 0;
             bool rising=id is Jump or Takeoff or Launch;
             f.up=(rising?air*8:0)-16*age;
-            return 8*(air-age)*(rising?age:air+age)*(id is Jump or Fall or Land?1:size);
+            return 8*(air-age)*(rising?age:air+age)*(body==BodyProfile.Rabbit?size:id is Jump or Fall or Land?1:size);
         }
     }
 }

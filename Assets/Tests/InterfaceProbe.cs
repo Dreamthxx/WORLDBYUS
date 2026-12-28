@@ -374,6 +374,16 @@ end
             if(t==187){
                 Check(gate.Wolves.Alive==3&&gate.Wolves.Active[0].Watching,"wolf observation button");
                 gate.Dismiss();
+                PressTool("deerWatch");
+                Check(gate.Grazers.Alive==2&&gate.Grazers.Active[0].Species==SpeciesProfile.Deer&&
+                    gate.Grazers.Active[0].Member.herd.watching,"deer observation button");
+                PressTool("togglePatrol");
+                Check(gate.Grazers.Alive==2&&!gate.Grazers.Active[0].Member.herd.watching,"deer alert toggle");
+                gate.Dismiss();
+                PressTool("rabbitFight");
+                Check(gate.Grazers.Alive==2&&gate.Grazers.Active[0].Species==SpeciesProfile.Rabbit&&
+                    !gate.Grazers.Active[0].Member.herd.watching,"rabbit alert button");
+                gate.Dismiss();
             }
             if(t==188){
                 var grip=tools.Q("toolGrip");

@@ -7,7 +7,7 @@ namespace Boxsand
     internal struct EntityInput
     {
         internal Vector3 direction,forward;
-        internal bool jump,held,sprint,crouch,dash;
+        internal bool jump,held,sprint,crouch,slide,dash;
         internal Vector3? velocity;
         internal Vector3 Desired(float speed)=>velocity??direction*speed;
     }

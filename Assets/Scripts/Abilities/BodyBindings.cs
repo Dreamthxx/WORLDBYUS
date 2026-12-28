@@ -107,6 +107,7 @@ namespace Boxsand.Magic
             if(linkOwner!=null){
                 if(!anchor||!anchor.Alive){Unlink();return;}
                 player.position=anchor.transform.TransformPoint(bodyOffset);
+                wizard.Moved();
             }
             if(viewOwner!=null){
                 var host=(IAbilityWorld)this;

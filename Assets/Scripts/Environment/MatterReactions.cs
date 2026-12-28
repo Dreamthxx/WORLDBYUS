@@ -26,6 +26,18 @@ namespace Boxsand.Environment
             chain.Clear();conductors.Clear();wet.Clear();sources.Clear();
         }
 
+        internal float WaterDepth(Vector3 foot)
+        {
+            var cell=Grid(foot+Vector3.up*.035f);
+            float depth=0;
+            for(int y=0;y<11&&Valid(cell);y++,cell.y++){
+                var v=sites[Id(cell)];
+                if(v.kind!=Medium.Water||v.fill==0||v.drop)break;
+                depth=Center(cell).y+Size*(v.fill/255f-.5f)-foot.y;
+                if(v.fill<240)break;
+            }
+            return Mathf.Max(0,depth);
+        }
         internal MatterSample? SampleAt(Vector3 at){
             var q=Grid(at);if(!Valid(q))return null;
             int i=Id(q);var a=sites[i];
@@ -103,7 +115,7 @@ namespace Boxsand.Environment
                     nextRipple=Time.time+.19f;
                     lastRipple=at;
                     at.y=surface+.019f;
-                    terrain.Sound.HitAt(Reaction.Step,at,.62f);
+                    terrain.Sound.HitAt(Reaction.Step,at,.34f);
                     fx.Ripple(at,.68f);
                     fx.Spray(at,4,1.3f);
                 }

@@ -58,11 +58,11 @@ namespace Boxsand.EditorTools
                 for(int model=0;model<BodyProfile.Models.Count;model++){
                     w.Select(model,0);
                     w.Outline("마법 시전");
-                    if(w.rows.Count(r=>r.index>=0&&r.index<w.Model.commonCount)!=(w.Model==BodyProfile.Wolf?0:5)||w.rows.Any(r=>r.index>=0&&w.Model.clips[r.index].group!="마법 시전"))
+                    if(w.rows.Count(r=>r.index>=0&&r.index<w.Model.commonCount)!=(w.Model.Quadruped?0:5)||w.rows.Any(r=>r.index>=0&&w.Model.clips[r.index].group!="마법 시전"))
                         throw new Exception("Category search "+w.Model.key);
                     foreach(var query in new[]{"M2005","구르기","Roll"}){
                         w.Outline(query);
-                        if(w.Model==BodyProfile.Wolf){
+                        if(w.Model.Quadruped){
                             if(w.rows.Any(r=>r.index>=0))throw new Exception("Unsupported roll");
                             continue;
                         }
@@ -72,7 +72,7 @@ namespace Boxsand.EditorTools
                     }
                     foreach(var query in new[]{"피격","반응","M7"}){
                         w.Outline(query);
-                        if(w.rows.Count(r=>r.depth==1)!=1||w.rows.Count(r=>r.index>=0)!=(w.Model==BodyProfile.Wolf?2:6)||
+                        if(w.rows.Count(r=>r.depth==1)!=1||w.rows.Count(r=>r.index>=0)!=(w.Model.Quadruped?2:6)||
                             w.rows.Any(r=>r.depth==1&&r.path!="공통/피격·반응"))
                             throw new Exception("Merged reaction group "+query);
                     }
@@ -122,7 +122,7 @@ namespace Boxsand.EditorTools
             using(var stage=new MotionStage()){
                 foreach(var model in BodyProfile.Models){
                     const int cell=160;
-                    if(model.commonCount!=(model==BodyProfile.Wolf?10:42))throw new Exception("Unexpected common motion count "+model.key);
+                    if(model.commonCount!=(model.Quadruped?10:42))throw new Exception("Unexpected common motion count "+model.key);
                     const int columns=8;
                     int rows=(model.commonCount+columns-1)/columns;
                     var sheet=new Texture2D(cell*columns,cell*rows,TextureFormat.RGB24,false);
@@ -163,6 +163,9 @@ namespace Boxsand.EditorTools
                         if(clip.action==MotionId.Idle||clip.key=="Maul"||clip.action==MotionId.Pounce||
                             clip.action==MotionId.Fire||clip.action==MotionId.Death){
                             if(model==BodyProfile.Wolf){stage.yaw=clip.action==MotionId.Pounce?108:142;stage.zoom=.88f;}
+                            if(model==BodyProfile.Deer||model==BodyProfile.Rabbit){
+                                stage.yaw=128;stage.zoom=.96f;
+                            }
                             var target=(RenderTexture)stage.Render(620,560);
                             stage.yaw=155;stage.zoom=1;
                             var previous=RenderTexture.active;

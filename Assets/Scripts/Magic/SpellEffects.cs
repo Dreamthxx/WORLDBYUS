@@ -54,6 +54,17 @@ namespace Boxsand.Magic
 
         void OnAudioFilterRead(float[] data,int channels)=>Audio?.Render(data,channels);
 
+        // Called on contact, never polled per listener or per world cell.
+        internal void Actor(SpellAudio.Cue cue,Vector3 at,float level,float range=21)
+        {
+            if(!listener||Audio==null||level<=0)return;
+            Vector3 delta=at-listener.position;
+            float distance2=delta.sqrMagnitude;
+            if(distance2>=range*range)return;
+            float fade=1-distance2/(range*range);
+            Audio.Post(cue,level*fade*fade,Vector3.Dot(delta.normalized,listener.right)*.78f);
+        }
+
         void At(SpellAudio.Cue cue,Vector3 at,float level)
         {
             Vector3 delta=listener?at-listener.position:Vector3.zero;
@@ -88,7 +99,7 @@ namespace Boxsand.Magic
             At(SpellAudio.Cue.Stone,point,.62f+.49f*weight);
         }
 
-        internal void Confirm(Vector3 at, Aspect style, bool direct, bool mobile,Vector3 direction)
+        internal void Confirm(Vector3 at, Aspect style, bool direct, bool mobile,Vector3 direction,bool sustainedHit=false)
         {
             if (Time.unscaledTime-lastBurst >= .026f)
             {
@@ -101,7 +112,7 @@ namespace Boxsand.Magic
                     Illuminate(at,style);
                 }
             }
-            At(SpellAudio.Cue.Strike,at,direct?1.15f:.72f);
+            At(SpellAudio.Cue.Strike,at,sustainedHit?.12f:direct?1.15f:.72f);
         }
 
         SpellFlash Next()
@@ -136,6 +147,23 @@ namespace Boxsand.Magic
             if(impact)At(SpellAudio.Cue.Stone,at,style is Aspect.Storm or Aspect.Water or Aspect.Frost?.23f:.53f);
         }
 
+        SpellFlash sustained;
+        internal void TrackBeam(Vector3 from,Vector3 to,Aspect style,float width)
+        {
+            if(!sustained){
+                sustained=Instantiate(flashPrefab,transform);
+                sustained.enabled=false;
+            }
+            if(!sustained.gameObject.activeSelf)sustained.gameObject.SetActive(true);
+            sustained.Sustain(from,to,style,width);
+            Audio.Beam=.12f+.1f*width;
+        }
+        internal void StopBeam()
+        {
+            if(sustained)sustained.gameObject.SetActive(false);
+            if(Audio!=null)Audio.Beam=0;
+        }
+
         public void Line(Vector3 from, Vector3 to, Aspect style, float width) =>
             Next().Play(from,to,style,width,true);
 
@@ -152,6 +180,7 @@ namespace Boxsand.Magic
         public void Clear()
         {
             ClearImpacts();
+            StopBeam();
             Audio.Spells.Clear();
             foreach (var v in flashes) if (v) v.gameObject.SetActive(false);
             glow.enabled = false;

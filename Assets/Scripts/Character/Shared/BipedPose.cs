@@ -10,7 +10,7 @@ namespace Boxsand
     // Run after the model's own gait, before cloth and the caller's additive bone offsets.
     internal partial struct BipedPose
     {
-        CharacterView view;
+        IRigJoints view;
         Transform root,hips,chest,head;
         bool human,shield;
         float arm,leg,p,t;
@@ -21,20 +21,24 @@ namespace Boxsand
 
         internal static void Apply(CharacterView view,in MotionFrame f)
         {
-            var action=f.clip.action;
-            if(f.clip.native.HasValue||action is Idle or Look or Walk or Turn or Jump or Fall or Land or Death
+            Apply(view,view.root,view.profile,f.clip.action,f);
+        }
+
+        internal static void Apply(IRigJoints view,Transform root,BodyProfile profile,MotionId action,in MotionFrame f)
+        {
+            if(f.clip?.native.HasValue==true||action is Idle or Look or Walk or Turn or Jump or Fall or Land or Death
                 or StandUp or Mirror or Hold or Aim)return;
             if(action==Hit&&f.preset!=MotionPreset.Strong)return;
             var b=new BipedPose{
-                view=view,root=view.root,hips=view.At(Hips),chest=view.At(Chest),head=view.At(Head),
-                id=action,p=f.phase,t=f.time,human=view.profile==BodyProfile.Human,
-                shield=view.profile==BodyProfile.For(GoblinRole.Shield),
+                view=view,root=root,hips=view.At(Hips),chest=view.At(Chest),head=view.At(Head),
+                id=action,p=f.phase,t=f.time,human=profile==BodyProfile.Human,
+                shield=profile==BodyProfile.For(GoblinRole.Shield),
                 arm=view.At(LeftElbow).localPosition.magnitude+view.At(LeftHand).localPosition.magnitude,
                 leg=view.At(LeftKnee).localPosition.magnitude+view.At(LeftFoot).localPosition.magnitude
             };
             if(action==Roll)b.DodgeRoll();
             else if(action==Hit)b.CatchBalance(f.hit,f.age);
-            else if(action is Fly or Swim or Climb)b.Travel();
+            else if(action is Fly or Swim or Climb)b.Travel(f);
             else if(action is Pierce or Stomp or Lift or Push or Pull)b.Interact();
             else if(action is Bind or Intimidate or Fear or Cheer or Dejected)b.React();
             else b.First(f);

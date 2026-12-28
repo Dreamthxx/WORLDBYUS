@@ -29,7 +29,14 @@ public sealed partial class MatterProbe:MonoBehaviour
         if(!Application.isBatchMode){enabled=false;return;}
         Time.captureFramerate=30;
         UnityEngine.Random.InitState(5319);
-        if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-wolfCheck")>=0)packTrial=WolfTrial();
+        if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-beamCheck")>=0)packTrial=BeamTrial();
+        else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-terrainActions")>=0)packTrial=TerrainActions();
+        else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-actionCheck")>=0)packTrial=ActionTrial();
+        else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-habitat")>=0)packTrial=HabitatTrial();
+        else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-grazer")>=0)packTrial=GrazerTrial();
+        else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-ecology")>=0)packTrial=EcologyTrial();
+        else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-activeIndex")>=0)packTrial=ActiveIndexTrial();
+        else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-wolfCheck")>=0)packTrial=WolfTrial();
         else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinLeaders")>=0)packTrial=LeaderTrial();
         else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinPack")>=0)packTrial=PackTrial();
         else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-goblinOnly")>=0)BeginGoblinTrial();

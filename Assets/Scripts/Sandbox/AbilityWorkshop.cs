@@ -152,7 +152,7 @@ namespace Boxsand
         void OpenAbilities()
         {
             book.Experiment(false);RefreshShelf();
-            if(design==null&&string.IsNullOrEmpty(request.value)&&string.IsNullOrEmpty(scriptBox.value))SelectDesign(book.Current.Scripted?book.Current:AbilityExamples.Wings());
+            if(design==null&&string.IsNullOrEmpty(request.value)&&string.IsNullOrEmpty(scriptBox.value))SelectDesign(book.Current.Scripted?book.Current:AbilityExamples.SustainedBeam());
             else if(design?.Scripted==true&&trialView==null&&job==null&&scriptBox.value==design.lua)Generate(false,true);
             else RefreshDesign();
         }
@@ -164,6 +164,7 @@ namespace Boxsand
         readonly System.Collections.Generic.List<(Button button,SpellRecipe spell,bool sample)> shelfItems=new();
         VisualElement selection;
         int savedCount=-1;
+        bool showBasics;
         void RefreshShelf(){
             Display(untest,book.Testing);
             slotSummary.text=(book.Slot+1)+"번   /   "+book.Equipped(book.Slot).title;
@@ -214,18 +215,17 @@ namespace Boxsand
                 if(s.Scripted)b.tooltip=s.title+"\n"+s.description+"\n"+s.prompt;
             }
             Caption(collection,"시연 마법");
-            Entry(AbilityExamples.Wings(),true);Entry(AbilityExamples.Ballista(),true);
-            Entry(AbilityExamples.Landing(),true);Entry(AbilityExamples.Gravity(),true);
-            Entry(AbilityExamples.Sentry(),true);Entry(AbilityExamples.Veil(),true);
-            Entry(AbilityExamples.Crawler(),true);
-            Entry(AbilityExamples.Artillery(),true);
+            Entry(AbilityExamples.SustainedBeam(),true);
             Entry(AbilityExamples.Scout(),true);
-            Entry(AbilityExamples.Hook(),true);
-            Entry(AbilityExamples.Mirror(),true);
+            Entry(AbilityExamples.Crawler(),true);
             if(book.Saved.Count>0)Caption(collection,"내 능력");
             foreach(var s in book.Saved)Entry(book.Playable(s));
-            Caption(collection,"기본 마법");
-            foreach(var s in book.Examples)Entry(s);
+            Btn(collection,showBasics?"기본 마법 접기":$"기본 마법 펼치기  ({book.Examples.Count})",()=>{
+                showBasics=!showBasics;
+                BuildShelf();
+                RefreshShelf();
+            }).name="toggleBasics";
+            if(showBasics)foreach(var s in book.Examples)Entry(s);
             collection.scrollOffset=scroll;
         }
         void SelectDesign(SpellRecipe s)
@@ -275,7 +275,7 @@ namespace Boxsand
                 if(r.spinClone)Note("분신 회전");
                 if(r.overlap)Note("같은 크기의 부품이 겹칩니다.");
                 if(r.buried)Note("모형 일부가 기준 지면 아래에 있습니다.");
-                if(r.requestsLift)Note("고블린과 늑대는 수평으로만 밀립니다.");
+                if(r.requestsLift)Note("몬스터와 동물은 수평으로만 밀립니다.");
             }
             Display(report,report.text.Length>0);
             Display(improved,!busy&&(HasOldTurret()||HasOldVeil()));

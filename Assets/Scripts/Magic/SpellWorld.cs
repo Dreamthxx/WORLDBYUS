@@ -174,14 +174,15 @@ namespace Boxsand.Magic
             return best;
         }
 
-        void Strike(TrainingTarget target, bool direct, Aspect color,Vector3 point,Vector3 direction)
+        void Strike(TrainingTarget target, bool direct, Aspect color,Vector3 point,Vector3 direction,bool sustainedHit=false)
         {
             if(target.Defeated)return;
             Hits++;
             Chain = ChainLife > 0 ? Chain + 1 : 1;
             lastHit = Time.time;
             target.Strike(direct,direction);
-            effects.Confirm(target.Mobile?point:target.Point, color, direct, target.Mobile,direction);
+            effects.Confirm(target.Mobile?point:target.Point, color, direct, target.Mobile,direction,sustainedHit);
+            if(target.Mobile&&target.TryGetComponent<EnemyMotor>(out var enemy))enemy.SpellHit(target,direct);
             Struck?.Invoke(target, direct);
         }
 
@@ -248,6 +249,8 @@ namespace Boxsand.Magic
 
         void LateUpdate()
         {
+            if(Time.deltaTime<=0)CancelBeam();
+            else TrackBeam();
             if (Time.deltaTime <= 0)
             {
                 Sounds.Update(active,player,true);

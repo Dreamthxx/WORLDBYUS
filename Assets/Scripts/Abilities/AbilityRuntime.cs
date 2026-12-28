@@ -129,6 +129,7 @@ namespace Boxsand.Magic
         void ClearMagic()
         {
             foreach(var c in casts)c.Close();
+            if(wizard)wizard.ClearCastPose();
             ClearPlacements();motes.Clear();
             casts.Clear();toggle=null;elapsed=0;message=null;
         }
@@ -183,6 +184,7 @@ namespace Boxsand.Magic
         Vector3 IAbilityWorld.Player=>player.position;
         Vector3 IAbilityWorld.Aim=>controller.AbilityAim;
         Vector3 IAbilityWorld.Muzzle=>controller.Muzzle;
+        Vector3? IAbilityWorld.ModelMuzzle(LuaCast owner,int id)=>rigs.ModelMuzzle(owner,id);
         float IAbilityWorld.State(string name)=>wizard.Factor(name);
         float IAbilityWorld.Health=>wizard.Vitals.Health;
         Vector3? IAbilityWorld.Nearest(Vector3 at,float radius)=>Closest(at,radius)?.Point;
@@ -196,6 +198,8 @@ namespace Boxsand.Magic
         Vector3? IAbilityWorld.Position(LuaCast owner,int id)=>Owned(owner,id)?.Position??OwnedPlacement(owner,id)?.transform.position??rigs.Position(owner,id)??shapes.Position(owner,id);
         void IAbilityWorld.End(LuaCast owner)
         {
+            wizard?.EndCastPose(owner);
+            if(beamOwner==owner)StopBeam();
             ReleaseBindings(owner);
             if(owner.error!=null||owner.recipe.mode is "toggle" or "passive")
                 foreach(var p in placements)if(p.serial==owner.serialId)Retire(p);
@@ -227,6 +231,8 @@ namespace Boxsand.Magic
                     Properties(owner,c);break;
                 case Op.Kick when c.id>0&&OwnedPlacement(owner,c.id):
                     Properties(owner,c);break;
+                case Op.ChannelBeam:StartBeam(owner,c);break;
+                case Op.CastMotion:wizard.BeginCastPose(owner,BodyProfile.Human.Clip(c.count),c.speed);break;
                 case Op.Possess:TakeControl(owner,c);break;
                 case Op.Spin:StartSpin(owner,c);break;
                 case Op.Affect:case Op.Kick:case Op.Flow:case Op.Field:ContactSystem(owner,c);break;

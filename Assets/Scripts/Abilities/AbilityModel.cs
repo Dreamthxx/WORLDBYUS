@@ -57,7 +57,7 @@ namespace Boxsand.Magic
     }
 
     internal enum Op { Bolt, Blast, Beam, Build, Matter, Alter, Force, Stop, Warp, Heal, Guard, Dash,
-        Pop, Line, Sound, Shape, Velocity, Remove, Reflect, Buff, Draw, Time, Resize, Move, Physics, Impulse, Rotate, Shade, Spawn, Arm, Repair, Harm, State, Lift, Strike, Figure, Pose, Follow, Emit, Affect, Kick, Flow, Field, Ribbon, Possess, Spin, Capture, Focus, Detach, Angular, Rate, Delta, Offset, Motion, Bone }
+        Pop, Line, Sound, Shape, Velocity, Remove, Reflect, Buff, Draw, Time, Resize, Move, Physics, Impulse, Rotate, Shade, Spawn, Arm, Repair, Harm, State, Lift, Strike, Figure, Pose, Follow, Emit, Affect, Kick, Flow, Field, Ribbon, Possess, Spin, Capture, Focus, Detach, Angular, Rate, Delta, Offset, Motion, Bone, ChannelBeam, CastMotion }
 
     internal struct AbilityCommand
     {
@@ -88,6 +88,7 @@ namespace Boxsand.Magic
             Op.State=>duration*Mathf.Abs(1-power)*(shape is "damage" or "fire"?10:5),
             Op.Lift or Op.Strike=>radius*2+power*.4f,
             Op.Blast=>4+radius*radius*1.4f, Op.Bolt=>4+radius*2+duration*(motion is PathMode.Ricochet or PathMode.Pierce?2:.3f),
+            Op.ChannelBeam=>6+duration*(2+radius*2),Op.CastMotion=>.06f,
             Op.Beam=>6+radius*2, Op.Build=>6+radius*radius*power,
             Op.Matter=>5+count*2, Op.Alter=>1+radius*radius*.5f+(process==Process.Convert?8:0),
             Op.Heal or Op.Guard=>power, Op.Warp or Op.Dash=>10,
@@ -113,6 +114,7 @@ namespace Boxsand.Magic
         Vector3 Player {get;}
         Vector3 Aim {get;}
         Vector3 Muzzle {get;}
+        Vector3? ModelMuzzle(LuaCast owner,int id);
         float Health {get;}
         float Durability(LuaCast owner,int id);
         float State(string name);

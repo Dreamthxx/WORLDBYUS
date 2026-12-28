@@ -16,10 +16,23 @@ namespace Boxsand
             {"Knee L",RigSocket.LeftKnee},{"Knee R",RigSocket.RightKnee}
         };
 
+        // The player already owns this skeleton. Never spawn a second model for actions.
+        internal sealed class LiveJoints : IRigJoints
+        {
+            internal readonly Transform[] bones=new Transform[(int)RigSocket.Count];
+            internal LiveJoints(Transform root)
+            {
+                foreach(var node in root.GetComponentsInChildren<Transform>(true))
+                    if(Joints.TryGetValue(node.name,out var socket))bones[(int)socket]=node;
+            }
+            public Transform At(RigSocket joint)=>bones[(int)joint];
+        }
+
         internal const string Resource="Characters/Human";
         internal static BodyProfile Register()
         {
             var profile=new BodyProfile("human","인간 마법사",Resource,Joints.Values,
+                new CastAnchor(RigSocket.RightHand,new Vector3(0,-.075f,0),new Vector3(.24f,1.24f,.53f),true),
                 new Bounds(Vector3.up,Vector3.one*2),new Vector3(.65f,1.8f,.65f),
                 (model,source,parent)=>new HumanView(model,source,parent),1,1.96f,5);
             profile.Register(new MotionClip(MotionId.Aim,"조준",2));
@@ -51,6 +64,7 @@ namespace Boxsand
             var model=source?source.Find("Model"):null;
             if(model)sourceFabric=model.GetComponentInChildren<MantleMotion>()?.GetComponent<MeshFilter>();
             Bind(root,model);
+            transition=new PoseTransition(bones);
             fabric=mantle.GetComponent<MeshFilter>();
             cloth=mantle.EnsureCloth();
             if(!Application.isPlaying)ink.Dress();
@@ -92,7 +106,7 @@ namespace Boxsand
                 Play(id,1,0,0);
             }
         }
-        internal override void ResetPose()
+        protected override void ResetJoints()
         {
             fabric.sharedMesh=cloth;
             At(RigSocket.LeftHand).localRotation=Quaternion.identity;
@@ -101,7 +115,7 @@ namespace Boxsand
             arms.Sample(1f/30,0,10,false,Vector3.forward,false,0,default);
             mantle.ResetCloth(rest);
         }
-        internal override void Pose(in MotionFrame f)
+        protected override void SolvePose(in MotionFrame f)
         {
             var action=f.clip.action;
             if(action==MotionId.Mirror&&nodes.Count>0){Copy();return;}
@@ -109,21 +123,23 @@ namespace Boxsand
                 for(int i=0;i<bones.Length;i++)if(bones[i])bones[i].localRotation=held[i];
                 return;
             }
-            if(fabric.sharedMesh!=cloth)ResetPose();
+            if(fabric.sharedMesh!=cloth)ResetJoints();
             float t=f.time,dt=f.dt;
             if(dt<=0)return;
             var lean=action==MotionId.Hit?f.hit*HitReaction.Weight(f.age,.32f):default;
-            float crouch=action==MotionId.Crouch?SmoothStep(0,1,Min(t,2-t)*3):0;
-            bool dash=action==MotionId.Dash&&t>=.16f&&t<.305f;
             bool aim=action==MotionId.Aim;
             At(RigSocket.LeftHand).localRotation=Quaternion.identity;
-            gait.Sample(dt,f.velocity+Vector3.up*f.up,f.velocity,f.grounded,crouch,crouch*.45f,dash,
-                dash&&f.velocity.sqrMagnitude>.01f?f.velocity.normalized:root.forward,lean,f.collapse,0);
+            gait.SampleSpell(f);
             arms.Sample(dt,t,10,aim,
                 Quaternion.Euler(f.pitch,f.yaw,0)*Vector3.forward,action==MotionId.Death,0,lean);
             BipedPose.Apply(this,f);
-            float tuck=action==MotionId.Roll?MotionPath.Ease(.14f,.32f,f.phase)*(1-MotionPath.Ease(.54f,.83f,f.phase)):0;
-            mantle.Sample(dt,t,tuck,action==MotionId.Swim);
+        }
+        protected override void AfterPose(in MotionFrame f)
+        {
+            var action=f.clip.action;
+            if(f.dt<=0||action is MotionId.Hold or MotionId.Mirror)return;
+            float tuck=action==MotionId.Roll?MotionPath.RollTuck(f.phase):0;
+            mantle.Sample(f.dt,f.time,tuck,action==MotionId.Swim);
         }
         internal override void Tint(MaterialPropertyBlock block){
             foreach(var item in renderers)item.SetPropertyBlock(block);

@@ -224,6 +224,7 @@ namespace Boxsand.Magic
             foreach(var r in pool)if(r.data!=null&&r.id==id&&(r.owner==cast||r.placed&&r.placed.serial==cast.serialId))return r;
             return null;
         }
+        internal Vector3? ModelMuzzle(LuaCast owner,int id)=>Find(owner,id)?.view?.CastPoint;
         internal Vector3? Position(LuaCast owner,int id)=>Find(owner,id)?.root.position;
         internal bool Change(LuaCast cast,in AbilityCommand c){
             var r=Find(cast,c.id);if(r==null)return false;

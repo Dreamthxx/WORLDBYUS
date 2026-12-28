@@ -10,6 +10,7 @@ namespace Boxsand.Magic
         [SerializeField] Transform actor;
         [SerializeField, Min(.05f)] float castInterval = .16f;
         HumanMotor motor;
+        LocomotionAnimator gait;
         OrbitCamera orbit;
         Vector3 aim;
         float cycle = .16f, nextCast, queuedUntil, lastShot = -1;
@@ -35,6 +36,7 @@ namespace Boxsand.Magic
         void Awake()
         {
             motor = actor.GetComponent<HumanMotor>();
+            gait=actor.GetComponentInChildren<LocomotionAnimator>(true);
             orbit = view.GetComponent<OrbitCamera>();
         }
 
@@ -50,7 +52,11 @@ namespace Boxsand.Magic
             queuedUntil = Time.time + .125f;
         }
 
-        public void Cancel() => charging = queued = null;
+        public void Cancel(){
+            charging=queued=null;
+            if(world)world.CancelBeam();
+        }
+        void OnDisable()=>Cancel();
 
         internal Ray ReticleRay()
         {
@@ -77,7 +83,9 @@ namespace Boxsand.Magic
                 var delta=Vector3.ProjectOnPlane(aim-actor.position,Vector3.up);
                 var facing=delta.sqrMagnitude>.01f?Quaternion.LookRotation(delta):actor.rotation;
                 var chest=actor.position+Vector3.up*(1.2f-motor.Drop);
-                var at=actor.position+facing*OriginOffset;
+                // The authored transform is a fallback before the first pose. Use the same
+                // resolved point for damage, projectiles, light and Lua, including near walls.
+                var at=gait&&gait.Joints!=null?gait.CastPoint:actor.position+facing*OriginOffset;
                 if(Physics.Linecast(chest,at,out var hit,world.SolidMask))at=hit.point+hit.normal*.25f;
                 return Vector3.Dot(aim-at,aim-chest)<=0?chest:at;
             }
@@ -85,7 +93,10 @@ namespace Boxsand.Magic
 
         public void Shoot(SpellRecipe recipe)
         {
-            if (motor.Piloting || motor.Vitals.Defeated || Time.time < nextCast) return;
+            if (world.Channeling || motor.Busy || motor.Piloting || motor.Vitals.Defeated || Time.time < nextCast) return;
+            // A buffered press can outlive the button during recovery. Do not spend stamina on a released beam.
+            if(recipe.permit?.Ran(Op.ChannelBeam)==true&&!world.HoldingBeam)return;
+            motor.ClearCastPose();
             lastShot = Time.time;
             cycle = Mathf.Max(.05f, castInterval * (1 - recipe.Root.Faster * .01f));
             nextCast = lastShot + cycle;

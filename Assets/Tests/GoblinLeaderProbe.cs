@@ -33,6 +33,8 @@ public sealed partial class MatterProbe
         if(team.Count!=5)yield break;
         var chief=team.Single(a=>a.Role==GoblinRole.Chief);
         var mage=team.Single(a=>a.Role==GoblinRole.Shaman);
+        Check(team.All(a=>a.Species==SpeciesProfile.Goblin&&(a==chief||chief.RelationTo(a).attitude==Attitude.Ally)),
+            "five roles share one species and pack alliance");
         Check(chief.Health==240&&mage.Health==92&&chief.GetComponent<CharacterController>().bounds.size.y>1.6f,
             "leader stats and collider size");
         var rig=chief.Rig;

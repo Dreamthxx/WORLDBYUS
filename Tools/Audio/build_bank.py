@@ -11,6 +11,13 @@ DEST.mkdir(parents=True, exist_ok=True)
 BANK = {"Cast": (.54, 419), "Stone": (.50, 469), "Strike": (.56, 479), "Dash": (.60, 499)}
 
 
+ACTORS = {"Boot": (.24, 601), "Paw": (.21, 611), "Hoof": (.23, 621),
+          "Hop": (.26, 631), "Roll": (.76, 641), "Slide": (.59, 651),
+          "Snarl": (.64, 661), "Snap": (.28, 671), "Grunt": (.42, 681),
+          "Yelp": (.37, 691), "Rustle": (.35, 701)}
+BANK.update(ACTORS)
+
+
 def make(name, variation, seed):
     rng = np.random.default_rng(seed)
     n = int(RATE * BANK[name][0])
@@ -55,7 +62,64 @@ def make(name, variation, seed):
             u = np.maximum(0,t-start)
             signal[:] += level*weight*np.sin(2*np.pi*freq*u)*np.exp(-u*factor**.62/decay)*(-np.expm1(-u/.002))
 
-    if name in ('Strike','Stone'):
+    if name in ('Boot','Paw','Hoof','Hop','Rustle'):
+        # Heel/toe, pad/claws, split hoof, and the paired hind feet of a rabbit.
+        pitch, gap, grit = {'Boot': (119,.058,.18), 'Paw': (85,.027,.09),
+                            'Hoof': (237,.019,.31), 'Hop': (188,.071,.08),
+                            'Rustle': (127,.095,.07)}[name]
+        for start, level in ((0,1), (gap,.62)):
+            grain(start,.001,.023,pitch*.6,pitch*2.8,.48*level,.21)
+            grain(start+.002,.002,.025,480,2050,grit*level,.62)
+            if name == 'Hoof':
+                body(start,.014,pitch,.46*level)
+            if name == 'Paw':
+                chips(start+.003,.025,4,.12,.54)
+        if name == 'Boot':
+            # Soft leather and cloth. Remove the narrow hard heel transient.
+            signal *= .36
+            grain(.004,.009,.044,115,490,.35,.28)
+            grain(.016,.014,.039,640,1600,.085,.38)
+            signal *= np.clip(t/.014,0,1)
+        if name in ('Hop','Rustle'):
+            grain(.018,.022,.071,470,3600,.22,.81)
+    elif name in ('Roll','Slide'):
+        grain(0,.025,.19,125,640,.31,.53)
+        if name == 'Roll':
+            for at, level in ((.06,.42),(.205,.88),(.34,.48),(.55,.41)):
+                grain(at,.004,.048,60,245,level,.32)
+                grain(at,.006,.046,550,2750,.23,.72)
+        else:
+            grain(.013,.021,.19,340,2700,.2,.72)
+            chips(.02,.41,48,.26,.61)
+    elif name == 'Snap':
+        grain(0,.008,.039,175,1800,.26,.6)
+        grain(.043,.001,.016,280,3500,.48)
+        grain(.048,.001,.022,75,380,.66)
+        body(.046,.017,180,.28)
+    elif name in ('Snarl','Grunt','Yelp'):
+        # Jittered glottal pulses with a noisy throat and two shifting formants.
+        wolf = name == 'Snarl'
+        base, peak, end, f1, f2 = {'Snarl': (72,113,61,382,1020),
+                                    'Grunt': (144,229,97,638,1360),
+                                    'Yelp': (246,494,189,740,1740)}[name]
+        u = t/t[-1]
+        crest = np.exp(-((u-.29)/.22)**2)
+        hz = np.interp(u,[0,.29,.68,1],[base,peak,end,base])*(.93+.07*variation)
+        jitter = np.interp(u,np.linspace(0,1,117),rng.normal(0,.075,117))
+        phase = np.cumsum(hz*(1+jitter))/RATE
+        throat = np.zeros(n)
+        for i in range(1,32):
+            f = i*hz
+            resonance = np.exp(-((f-f1*(.82+.22*crest))/149)**2)
+            resonance += .42*np.exp(-((f-f2)/260)**2)
+            throat += np.sin(2*np.pi*i*phase+rng.uniform(-.4,.4))*(.53/i+resonance*.38)
+        texture = np.interp(u,np.linspace(0,1,71),rng.uniform(.38,1,71))
+        if wolf:
+            texture *= .7+.3*np.sin(2*np.pi*phase*.35)
+        signal += throat*texture*np.minimum(1,u*18)*np.maximum(0,1-u)**.78
+        grain(.012,.022,.14 if wolf else .081,230,1350,.22,.7)
+        grain(.04,.03,.13,1050,3120,.07,.8)
+    elif name in ('Strike','Stone'):
         direct = name == 'Strike'
         grain(0,.0006,.009,420,3900 if direct else 2300,.46)
         grain(.002,.0015,.034,100,590,.6,.42)
@@ -107,7 +171,27 @@ def make(name, variation, seed):
         out.writeframes((signal*32767).astype('<i2').tobytes())
 
 
+def actor_preview():
+    """A short contact sequence for comparing the dry foley and creature calls."""
+    events = [(0,'Boot',.165),(.28,'Boot',.165),(.62,'Roll',.7),(1.5,'Slide',.65),
+              (2.4,'Paw',.17),(2.55,'Paw',.20),(2.68,'Paw',.225),(2.83,'Snarl',.86),
+              (3.22,'Snap',.74),(3.5,'Paw',.225),(3.91,'Yelp',.54),
+              (4.6,'Boot',.12),(4.8,'Grunt',.66),(5.43,'Hoof',.17),(5.58,'Hoof',.17),
+              (5.86,'Hoof',.17),(6.3,'Rustle',.37),(6.5,'Hop',.075),(6.84,'Hop',.075)]
+    track = np.zeros(int(7.4*RATE))
+    for index, (at, name, gain) in enumerate(events):
+        with wave.open(str(DEST/f"{name}{index%3}.wav"),"rb") as src:
+            sample = np.frombuffer(src.readframes(src.getnframes()),dtype="<i2")
+        offset = int(at*RATE)
+        track[offset:offset+len(sample)] += sample*gain
+    path = Path(__file__).resolve().parents[2]/"Preview/EntitySound.wav"
+    with wave.open(str(path),"wb") as out:
+        out.setparams((1,2,RATE,0,'NONE','not compressed'))
+        out.writeframes(np.clip(track,-32767,32767).astype("<i2").tobytes())
+
+
 if __name__ == '__main__':
     for name, (_, seed) in BANK.items():
         for index in range(3):
             make(name,index,seed+index)
+    actor_preview()

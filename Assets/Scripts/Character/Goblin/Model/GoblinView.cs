@@ -23,6 +23,9 @@ namespace Boxsand
                 RigSocket.LeftHip,RigSocket.RightHip,RigSocket.LeftKnee,RigSocket.RightKnee,
                 RigSocket.LeftFoot,RigSocket.RightFoot
             },
+                role==GoblinRole.Shaman?
+                    new CastAnchor(RigSocket.Club,GoblinRig.TipOffset(role),new Vector3(.34f,1.39f,.39f),true):
+                    new CastAnchor(RigSocket.RightHand,Vector3.zero,new Vector3(.28f,.88f,.47f),true),
                 new Bounds(new Vector3(0,.695f,0)*size,new Vector3(1.55f,1.39f,1.65f)*size),
                 new Vector3(.68f,1.24f,.68f)*size,(model,_,parent)=>new GoblinView(model,role,parent),
                 size,height,1.18f,role is GoblinRole.Chief or GoblinRole.Brawler?1.17f:1);
@@ -62,6 +65,7 @@ namespace Boxsand
         GoblinView(BodyProfile profile,GoblinRole role,Transform parent) : base(profile,parent)
         {
             rig=new GoblinRig(root,role,pooled:true);
+            transition=rig.transition;
             skin=root.GetComponent<SkinnedMeshRenderer>();
             if(!Application.isPlaying){
                 skin.updateWhenOffscreen=true;
@@ -78,7 +82,7 @@ namespace Boxsand
             armed=weapon;
             base.Begin(weapon,copySource,position);
         }
-        internal override void ResetPose(){
+        protected override void ResetJoints(){
             rig.club.localScale=Vector3.one*(armed?1:.0001f);
             rig.ResetPose();
         }
@@ -87,7 +91,7 @@ namespace Boxsand
                 Brace=>Vector3.forward*1.35f,Search=>Vector3.forward*.95f,
                 Circle=>Vector3.right*1.6f,Withdraw=>Vector3.back*2.5f,_=>default
             };
-        internal override void Pose(in MotionFrame f)
+        protected override void SolvePose(in MotionFrame f)
         {
             var action=f.clip.action;
             rig.club.localScale=Vector3.one*(armed&&!BipedPose.EmptyHands(action)?1:.0001f);

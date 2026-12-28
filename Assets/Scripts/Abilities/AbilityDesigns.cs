@@ -61,8 +61,10 @@ function on_effect(slot,serial)
  if kind=='strike' or kind=='blast' then
   replay(x,y+0.7,z)
  else
-  local a,b,c=aim_from(x,y+1,z)
-  replay(x,y+1,z,a,b,c)
+  local u,w,q=muzzle(v)
+  if not u then return end
+  local a,b,c=aim_from(u,w,q)
+  replay(u,w,q,a,b,c)
  end
 end
 function on_signal() remove(h) finish() end";

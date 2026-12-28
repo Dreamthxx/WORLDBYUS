@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Boxsand.Frontier;
+using Grid=Boxsand.Frontier.Grid;
 using Boxsand.Magic;
 using UnityEngine;
 using static UnityEngine.Vector3;
@@ -11,7 +12,7 @@ namespace Boxsand
     internal sealed class GoblinRoster
     {
         const int LocalLimit=12,LegacyFormat=0x47424C01,RolesFormat=0x47424C02,Format=0x47424C03;
-        const float WakeDistance=30,SleepDistance=36;
+        const float WakeDistance=DormantIndex<GoblinMember>.WakeRadius,SleepDistance=DormantIndex<GoblinMember>.SleepRadius;
         static readonly GoblinRole[] formation={GoblinRole.Shield,GoblinRole.Scout,GoblinRole.Slinger};
         static readonly GoblinRole[] warband={GoblinRole.Chief,GoblinRole.Scout,GoblinRole.Shield,GoblinRole.Shaman,GoblinRole.Slinger};
         static readonly GoblinRole[] regulars={GoblinRole.Brawler,GoblinRole.Brawler,GoblinRole.Brawler};
@@ -22,9 +23,48 @@ namespace Boxsand
         readonly ToonEntity robe;
         readonly Expedition expedition;
         readonly List<GoblinPack> packs=new();
-        readonly List<GoblinAgent> active=new();
+        readonly List<GoblinAgent> active=new(LocalLimit);
+        internal readonly DormantIndex<GoblinMember> sleeping;
+        Vector3 Origin=>expedition?(Vector3)expedition.store.anchor*Grid.Step:zero;
         internal IReadOnlyList<GoblinAgent> Active=>active;
         internal int Count=>packs.Count;
+        internal bool HasRoom(int count)=>active.Count+count<=LocalLimit;
+        internal int Reserved{
+            get{
+                int n=0;
+                foreach(var p in packs)if(!Eliminated(p))n+=p.members.Length;
+                return n;
+            }
+        }
+        internal IReadOnlyList<GoblinPack> Packs=>packs;
+        static readonly GoblinRole[] scouts={GoblinRole.Scout,GoblinRole.Brawler,GoblinRole.Slinger};
+        internal GoblinPack Settle(Vector3 point,float yaw,bool camp)
+        {
+            if(!HasRoom(3))return null;
+            var roles=camp?formation:scouts;
+            if(!Footing(point,roles[0],out var a)||!expedition.Hidden(a,1.5f))return null;
+            for(int i=0;i<5;i++){
+                var offset=Quaternion.Euler(0,yaw+i*36,0)*right*1.7f;
+                if(!Footing(a+offset,roles[1],out var b)||!Footing(a-offset,roles[2],out var c)||
+                    !expedition.Hidden(b,1.5f)||!expedition.Hidden(c,1.5f)||
+                    Physics.Linecast(b+up*.62f,c+up*.62f,1,QueryTriggerInteraction.Ignore))continue;
+                Add(new[]{a,b,c},yaw,false,roles);
+                return packs[^1];
+            }
+            return null;
+        }
+        internal bool Refill(GoblinPack pack)
+        {
+            if(!HasRoom(1))return false;
+            foreach(var m in pack.members)if(m.actor&&(m.actor.Sees||m.actor.Directed))return false;
+            foreach(var m in pack.members){
+                if(m.actor||m.hp>0||!Footing(m.home+pack.origin-Origin,m.role,out var p)||!expedition.Hidden(p,1.5f))continue;
+                m.position=p+Origin-pack.origin;m.hp=tuning.Health(m.role);
+                Activate(m);
+                return true;
+            }
+            return false;
+        }
         internal int Alive {
             get {
                 int count=0;
@@ -37,21 +77,21 @@ namespace Boxsand
         {
             this.caster=caster;this.world=world;cameraRig=orbit;tuning=stats;
             this.expedition=expedition;
+            sleeping=new(LocalLimit,Ready,Activate);
             robe=caster.Motor.GetComponentInChildren<ToonEntity>();
         }
 
-        void Activate(GoblinPack pack,int i)
+        void Activate(GoblinMember m)
         {
-            var m=pack.members[i];
             var host=GoblinRig.Spawn(m.role);
-            host.name="Goblin • "+(i+1);
+            host.name="Goblin • "+(m.slot+1);
             m.actor=host.gameObject.AddComponent<GoblinAgent>();
-            m.actor.Setup(caster.Motor,world,cameraRig,tuning,pack,i);
+            m.actor.Setup(caster.Motor,world,cameraRig,tuning,m,Origin);
             active.Add(m.actor);
         }
         void Add(Vector3[] positions,float yaw,bool watching,GoblinRole[] roles)
         {
-            var pack=new GoblinPack(positions.Length);
+            var pack=new GoblinPack(positions.Length,Origin){rosterIndex=packs.Count};
             packs.Add(pack);
             for(int i=0;i<positions.Length;i++){
                 var m=pack.members[i];
@@ -59,32 +99,13 @@ namespace Boxsand
                 m.home=m.position=positions[i];
                 m.initialYaw=m.yaw=yaw;
                 m.watching=watching;m.hp=tuning.Health(m.role);
-                Activate(pack,i);
+                Activate(m);
             }
             if(!expedition)caster.Motor.Dueling=true;
         }
 #if UNITY_EDITOR
         internal void Solo(Vector3 at)=>Add(new[]{at},137,false,regulars);
 #endif
-        internal bool ObserveNearest(out bool watching,float maxDistanceSquared=WakeDistance*WakeDistance)
-        {
-            watching=false;
-            GoblinPack nearest=null;
-            float best=maxDistanceSquared;
-            foreach(var actor in active){
-                if(actor.Health==0)continue;
-                float d=(actor.transform.position-caster.Motor.transform.position).sqrMagnitude;
-                if(d>best)continue;
-                best=d;nearest=actor.Group;watching=!actor.Watching;
-            }
-            if(nearest==null)return false;
-            nearest.Reset();
-            foreach(var m in nearest.members){
-                m.watching=watching;
-                if(m.actor)m.actor.Watch(watching);
-            }
-            return true;
-        }
 
         bool Ready(Vector3 at)=>!expedition||expedition.stream.Ready(at)&&expedition.stream.Ready(at+up*1.2f)
             &&expedition.stream.Ready(at+down*.6f);
@@ -96,11 +117,7 @@ namespace Boxsand
             feet=floor.point+up*.065f;
             if(!Ready(feet)||!expedition&&new Vector2(feet.x,feet.z).sqrMagnitude>12.8f*12.8f)return false;
             if((feet-caster.Motor.transform.position).sqrMagnitude<2.25f)return false;
-            if(expedition){
-                var store=expedition.store;
-                var voxel=store.Get(store.At(feet+up*.18f));
-                if(voxel.Fluid||voxel.flame>0)return false;
-            }
+            if(expedition&&!expedition.SafeGround(feet,1.25f))return false;
             float scale=GoblinRig.Size(role);
             float radius=GoblinAgent.Radius(role);
             return !Physics.CheckCapsule(feet+up*((radius+.07f)*scale),feet+up*((1.25f-radius)*scale),radius*scale,world.SpellMask|(1<<6),QueryTriggerInteraction.Ignore);
@@ -108,13 +125,8 @@ namespace Boxsand
         internal string Summon(Ray ray,bool watching,bool mixed=true,bool leaders=false)
         {
             var roles=leaders?warband:mixed?formation:regulars;
-            int reserved=active.Count;
-            if(!expedition){
-                // R can restore casualties in partially defeated practice packs.
-                reserved=0;
-                foreach(var pack in packs)if(!Eliminated(pack))reserved+=pack.members.Length;
-            }
-            if(reserved+roles.Length>LocalLimit)return expedition?"주변에 고블린이 너무 많습니다":"연습장 소환 한도    개발자 도구에서 무리를 해제하세요";
+            int reserved=expedition?active.Count:Reserved;
+            if(reserved+roles.Length>LocalLimit||expedition&&expedition.FreeSlots<roles.Length)return expedition?"주변에 고블린이 너무 많습니다":"연습장 소환 한도    개발자 도구에서 무리를 해제하세요";
             if(caster.Motor.WaitingForGround||!Physics.Raycast(ray,out var hit,WakeDistance,world.SpellMask,QueryTriggerInteraction.Ignore)
                 ||hit.collider.gameObject.layer==4)return "가까운 마른 지면을 조준하세요";
             var forward=ProjectOnPlane(ray.direction,up).normalized;
@@ -156,6 +168,7 @@ namespace Boxsand
                 var actor=active[i];
                 if(!actor.Finished)continue;
                 active.RemoveAt(i);
+                actor.Member.Capture(Origin);
                 actor.Member.Release();
             }
         }
@@ -166,15 +179,15 @@ namespace Boxsand
                 for(int i=0;i<pack.members.Length;i++){
                     var m=pack.members[i];
                     m.position=m.home;m.yaw=m.initialYaw;m.hp=tuning.Health(m.role);
-                    if(!m.actor)Activate(pack,i);
-                    else {m.watching=m.actor.Watching;m.actor.Restart(m);}
+                    if(!m.actor)Activate(m);
+                    else {m.watching=m.actor.Watching;m.actor.Restart(m,Origin);}
                 }
             }
         }
         internal void Clear()
         {
-            foreach(var pack in packs)foreach(var m in pack.members)m.Release();
-            packs.Clear();active.Clear();
+            foreach(var actor in active)actor.Member.Release();
+            packs.Clear();active.Clear();sleeping.Clear();scanAt=0;
             if(robe)robe.RevealBehind(0);
         }
         internal void Reveal()
@@ -185,9 +198,6 @@ namespace Boxsand
             robe.RevealBehind(fade);
         }
 
-        // Keep active fights stable. When several saved groups enter range at
-        // once, fill the free slots from the closest ready members first.
-        readonly (GoblinPack pack,int index,float distance)[] waking=new (GoblinPack,int,float)[LocalLimit];
         float scanAt;
         internal void Stream(Vector3 player)
         {
@@ -198,42 +208,24 @@ namespace Boxsand
                 var pos=actor.transform.position;
                 if(!actor.Finished&&(pos-player).sqrMagnitude<=SleepDistance*SleepDistance&&Ready(pos))continue;
                 active.RemoveAt(i);
-                actor.Member.Release();
+                var m=actor.Member;
+                m.Capture(Origin);
+                m.Release();
+                if(m.hp>0)sleeping.Add(m,m.position+m.pack.origin);
+                else if(Eliminated(m.pack)){
+                    int slot=m.pack.rosterIndex;
+                    packs[slot]=packs[^1];
+                    packs[slot].rosterIndex=slot;
+                    packs.RemoveAt(packs.Count-1);
+                }
             }
             if(Time.time<scanAt)return;
             scanAt=Time.time+.25f;
-            int free=LocalLimit-active.Count, count=0;
-            if(free<=0)return;
-            for(int p=packs.Count-1;p>=0;p--){
-                var pack=packs[p];
-                bool gone=true;
-                for(int i=0;i<pack.members.Length;i++){
-                    var m=pack.members[i];
-                    if(!m.actor&&m.hp<=0)continue;
-                    gone=false;
-                    if(m.actor)continue;
-                    float distance=(m.position-player).sqrMagnitude;
-                    if(distance>=WakeDistance*WakeDistance || (count==free && distance>=waking[count-1].distance)
-                        || !Ready(m.position))continue;
-                    int slot=Mathf.Min(count,free-1);
-                    while(slot>0 && distance<waking[slot-1].distance){
-                        waking[slot]=waking[slot-1];
-                        slot--;
-                    }
-                    waking[slot]=(pack,i,distance);
-                    if(count<free)count++;
-                }
-                if(gone)packs.RemoveAt(p);
-            }
-            for(int i=0;i<count;i++)Activate(waking[i].pack,waking[i].index);
-            System.Array.Clear(waking,0,count);
+            sleeping.Wake(player,Origin,expedition?Mathf.Min(LocalLimit-active.Count,expedition.FreeSlots):LocalLimit-active.Count);
         }
         internal void Shift(Vector3 delta)
         {
-            foreach(var pack in packs)foreach(var m in pack.members){
-                m.home+=delta;m.position+=delta;
-                if(m.actor)m.actor.Shift(delta);
-            }
+            foreach(var actor in active)actor.Shift(delta);
             scanAt=0;
         }
 
@@ -242,11 +234,14 @@ namespace Boxsand
         {
             void Point(Vector3 v){w.Write(v.x);w.Write(v.y);w.Write(v.z);}
             w.Write(Format);w.Write(packs.Count);
+            var origin=Origin;
             foreach(var pack in packs){
+                // Saves use coordinates relative to the current session origin.
+                var offset=pack.origin-origin;
                 w.Write((byte)pack.members.Length);
                 foreach(var m in pack.members){
-                    m.Capture();
-                    Point(m.home);Point(m.position);w.Write(m.yaw);w.Write(m.hp);w.Write(m.watching);w.Write((byte)m.role);
+                    m.Capture(origin);
+                    Point(m.home+offset);Point(m.position+offset);w.Write(m.yaw);w.Write(m.hp);w.Write(m.watching);w.Write((byte)m.role);
                 }
             }
         }
@@ -268,15 +263,16 @@ namespace Boxsand
             for(int p=0;p<count;p++){
                 int size=version==Format?r.ReadByte():3;
                 if(size!=3&&size!=5)throw new InvalidDataException("Invalid goblin pack size");
-                var pack=new GoblinPack(size);
+                var pack=new GoblinPack(size,Origin){rosterIndex=packs.Count};
                 foreach(var m in pack.members){
                     m.home=Point();m.position=Point();m.yaw=Number();
                     int health=r.ReadInt32();m.watching=r.ReadBoolean();
                     if(version!=LegacyFormat)m.role=(GoblinRole)r.ReadByte();
                     if(m.role>(version==Format?GoblinRole.Chief:GoblinRole.Slinger))throw new InvalidDataException("Unknown goblin role");
                     m.hp=Mathf.Clamp(health,0,tuning.Health(m.role));
+                    if(m.hp>0)sleeping.Add(m,m.position+pack.origin);
                 }
-                packs.Add(pack);
+                if(!Eliminated(pack))packs.Add(pack);
             }
             if(!hasMore&&r.BaseStream.Position!=r.BaseStream.Length)throw new InvalidDataException("Unexpected goblin data");
         }

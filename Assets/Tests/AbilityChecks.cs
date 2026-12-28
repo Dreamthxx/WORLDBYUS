@@ -119,16 +119,16 @@ public static class AbilityChecks
         }
         foreach(var profile in Boxsand.BodyProfile.Models){
             bool wolf=profile==Boxsand.BodyProfile.Wolf;
-            var names=Bindings(Listed(wolf?"Wolf shared: ":"Shared clips: "),profile);
+            var names=Bindings(Listed(profile.Quadruped?"Quadruped shared: ":"Shared clips: "),profile);
             var expected=new System.Collections.Generic.HashSet<string>();
             for(int i=0;i<profile.commonCount;i++)expected.Add(profile.Clip(i).key);
-            if(names.Length!=(wolf?10:42)||names.Length!=profile.commonCount||!expected.SetEquals(names))
+            if(names.Length!=(profile.Quadruped?10:42)||names.Length!=profile.commonCount||!expected.SetEquals(names))
                 throw new Exception("AI motion list mismatch "+profile.key);
-            string unique=wolf?Listed("Wolf adds "):profile==Boxsand.BodyProfile.Human?Listed("Human adds "):
+            string unique=wolf?Listed("Wolf adds "):profile.Quadruped?"":profile==Boxsand.BodyProfile.Human?Listed("Human adds "):
                 Listed("Goblins add ")+" "+bySkin[profile.key];
             expected.Clear();
             for(int i=profile.commonCount;i<profile.clips.Count;i++)expected.Add(profile.Clip(i).key);
-            var extra=Bindings(unique,profile);
+            var extra=unique.Length==0?Array.Empty<string>():Bindings(unique,profile);
             if(extra.Length!=expected.Count||!expected.SetEquals(extra))throw new Exception("AI unique motion mismatch "+profile.key);
             for(int n=0;n<1000;n++)
                 if(profile.TryMotion($"M{n:000}",out _))throw new Exception("Old three-digit motion "+n);
@@ -195,6 +195,63 @@ public static class AbilityChecks
             }
         }
         Debug.Log("ABILITY_CHECK all Lua motion names, numbers and hit presets passed");
+    }
+    static void CheckChannel()
+    {
+        SpellRecipe Skill(string body,string mode="active")=>AbilityExamples.Make("검사","",mode,
+            "function on_cast() "+body+" end",Aspect.Sun);
+        foreach(var request in new[]{"얼음 모형을 띄워 줘","꾹 누르면 빔을 발사","고블린이 방어하게 해 줘"})
+            if(!AbilityGenerator.LocalGuide(request).Contains(LuaCast.Manual))
+                throw new Exception("local generator missing catalog "+request);
+        var human=Boxsand.BodyProfile.Human;
+        for(int i=0;i<human.clips.Count;i++){
+            var clip=human.Clip(i);
+            var trial=AbilityTrial.Run(Skill($"if has_motion(0,'{clip.key}') and has_motion(0,'{clip.number}') then "+
+                $"cast_motion('{clip.key}') cast_motion('{clip.number}',2) end"));
+            var frames=trial.preview;
+            if(frames.Count!=2||frames[0].op!=Op.CastMotion||frames[0].cmd.count!=i||frames[1].cmd.count!=i||
+                frames[1].cmd.speed!=2||Mathf.Abs(frames[1].cmd.duration-clip.frames/60f)>.001f)
+                throw new Exception("caster motion lookup "+clip.key);
+        }
+        void Reject(string body,string mode="active"){
+            try{AbilityTrial.Run(Skill(body,mode));}
+            catch(InvalidOperationException){return;}
+            catch(MoonSharp.Interpreter.ScriptRuntimeException){return;}
+            throw new Exception("invalid ability accepted "+body);
+        }
+        foreach(var name in new[]{"Mirror","Hold","M9999","Swing","M001"})
+            Reject($"cast_motion('{name}')");
+        Reject("cast_motion('Aim',4)");
+        Reject("muzzle(1)");
+        Reject("local h=spawn(0,0,2,'decoy',30,1,'Sun',1) muzzle(h)");
+        var retired=AbilityExamples.Make("발사점","","active",@"
+function design() model(1) skin('rabbit') end
+function on_cast()
+ local v=figure(1,0,2,1,0.25,0)
+ after(.5,function() if muzzle(v) then heal(999) end end)
+end",Aspect.Wind);
+        AbilityTrial.Run(retired);
+        const string hold="channel_beam(.2,'Sun')";
+        Reject(hold,"charge");
+        Reject(hold+" "+hold);
+        Reject(hold+" finish()");
+        Reject("after(.25,function() "+hold+" end)");
+        Reject("channel_beam(1.1,'Sun')");
+        Reject("channel_beam(.2,'Sun',16)");
+        var held=AbilityExamples.SustainedBeam();
+        var report=AbilityTrial.Run(held).result;
+        if(!report.Ran(Op.ChannelBeam)||report.damage!=14*32||report.shots!=0||
+           AbilityTrial.Run(Skill(hold)).result.damage!=14*60)throw new Exception("held ray energy budget "+report.damage);
+        const string prompt="좌클릭을 누르는 동안 직접 조준해서 빔을 발사";
+        AbilityGenerator.VerifyIntent(prompt,held,report);
+        var single=Skill("beam(0,1,0,0,0,1,.2,'Sun')");
+        var instant=AbilityTrial.Run(single).result;
+        AbilityGenerator.VerifyIntent("단발 광선 발사",single,instant);
+        bool rejected=false;
+        try{AbilityGenerator.VerifyIntent(prompt,single,instant);}
+        catch(InvalidOperationException){rejected=true;}
+        if(!rejected)throw new Exception("a single ray cannot fulfill sustained input");
+        Debug.Log($"ABILITY_CHECK {human.clips.Count} caster motions by name and number, held ray and rejection cases passed");
     }
     static void CheckContracts()
     {
@@ -319,6 +376,7 @@ end");
     {
         try{
             CheckLanguage();
+            CheckChannel();
             CheckContracts();
             var scout=AbilityTrial.Run(AbilityExamples.Scout()).result;
             if(scout.skins!=1||!scout.Ran(Op.Motion)||!scout.Ran(Op.Bone)||scout.damage<=0)throw new Exception("scout simulation");

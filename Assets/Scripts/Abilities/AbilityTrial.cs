@@ -22,7 +22,13 @@ namespace Boxsand.Magic
         internal readonly AbilityReport result=new();
         public Vector3 Player {get;private set;}
         public Vector3 Aim {get;private set;}
-        public Vector3 Muzzle=>Player+Vector3.up;
+        public Vector3 Muzzle=>Player+BodyProfile.Human.cast.estimate;
+        public Vector3? ModelMuzzle(LuaCast owner,int id){
+            ref var body=ref bodies[id];
+            if(body.left<=0)return null;
+            var profile=owner.Plan(body.spec.model).profile;
+            return body.spec.at+Quaternion.Euler(0,body.yaw,0)*(profile.cast.estimate*profile.Scale);
+        }
         public float Health {get;private set;}
         struct Body { internal Dynamics motion;internal float yaw; internal AbilityCommand spec,settings; internal Vector3 v; internal float left,slow,scale,hp,next; }
         readonly Body[] bodies=new Body[25];
@@ -86,7 +92,7 @@ namespace Boxsand.Magic
             else session.Restart(177+k);
             var cast=session;r=cast.metrics;
             if(recording){path.Add(Player);if(targets>0)targetPath.Add(enemies[0]);}
-            var origin=Vector3.up;
+            var origin=Muzzle;
             cast.Begin(origin,(Aim-origin).normalized,Aim,k==2?.2f:1);
             for(int t=1;t<=300&&!cast.Done;t++){
                 cancel.ThrowIfCancellationRequested();
@@ -123,7 +129,8 @@ namespace Boxsand.Magic
                             b.next=b.settings.duration;r.targets++;r.damage+=14;
                             if(recording){
                                 float y=c.model>0?cast.Plan(c.model).muzzle:1.15f;
-                                Vector3 from=c.at+Vector3.up*Mathf.Max(.8f,y),delta=target-from;
+                                Vector3 from=c.model>0&&cast.Plan(c.model).actor?ModelMuzzle(cast,c.id).Value:
+                                    c.at+Vector3.up*Mathf.Max(.8f,y),delta=target-from;
                                 Record(new AbilityCommand{op=Op.Bolt,id=24+i,at=from,direction=delta.normalized,
                                     radius=.118f,duration=delta.magnitude/b.settings.speed,speed=b.settings.speed,
                                     shape="turretShot",aspect=b.settings.aspect},cast.age);
@@ -223,7 +230,7 @@ namespace Boxsand.Magic
                 case Op.Figure:
                     int figures=0;foreach(var item in bodies)if(item.left>0&&item.spec.op==Op.Figure)figures++;
                     if(figures>=12)throw new InvalidOperationException("동시 모델 12개 제한");
-                    bodies[c.id]=new Body{spec=c,left=c.duration};return;
+                    bodies[c.id]=new Body{spec=c,left=c.duration,yaw=c.spin};return;
                 case Op.State:states[c.shape]=(c.power,clock+c.duration);return;
                 case Op.Spawn:
                     if(c.duration>0&&c.duration<.1f)throw new InvalidOperationException("설치 시간은 최소 0.1초입니다");
@@ -257,6 +264,7 @@ namespace Boxsand.Magic
                     bodies[c.id].v=Vector3.ClampMagnitude(bodies[c.id].v+c.direction/(mass>0?mass:1),65);return;
                 case Op.Remove:bodies[c.id].left=0;return;
                 case Op.Move:bodies[c.id].spec.at=c.at;return;
+                case Op.Rotate:bodies[c.id].yaw=c.direction.y;return;
                 case Op.Velocity:bodies[c.id].v=c.direction;return;
                 case Op.Guard:shield=c.power;guardUntil=owner.age+c.duration;return;
                 case Op.Heal:r.healing+=Mathf.Min(100-Health,c.power);Health=Mathf.Min(100,Health+c.power);return;
@@ -264,6 +272,13 @@ namespace Boxsand.Magic
                 case Op.Warp:r.distance+=Vector3.Distance(c.at,Player);Player=c.at;return;
                 case Op.Matter:r.matter+=c.count*8;break;
                 case Op.Build:r.matter+=4*c.radius*c.power;break;
+                case Op.ChannelBeam:
+                    // Reserve the full hold in the trial. Live play may release sooner.
+                    if(Nearest(c.at,60) is Vector3 target&&Vector3.Dot((target-c.at).normalized,c.direction)>.94f){
+                        int pulses=Mathf.CeilToInt(c.duration/LuaCast.BeamPeriod);
+                        r.damage+=14*pulses;r.targets+=pulses;
+                    }
+                    return;
                 case Op.Beam:
                     if(Nearest(c.at,60) is Vector3 q&&Vector3.Dot((q-c.at).normalized,c.direction)>.94f){r.damage+=14;r.targets++;}
                     return;

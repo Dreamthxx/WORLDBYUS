@@ -59,7 +59,8 @@ namespace Boxsand
                 Change(Search,0);return;
             }
             rite??=new GoblinRite();
-            rite.Draw(heal?patient.Here:rootPoint,Rig.Tip,age,heal);
+            var source=Profile.cast.Resolve(Rig,heal?MotionId.Mend:MotionId.Thorns);
+            rite.Draw(heal?patient.Here:rootPoint,source,age,heal);
             if(before>=Release||age<Release)return;
             // Revalidate on release. The original patch of soil might now be
             // a hole, or a wall might have been raised during the wind-up.
@@ -86,7 +87,7 @@ namespace Boxsand
                 if(Physics.Linecast(origin,feet+up*.48f,out var block,World,QueryTriggerInteraction.Ignore)&&block.collider!=c)continue;
                 var away=radial.sqrMagnitude>.004f?radial.normalized:Flat(rootPoint-Here).normalized;
                 if(c==opponent)HitPlayer(feet+up*.32f,up,away,3,stats.thorns,DamageCause.GoblinRoots);
-                else if(c.TryGetComponent<GoblinAgent>(out var ally))ally.Damage(stats.thorns,away,false,false);
+                else if(c.TryGetComponent<EnemyMotor>(out var ally))ally.ReceiveBlow(stats.thorns,away,false);
             }
         }
 
@@ -127,7 +128,7 @@ namespace Boxsand
                 nearest=delta.sqrMagnitude;first=c;
             }
             if(first==opponent)HitPlayer(to,direction,direction,8,stats.charge,DamageCause.GoblinCharge);
-            else if(first&&first.TryGetComponent<GoblinAgent>(out var ally))ally.Damage(stats.charge,direction,true,false);
+            else if(first&&first.TryGetComponent<EnemyMotor>(out var ally))ally.ReceiveBlow(stats.charge,direction,true);
             if(first||(hit&CollisionFlags.Sides)!=0){
                 rushStopped=true;velocity=zero;
                 spells.Effects.Rite(Here+direction*.4f,false);

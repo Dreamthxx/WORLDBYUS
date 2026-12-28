@@ -234,6 +234,28 @@ namespace Boxsand.Frontier
                 db.Put(q,v);
             }
         }
+        internal float WaterDepth(Vector3 foot)
+        {
+            var cell=db.At(foot+Vector3.up*.035f);
+            float depth=0;
+            // The same column works for generated lakes and water placed after excavation.
+            for(int y=0;y<5;y++,cell.y++){
+                var v=db.Get(cell);
+                if(v.kind!=Medium.Water||v.fill==0){
+                    if(y==0&&v.Solid)continue;
+                    break;
+                }
+                depth=db.Local(cell).y+Step*(v.fill*.001f-.5f)-foot.y;
+                if(v.fill<940)break;
+            }
+            return Mathf.Max(0,depth);
+        }
+        internal void StepInWater(Vector3 at)
+        {
+            audio.HitAt(Reaction.Step,at,.34f);
+            fx.Ripple(at,.58f);
+            fx.Spray(at,4,1.23f);
+        }
         internal MatterSample? SampleAt(Vector3 at){
             var v=db.Get(db.At(at));
             return v.Solid||v.Fluid?new MatterSample(v.kind,v.heat,v.velocity,v.charge>0,v.flame>0):null;

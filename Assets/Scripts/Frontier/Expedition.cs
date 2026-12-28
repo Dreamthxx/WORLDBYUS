@@ -47,6 +47,37 @@ namespace Boxsand.Frontier
         internal Survey survey;
         internal GoblinRoster goblins;
         internal WolfRoster wolves;
+        internal GrazerRoster grazers;
+        internal ActiveIndex<EntityMotor> Neighbors=>motor.Neighbors;
+        internal Habitats habitats {get;private set;}
+        internal bool SafeGround(Vector3 feet,float height)
+        {
+            var low=store.At(feet+Vector3.up*.15f);
+            var top=store.At(feet+Vector3.up*height);
+            for(int y=low.y;y<=top.y;y++){
+                var v=store.Get(new Vector3Int(low.x,y,low.z));
+                if(v.Fluid||v.flame>0||v.Solid&&v.built)return false;
+            }
+            return store.Get(low+Vector3Int.down).flame<=0;
+        }
+        internal static int RemainingCapacity(int guards,int predators,int grazers)
+            =>Mathf.Max(0,18-guards-predators-grazers);
+        internal int FreeSlots=>RemainingCapacity(goblins.Active.Count,wolves.Active.Count,grazers.Active.Count);
+        int placementFrame=-1;
+        internal bool TryPlacement()
+        {
+            if(placementFrame==Time.frameCount)return false;
+            placementFrame=Time.frameCount;
+            return true;
+        }
+        internal bool Hidden(Vector3 feet,float height)
+        {
+            var point=feet+Vector3.up*(height*.5f);
+            var v=lens.WorldToViewportPoint(point);
+            return v.z<=0||v.x<-.08f||v.x>1.08f||v.y<-.12f||v.y>1.12f||
+                Physics.Linecast(lens.transform.position,feet+Vector3.up*height,1,QueryTriggerInteraction.Ignore)&&
+                Physics.Linecast(lens.transform.position,point,1,QueryTriggerInteraction.Ignore);
+        }
         internal bool Active=>stream!=null;
         float saveAt,pruneAt,refresh;
         string message;
@@ -99,6 +130,8 @@ namespace Boxsand.Frontier
             store=new WorldStore(slot);
             goblins=new GoblinRoster(caster,world,orbit,tuning,this);
             wolves=new WolfRoster(motor,world,this);
+            grazers=new GrazerRoster(motor,world,this);
+            habitats=new Habitats(this);
             if(!stone){
                 stone=new Material(Resources.Load<Shader>("MeadowStone")){enableInstancing=true};
                 stone.SetVector("_DepthEdges",DepthBands.Boundaries);
@@ -121,7 +154,9 @@ namespace Boxsand.Frontier
                 matter.LoadMotion(r);
                 motor.Vitals.Read(r);
                 goblins.Read(r,hasMore:true);
-                wolves.Read(r);
+                wolves.Read(r,hasMore:true);
+                grazers.Read(r);
+                habitats.Read(r);
             });
             if(!saved)motor.Vitals.Refill();
             bool moved=saved && RecoverPosition(ref start);
@@ -210,6 +245,8 @@ namespace Boxsand.Frontier
                 motor.Vitals.Write(w);
                 goblins.Write(w);
                 wolves.Write(w);
+                grazers.Write(w);
+                habitats.Write(w);
             });
             saveAt=Time.unscaledTime+20;
         }
@@ -218,6 +255,7 @@ namespace Boxsand.Frontier
             if(Active)return;
             goblins?.Clear();goblins=null;
             wolves?.Clear();wolves=null;
+            grazers?.Clear();grazers=null;habitats=null;
             survey?.Dispose();survey=null;
             matter?.ClearBodies();matter=null;store=null;
             gameObject.SetActive(false);
@@ -227,6 +265,7 @@ namespace Boxsand.Frontier
             Save();
             goblins.Clear();goblins=null;
             wolves?.Clear();wolves=null;
+            grazers?.Clear();grazers=null;habitats=null;
             survey.Dispose();survey=null;
             matter.ClearBodies();
             stream.Dispose();stream=null;
@@ -245,8 +284,8 @@ namespace Boxsand.Frontier
             var offset=Chunk(Cell(motor.transform.position))*N;
             Vector3 delta=-(Vector3)offset*Step;
             store.anchor+=offset;
-            motor.Shift(delta);stream.Shift(delta);world.Shift(delta);goblins.Shift(delta);wolves.Shift(delta);
-            matter.Shift(delta);refresh=0;spray.Clear();flames.Clear();orbit.ResetView();
+            motor.Shift(delta);stream.Shift(delta);world.Shift(delta);goblins.Shift(delta);wolves.Shift(delta);grazers.Shift(delta);
+            matter.Shift(delta);refresh=0;spray.Clear();flames.Clear();orbit.Shift(delta);
             Physics.SyncTransforms();
         }
         void Lighting(Valley valley,Vector4 drift,Vector3 anchor)
@@ -267,7 +306,8 @@ namespace Boxsand.Frontier
             stream.Centre(Chunk(at));stream.Pump();
             motor.WaitingForGround=!stream.Ready(p)||!stream.Ready(p+Vector3.down*2)
                 ||!stream.Ready(p+motor.Travel*.22f);
-            goblins.Stream(p);wolves.Stream(p);
+            goblins.Stream(p);wolves.Stream(p);grazers.Stream(p);
+            if(!motor.Suspended&&!motor.WaitingForGround)habitats.Stream(p);
             float now=Time.unscaledTime;
             if(now>=pruneAt){stream.Evict();pruneAt=now+1;}
             if(now>=saveAt)Save();
@@ -319,7 +359,7 @@ namespace Boxsand.Frontier
             if(Active)Save();
         }
         void OnDestroy(){
-            goblins?.Clear();
+            goblins?.Clear();wolves?.Clear();grazers?.Clear();
             survey?.Dispose();
             matter?.ClearBodies();
             stream?.Dispose();

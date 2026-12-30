@@ -93,7 +93,7 @@ namespace Boxsand
             displayTab=ActionButton(tabs,"displayTab","표시 · 지형",()=>ShowSquads(false));
 
             squadPage=Box(toolBody,"toolPage");
-            void Squad(string id,string name,string roles,Action<Ray,bool> summon)
+            void Squad(string id,string name,string roles,Action<Ray,bool> summon,string mode="전투")
             {
                 var row=Box(squadPage,"squadRow");
                 var label=Text(row,name,"squadName");
@@ -102,15 +102,17 @@ namespace Boxsand
                     summon(caster.ReticleRay(),watch);
                     RefreshSceneTools();
                 }
-                ActionButton(row,id+"Fight","전투",()=>Spawn(false));
+                ActionButton(row,id+"Fight",mode,()=>Spawn(false));
                 ActionButton(row,id+"Watch","관찰",()=>Spawn(true));
             }
             Squad("regular","고블린  ·  3","몽둥이병 셋",(ray,w)=>gate.Summon(ray,w,false));
             Squad("mixed","혼성  ·  3","방패병 · 척후병 · 투척병",(ray,w)=>gate.Summon(ray,w));
             Squad("warband","우두머리  ·  5","혼성 무리 + 우두머리 · 주술사",(ray,w)=>gate.Summon(ray,w,true,true));
-            Squad("wolf","늑대  ·  3","측면 포위 · 뛰어 물기",(ray,w)=>gate.SummonWolves(ray,w));
+            Squad("wolf","늑대  ·  3","추격 · 뛰어 물기",(ray,w)=>gate.SummonWolves(ray,w));
+            Squad("deer","사슴  ·  2","위험을 감지하면 달아납니다",(ray,w)=>gate.SummonGrazers(ray,false,w),"경계");
+            Squad("rabbit","토끼  ·  2","작은 도약을 반복하며 도망칩니다",(ray,w)=>gate.SummonGrazers(ray,true,w),"경계");
             var groupActions=Box(squadPage,"toolRow");
-            patrol=ActionButton(groupActions,"togglePatrol","관찰 ↔ 전투",()=>gate.TogglePatrol());
+            patrol=ActionButton(groupActions,"togglePatrol","관찰 ↔ 행동",()=>gate.TogglePatrol());
             patrol.tooltip="가장 가까운 무리의 행동 전환";
             dismiss=ActionButton(groupActions,"dismissPack","무리 해제",()=>{
                 controls.EndPractice();

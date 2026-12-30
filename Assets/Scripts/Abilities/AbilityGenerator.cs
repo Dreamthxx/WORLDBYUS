@@ -27,6 +27,7 @@ Each point is two hexadecimal digits xy (0..f, origin top left). Use 1-4 strokes
 ";
         const string Instructions=@"Return ONLY runnable MoonSharp Lua. First line -- Korean title | short Korean description with controls | active | Frost
 Choose mode active, charge, toggle or passive and an appropriate Aspect. Stamina and cooldown are automatic. Keep the full Lua body under 5000 characters.
+Review the motion catalog and choreograph the caster and any generated characters using supported actions. Use cast_motion for the player, animate for figures. For a single continuous held player ray use channel_beam once, never a volley.
 Implement behavior by reading state, computing in Lua and writing changes. Lifecycles, movement laws, input conditions, firing and cooldowns belong in Lua. Combine the independent primitives below. Do not invent a special API per skill. Show only effects that really occur. No markdown. If impossible reply ERROR plus a precise Korean explanation. Design a distinct silhouette in design() for requested objects. Always emit complete functions.
 "+LuaCast.Manual;
         internal const string ControlExample=@"local h
@@ -50,10 +51,7 @@ Write a unique program for the user's requested behavior. Use a Korean name (1-3
 Use the available observations, transforms, timers, inputs and state changes to implement the mechanic. Separate visual motion from collision, input, aim and damage. Resolve current positions and aim at the time of each action. Describe any unsupported behavior honestly. Use skin('player',1) for the player's own appearance and current pose, and on_effect with replay for mirrored attacks. Never substitute a click for a successful cast or silently claim a full spell replay. Use the game's character skeleton for requested goblins with skin, attach distinctive equipment by socket, and time animate, bone and hit events together. For new species sculpt joined volumes and animate linked joints with readable anticipation, contact and recovery. Use form, oval and bevel for the main silhouette, material changes where parts join and fine details around the focal point. A machine should visibly articulate and its firing direction must agree with its barrel. Honor requested scale and colors.
 "+IconGuide;
 
-        const string FormExample=@"Generate a short Lua spell. First line -- Korean title | explanation | active | Fire
-Always return ALL functions as in the example. Do not output comments, costs or markdown. Do not use libraries, tables, brackets or new APIs. The object floats at y+1.3 and expires automatically.
-Centered assembly commands inside design(): model(1), post('wood',height,radius) centered slim vertical grip, rail('iron',y,width,height,depth) horizontal rectangular head, caps('brass',y,width,height,depth,thickness) wraps BOTH ends of a rail with bands. Use the same y,width,height,depth as the rail and thickness .05. Use post, rail, caps for any tool with a handle and wide head. Other parts: block(0,color,x,y,z,width,height,depth), band(0,color,ax,ay,az,bx,by,bz,radius1,radius2,6). Y up, X across. Colors wood brass gold steel iron ice jade mist ember cloth stone ink. emit particle kinds flame,shard,streak,flake,ring,vortex. For sparks use 'flame','ember','gold'.
--- 얼음 깃대 | 3초 동안 떠 있다가 파편이 날립니다 | active | Frost
+        const string FormExample=@"-- 얼음 깃대 | 3초 동안 떠 있다가 파편이 날립니다 | active | Frost
 function design()
  model(1)
  post('iron',1,0.05)
@@ -70,23 +68,20 @@ function on_cast()
  end)
 end
 Adapt colors, dimensions, material and timing. No extra callbacks.";
-        static string LocalGuide(string request){
+        internal static string LocalGuide(string request){
             bool Need(string pattern)=>System.Text.RegularExpressions.Regex.IsMatch(request,pattern,
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             string example="";
-            if(Need("탑승|운전|조종석|탈것|차량|전차|탱크|rideable|drive a |vehicle"))
+            if(Need("빔|광선|레이저|beam|laser")&&Need("누르|누른|꾹|지속|유지|hold|held|continuous"))
+                example="\nHeld ray example, active mode. Adapt width, aspect and limit.\n"+AbilityExamples.SustainedBeam().lua;
+            else if(Need("탑승|운전|조종석|탈것|차량|전차|탱크|rideable|drive a |vehicle"))
                 example="\nLua composition example. Adapt the program, not just the title.\n-- 황동 전차 | W/S 이동 A/D 회전 좌클릭 사격 F 해제 | active | Fire\n"+AbilityExamples.CrawlerCode;
             else if(Need("조종|빙의|possess|remote control"))
                 example="\nIndependent input and camera example, world X and Z axes. Adapt the controls.\n-- 시야 이동 | WASD 이동, F 해제 | active | Void\n"+ControlExample;
             else if(Need("포탑|터렛|turret"))
                 example="\nAutonomous stationary defense example. arm handles all tracking and shooting after the program ends. For persistent auto fire use duration 0 and only on_cast, no on_tick.\n-- 수호 | 가까운 적을 추적합니다 | active | Frost\n"+AbilityExamples.Sentry().lua;
             else if(Need("물체|모형|모양|외형|손잡이|디자인|설계|figure|model|design")){
-                // Keep simple, stationary art within the small model's context.
-                // Any interaction, revision or repair uses the full API.
-                if(Need("띄워|띄우|떠 있|floating")&&
-                    !Need("공격|발사|피해|적을|고블린|자동|회복|설치|체력|이동|조작|추적|회전|궤도|키를|클릭|전기|전하|얼려|폭발|중력|물리|조건|관절|물질|Modify this program|Repair this failed|attack|damage|input|move|joint|physics"))
-                    return FormExample;
-                example="\nWorked example for decorative art only. Preserve all requested interactions.\n"+FormExample.Substring(FormExample.IndexOf("-- 얼음",StringComparison.Ordinal));
+                example="\nWorked example for decorative art only. Preserve all requested interactions.\n"+FormExample;
             }
             else if(Need("치유|회복|heal"))example="\nHealth is 체력, stamina is 기력. The game already charges stamina. Example of a delayed health change, adapt amounts and times.\n-- 활력 | 체력을 두 번 회복합니다 | active | Sun\nfunction on_cast()\n delta(0,'hp',4)\n after(2,function() delta(0,'hp',3) end)\nend";
             return Instructions+example+"\nStart with -- Korean title | Korean description | active | Aspect then write function on_cast() ... end. Output a single complete Lua program. Never assign to a function call.";
@@ -219,7 +214,7 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
                 throw new InvalidOperationException("연결된 신체가 없습니다. 실제 spawn 객체에 follow(0,id,0,0,0)를 사용하세요.");
             if(attached&&Match("운전|주행|전차|탱크|차량|drive|tank")&&!report.driven)
                 throw new InvalidOperationException("이동 입력에 따른 변위가 없습니다. capture('move',1), input('z'), velocity를 조합하세요.");
-            if((attached||Match("직접 조준|직접 발사|수동 사격|manual fire"))&&Match("공격|사격|발사|shoot|fire|attack")&&!Match("자동|automatic")&&!report.manualFire)
+            if((attached||Match("직접 조준|직접 발사|수동 사격|manual fire"))&&Match("공격|사격|발사|shoot|fire|attack")&&!Match("자동|automatic")&&!report.manualFire&&!report.Ran(Op.ChannelBeam))
                 throw new InvalidOperationException("입력에 따른 사격이 없습니다. capture('primary',1) 후 on_tick에서 input('primary')로 발사하세요.");
             bool clone=Match("분신|복제체|decoy|clone");
             if(clone&&!report.decoy)
@@ -230,14 +225,18 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
             }
             if(Match("전방|정면|조준 방향|straight ahead|forward")&&report.offAxis&&!Match("유도|부채꼴|산탄|방사|나선|고정|spread|fan|homing"))
                 throw new InvalidOperationException("조준을 바꾸면 발사 방향이 어긋납니다. 매 발마다 muzzle()과 forward()를 다시 읽으세요.");
-            if(Match("연속 발사|연사|연속으로 발사|volley")&&report.shots<2&&!report.armed&&!report.Ran(Op.Beam))
+            bool heldBeam=Match("빔|광선|레이저|beam|laser")&&Match("누르는 동안|누르고 있|누른 채|꾹|지속형|지속[ ]?(빔|광선|레이저)|(빔|광선|레이저).{0,8}유지|continuous|while held|hold to")&&
+                !Match("빔 없이|빔 제외|beam off|충전 후|놓으면 발사|release to fire|연사로 발사");
+            if(heldBeam&&!report.Ran(Op.ChannelBeam))
+                throw new InvalidOperationException("지속 빔은 active의 on_cast에서 channel_beam(0.19,'Sun',8)을 한 번 호출하세요.");
+            if(!report.Ran(Op.ChannelBeam)&&Match("연속 발사|연사|연속으로 발사|volley")&&report.shots<2&&!report.armed&&!report.Ran(Op.Beam))
                 throw new InvalidOperationException("반복 발사가 확인되지 않았습니다. every 안에서 bolt를 호출하세요.");
             if(Match("순간.?이동|텔레포트|teleport")&&!report.Ran(Op.Warp))
                 throw new InvalidOperationException("순간 이동에는 warp가 필요합니다.");
             if(Match("체력.{0,6}회복|치유|heal hp")&&report.healing<=0&&!report.Ran(Op.Heal)&&!report.Ran(Op.Repair))
                 throw new InvalidOperationException("체력 회복에는 양의 hp 변화가 필요합니다.");
             if(Match("발사|발사체|투사체를 쏘")&&!Match("막아|막는|반사|차단|정지|삭제|하지 않")&&
-                !report.Ran(Op.Bolt)&&!report.Ran(Op.Beam)&&!report.Ran(Op.Matter)&&!report.armed)
+                !report.Ran(Op.Bolt)&&!report.Ran(Op.Beam)&&!report.Ran(Op.ChannelBeam)&&!report.Ran(Op.Matter)&&!report.armed)
                 throw new InvalidOperationException("실제 발사가 없습니다. bolt 또는 beam을 사용하세요.");
             if(report.buried&&(Has("띄워")||Has("띄우")||Has("떠 있")||Has("공중")||Has("floating")||Has("hover")))
                 throw new InvalidOperationException("공중 모형이 바닥에 묻힙니다. Increase the Y argument of figure above player Y by at least the full model height.");
@@ -250,6 +249,8 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
                 if(name=="timescale")name="Time";
                 if(name=="tint")name="Shade";
                 if(name=="animate")name="Motion";
+                if(name=="cast_motion")name="CastMotion";
+                if(name=="channel_beam")name="ChannelBeam";
                 if(!Enum.TryParse(name,true,out Op op)||!Enum.IsDefined(typeof(Op),op)||!report.Ran(op))
                     throw new InvalidOperationException("필수 효과가 가상 실험에서 실행되지 않았습니다 · "+name);
             }

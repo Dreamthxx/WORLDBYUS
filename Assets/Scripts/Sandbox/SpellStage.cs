@@ -9,7 +9,11 @@ namespace Boxsand
     {
         const int Layer=31;
         readonly SpellWorld world;
-        readonly Transform stage,actor,target;
+        readonly Transform stage,actor,target,still;
+        CharacterView caster;
+        ToonEntity casterInk;
+        float poseEnd;
+        bool explicitPose;
         readonly Mesh floor;
         readonly Material stone;
         readonly AbilityRigs models=new();
@@ -31,6 +35,9 @@ namespace Boxsand
             internal float born,end,start,stop,rate;
             internal Quaternion facing;
         }
+        SpellFlash channel;
+        AbilityCommand beam;
+        float beamEnd;
         int cursor,flash;
         float last,loop,hidden;
         readonly Bounds[] extents=new Bounds[65];
@@ -121,7 +128,7 @@ namespace Boxsand
                         if((trial==null||c.shape=="turretShot")&&c.motion!=PathMode.Orbit)
                             ObjectAt(id,at+c.direction*(c.duration*c.speed));
                         break;
-                    case Op.Beam:case Op.Line:
+                    case Op.ChannelBeam:case Op.Beam:case Op.Line:
                         Include(at,Vector3.one*c.radius);
                         Include(c.op==Op.Line?c.direction:at+c.direction*8,Vector3.one*c.radius);break;
                     case Op.Ribbon:
@@ -170,9 +177,10 @@ namespace Boxsand
             stone=new Material(Resources.Load<Shader>("EntityCel"));stone.SetFloat("_Palette",1);
             floor=Platform();Part(stage,floor,stone);
             actor=Child(stage,"Caster");
+            still=Child(actor,"Snapshot");
             foreach(var filter in player.GetComponentsInChildren<MeshFilter>()){
                 if(!filter.sharedMesh||!filter.TryGetComponent<MeshRenderer>(out var r)||!r.sharedMaterial)continue;
-                var p=Part(actor,filter.sharedMesh,r.sharedMaterial);
+                var p=Part(still,filter.sharedMesh,r.sharedMaterial);
                 p.localPosition=player.InverseTransformPoint(filter.transform.position);
                 p.localRotation=Quaternion.Inverse(player.rotation)*filter.transform.rotation;
                 p.localScale=filter.transform.lossyScale;
@@ -222,7 +230,7 @@ namespace Boxsand
             float duration=0;
             foreach(var mark in timeline){
                 var c=mark.cmd;
-                float stay=c.op is Op.Figure or Op.Emit or Op.Spin or Op.Ribbon or Op.State or Op.Possess or Op.Pose or Op.Offset?c.duration:0;
+                float stay=c.op is Op.CastMotion or Op.ChannelBeam or Op.Figure or Op.Emit or Op.Spin or Op.Ribbon or Op.State or Op.Possess or Op.Pose or Op.Offset?c.duration:0;
                 duration=Mathf.Max(duration,mark.time+stay);
             }
             loop=Mathf.Clamp(duration+1.15f,2.25f,16);
@@ -231,6 +239,10 @@ namespace Boxsand
             foreach(var item in items)Retire(item);
             shapes.Clear(null);particles.Clear();
             foreach(var f in flashes)f.gameObject.SetActive(false);
+            if(channel)channel.gameObject.SetActive(false);
+            beamEnd=poseEnd=0;explicitPose=false;
+            if(caster!=null)caster.root.gameObject.SetActive(false);
+            still.gameObject.SetActive(true);
             cursor=0;last=hidden=controlEnd=0;
             actor.gameObject.SetActive(true);actor.localPosition=Vector3.zero;actor.localRotation=Quaternion.identity;
             target.localPosition=Vector3.forward*8;target.localRotation=Quaternion.Euler(0,180,0);
@@ -284,6 +296,22 @@ namespace Boxsand
             if(!item.shot)item.root.localScale=Vector3.one;
             item.facing=item.root.rotation;item.source=c;item.born=last;item.end=c.duration>0?last+c.duration:100;
         }
+        void PlayCaster(int clip,float speed,float duration){
+            if(still.gameObject.activeSelf){
+                still.gameObject.SetActive(false);
+                if(caster==null){
+                    caster=BodyProfile.Human.CreateView(null,actor);
+                    // Stage toggles every render. Keep its materials until the stage is disposed.
+                    casterInk=caster.root.GetComponent<ToonEntity>();
+                    casterInk.enabled=false;
+                    casterInk.Dress();
+                    ToonEntity.Visible.Remove(casterInk);
+                }
+                caster.Begin(false,false,actor.position);
+            }
+            caster.Play(clip,speed,0,0);
+            poseEnd=last+duration;
+        }
         void Apply(AbilityCommand c){
             var item=items[Mathf.Max(c.id,0)];
             switch(c.op){
@@ -311,6 +339,20 @@ namespace Boxsand
                     if(item.root)Retire(item);else shapes.Change(null,c);break;
                 case Op.Spin:item.start=last;item.stop=last+c.duration;item.rate=c.spin;break;
                 case Op.Ribbon:case Op.Emit:particles.Burst(stage,c);break;
+                case Op.CastMotion:
+                    explicitPose=true;
+                    PlayCaster(c.count,c.speed,c.duration);
+                    if(BodyProfile.Human.Clip(c.count).action is MotionId.Gather or MotionId.Channel)
+                        poseEnd=trial.result.seconds;
+                    break;
+                case Op.ChannelBeam:
+                    if(!channel){
+                        channel=Object.Instantiate(world.Effects.PreviewFlash,stage);
+                        Isolate(channel.transform);channel.enabled=false;
+                    }
+                    beam=c;beamEnd=last+c.duration;channel.gameObject.SetActive(true);
+                    if(!explicitPose&&BodyProfile.Human.TryMotion("Channel",out int hold))PlayCaster(hold,1,c.duration);
+                    break;
                 case Op.Line:case Op.Beam:
                     Flash(c.at,c.op==Op.Line?c.direction:c.at+c.direction*8,c.aspect,c.radius,true);break;
                 case Op.Possess:target.localPosition=Vector3.forward*8;controlEnd=last+c.duration;break;
@@ -331,6 +373,14 @@ namespace Boxsand
                 target.position=trial.targetPath[Mathf.Min(trial.targetPath.Count-1,Mathf.RoundToInt(last/LuaCast.Step))]-Up;
             if(last<controlEnd)target.position=new Vector3(1.4f*Mathf.Sin(last*2),0,7+Mathf.Cos(last*2));
             actor.gameObject.SetActive(last>=hidden);
+            if(caster!=null&&caster.root.gameObject.activeSelf){
+                if(poseEnd>0&&last>=poseEnd){caster.Play(0,1,0,0);poseEnd=0;}
+                caster.Sample(dt,actor.position);
+            }
+            if(channel&&channel.gameObject.activeSelf){
+                if(last>=beamEnd)channel.gameObject.SetActive(false);
+                else channel.Sustain(caster.CastPoint,Goal,beam.aspect,beam.radius);
+            }
             foreach(var f in flashes)if(f.gameObject.activeSelf)f.Tick(dt);
             foreach(var i in items){
                 if(!i.root)continue;
@@ -382,7 +432,8 @@ namespace Boxsand
             }finally{stage.gameObject.SetActive(false);Random.state=rng;}
         }
         internal void Dispose(){
-            models.Dispose();particles.Dispose();shapes.Dispose();
+            if(casterInk)casterInk.Release();
+            caster?.Dispose();models.Dispose();particles.Dispose();shapes.Dispose();
             Object.Destroy(stone);Object.Destroy(floor);if(stage)Object.Destroy(stage.gameObject);
         }
         void EnvironmentEffect(AbilityCommand c){

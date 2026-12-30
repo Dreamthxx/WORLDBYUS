@@ -41,7 +41,18 @@ namespace Boxsand
         internal bool InFlight=>flying;
         internal bool Watching {get;private set;}
         GoblinPack pack;
-        internal GoblinPack Group=>pack;
+        internal override SpeciesProfile Species=>SpeciesProfile.Goblin;
+        internal override object PackIdentity=>pack;
+        internal override bool TogglePatrol()
+        {
+            bool watching=!Watching;
+            pack.Reset();
+            foreach(var m in pack.members){
+                m.watching=watching;
+                if(m.actor)m.actor.Watch(watching);
+            }
+            return watching;
+        }
         int index;
         internal GoblinMember Member=>pack.members[index];
         float removeAt;
@@ -78,11 +89,21 @@ namespace Boxsand
         const float Gravity=18;
         HumanMotor player;
         CombatAwareness awareness;
+        WolfAgent rival;
+        float avoidUntil,dangerUntil;
+        internal override string Decision=>Watching?"관찰":Time.time<dangerUntil?"동료의 큰 피해 목격":
+            rival?(Time.time<avoidUntil?"늑대에 비해 열세":"늑대 견제"):Sees?"인간 발견":Time.time<memory?"마지막 감지 위치 수색":"주변 순찰";
+        internal void WitnessHeavyHit(EnemyMotor victim)
+        {
+            if(Watching||!PackSight.InSight(this,Eye,victim,12,false))return;
+            dangerUntil=Time.time+2.4f;
+            Investigate(victim.transform.position,Time.time);
+        }
         CharacterController body,opponent;
         TrainingTarget target;
         SpellWorld spells;
         OrbitCamera cameraRig;
-        readonly System.Collections.Generic.HashSet<GoblinAgent> clubHits=new();
+        readonly System.Collections.Generic.HashSet<EnemyMotor> clubHits=new();
         static readonly Collider[] contacts=new Collider[24];
         static readonly RaycastHit[] stoneHits=new RaycastHit[16];
         MantleMotion mantle;
@@ -107,18 +128,18 @@ namespace Boxsand
         Vector3 Limit(Vector3 p)=>player.Exploring?p:ClampMagnitude(Flat(p),12.9f)+up*p.y;
         bool Free=>Move is Idle or Patrol or Chase or Circle or Search or Brace;
 
-        internal void Setup(HumanMotor actor,SpellWorld world,OrbitCamera orbit,GoblinStats tuning,GoblinPack group,int slot)
+        internal void Setup(HumanMotor actor,SpellWorld world,OrbitCamera orbit,GoblinStats tuning,GoblinMember member,Vector3 origin)
         {
-            stats=tuning;pack=group;index=slot;
-            player=actor;spells=world;cameraRig=orbit;
+            stats=tuning;pack=member.pack;index=member.slot;
+            player=actor;spells=world;Effects=world.Effects;cameraRig=orbit;
             opponent=player.GetComponent<CharacterController>();
             mantle=player.GetComponentInChildren<MantleMotion>();
-            Initialize(BodyProfile.For(Role),new EntityStats{maxHealth=stats.Health(Role)},new GoblinController(this));
+            Initialize(BodyProfile.For(Role),new EntityStats{maxHealth=stats.Health(Role)},new GoblinController(this),actor.Neighbors);
             size=Profile.Scale;
             transform.localScale=one*size;
             if(Role is not (GoblinRole.Slinger or GoblinRole.Shaman))wake=new ClubWake();
             body=gameObject.AddComponent<CharacterController>();
-            body.radius=Radius(Role);body.skinWidth=.017f;body.stepOffset=.16f;body.minMoveDistance=0;
+            body.radius=Radius(Role);body.skinWidth=.017f;body.stepOffset=.29f;body.slopeLimit=52;body.minMoveDistance=0;
             target=gameObject.AddComponent<TrainingTarget>();
             Rig=new GoblinRig(transform,Role);
             if(Role is GoblinRole.Slinger or GoblinRole.Brawler){
@@ -129,16 +150,13 @@ namespace Boxsand
                 stone.GetComponent<MeshRenderer>().sharedMaterial=stonePaint;
                 stone.transform.localScale=new Vector3(.17f,.14f,.15f);
             }
-            spells.Struck+=Hurt;
-            spells.CastSound+=HearCast;
-            spells.Exploded+=HearBlast;
-            player.Dashed+=HearDash;
-            Restart(pack.members[index]);
+            Restart(member,origin);
         }
         bool distracted;
         internal override void ChangeHealth(float amount){
             if(Health<=0)return;
             base.ChangeHealth(RoundToInt(amount));
+            ReportImpact(player,-amount);
             if(amount<0)Rig.HitTint(.32f);
             if(Health==0)Die(zero);
         }
@@ -150,15 +168,12 @@ namespace Boxsand
             velocity=wanted=zero;goal=Here;nextSense=0;Sees=distracted=false;awareness=default;
             if(active){wake?.Clear();if(flying){stone.SetActive(false);flying=false;}}
         }
-        void OnDisable()
+        protected override void OnDisable()
         {
+            base.OnDisable();
             rite?.Hide();
             if(player&&player.Pilot==this&&spells)spells.ReleaseControl();
             wake?.Clear();
-            if(spells){
-                spells.Struck-=Hurt;spells.CastSound-=HearCast;spells.Exploded-=HearBlast;
-            }
-            if(player)player.Dashed-=HearDash;
             if(stone)stone.SetActive(false);
         }
         internal float Cutaway()
@@ -196,19 +211,22 @@ namespace Boxsand
         {
             bool enabledBefore=body.enabled;
             body.enabled=false;transform.position+=delta;body.enabled=enabledBefore;
+            Moved();
             home+=delta;goal+=delta;throwAim+=delta;rootPoint+=delta;rite?.Shift(delta);
             priorTip+=delta;priorHand+=delta;grazePoint+=delta;
             if(stone)stone.transform.position+=delta;
             wake?.Clear();
         }
-        internal void Restart(GoblinMember state)
+        internal void Restart(GoblinMember state,Vector3 origin)
         {
             wake?.Clear();
             if(player.Pilot==this)spells.ReleaseControl();
             conditions.Clear();magicLeft=0;ClearControl();
             body.enabled=false;
-            home=state.home;Watching=state.watching;
-            transform.SetPositionAndRotation(state.position,Quaternion.Euler(0,state.yaw,0));
+            var offset=pack.origin-origin;
+            home=state.home+offset;Watching=state.watching;
+            transform.SetPositionAndRotation(state.position+offset,Quaternion.Euler(0,state.yaw,0));
+            Moved();
             body.height=1.22f;body.center=up*.61f;body.enabled=true;
             target.Defeated=false;target.LocalAim=up*.74f;
             target.enabled=true;target.ResetHits();
@@ -230,6 +248,7 @@ namespace Boxsand
             sweeping=evaded=false;grazeStroke=zero;clubHits.Clear();
             if((Move is Throw or Sling)&&!flying)stone.SetActive(false);
             Retreating=false;
+            if(next is Alarm or Charge or Maul)Sound(SpellAudio.Cue.Grunt,next==Alarm?.62f:.47f);
             Move=next;age=0;duration=seconds;struck=false;
             wanted=zero;
             if(next is Down or Dead){
@@ -241,22 +260,16 @@ namespace Boxsand
                 body.height=1.22f;body.center=up*.61f;
             }
         }
-        void HearCast(Vector3 at)=>Hear(at,13);
-        void HearBlast(Vector3 at,float radius,Aspect aspect)=>Hear(at,15+radius);
-        void HearDash()=>Hear(player.transform.position,9*player.Factor("noise"));
-        void Hear(Vector3 at,float range)
+        internal override void Hear(Vector3 at,float range)
         {
             range*=conditions.Factor("hearing");
             if(Directed||range<=0||Watching||Health<=0||player.Vitals.Defeated||Sees||!Free)return;
-            var noise=at+up*.15f;
-            if((noise-Eye).sqrMagnitude>range*range)return;
-            if(Physics.Linecast(Eye,noise,World,QueryTriggerInteraction.Ignore))range*=.55f;
-            if((noise-Eye).sqrMagnitude>range*range)return;
+            if(!CombatAwareness.Audible(Eye,at,range))return;
             goal=Limit(at);memory=Time.time+3.8f;
             if(!heard&&!alerted)Change(Listen,.48f);
             heard=true;
         }
-        void Hurt(TrainingTarget hit,bool direct)
+        internal override void SpellHit(TrainingTarget hit,bool direct)
         {
             if(hit!=target||Health<=0||player.Vitals.Defeated)return;
             var stroke=hit.HitDirection.sqrMagnitude>.001f?hit.HitDirection:Here-player.transform.position;
@@ -266,11 +279,13 @@ namespace Boxsand
         {
             // Keep the target registered until the current hit enumeration finishes.
             pack.Casualty(this,Time.time);
+            pack.den?.Loss();
             target.Defeated=true;removeAt=Time.time+Max(2,stats.corpseSeconds);
             impulse=knockback;ClearControl();
             if(player.Pilot==this)spells.ReleaseControl();
             Change(Dead,float.PositiveInfinity);
         }
+        internal override void ReceiveBlow(int amount,Vector3 stroke,bool heavy)=>Damage(amount,stroke,heavy,false);
         void Damage(int amount,Vector3 stroke,bool heavy,bool byPlayer)
         {
             if(amount<=0||Health<=0)return;
@@ -281,6 +296,7 @@ namespace Boxsand
             bool guarded=Move==Brace&&!heavy&&Dot(transform.forward,-Flat(stroke).normalized)>.55f;
             if(guarded)amount=Max(1,RoundToInt(amount*.25f));
             Vitals.Damage(amount);
+            ReportImpact(player,amount);
             Rig.HitTint(heavy?.32f:.41f);
             Vector3 away=Flat(stroke).normalized;
             if(away.sqrMagnitude<.01f)away=-transform.forward;
@@ -288,7 +304,7 @@ namespace Boxsand
             // Friendly fire can interrupt a swing, but never gives away the
             // player's location or turns a companion into an attack target.
             if(byPlayer){
-                if(Sees&&player.Factor("visibility")>0)goal=player.transform.position;
+                if(Sees&&!rival&&player.Factor("visibility")>0)goal=player.transform.position;
                 else if(now>=memory)goal=Limit(Here-away*2);
                 memory=now+4;alerted=true;
             }
@@ -316,9 +332,35 @@ namespace Boxsand
                 estimate=point=lure.transform.position;focus=lure.Center;
                 contact=CombatAwareness.Contact.Visible;
             }
+            bool outnumbered=false;
+            if(!ReferenceEquals(rival,null)&&(!rival||!rival.isActiveAndEnabled||rival.Health==0)){
+                rival=null;memory=0;
+            }
+            if(!lure&&!Watching&&Factor("sight")>0&&player.Exploring&&Free){
+                float nearest=contact==CombatAwareness.Contact.Visible?(point-Here).sqrMagnitude:144;
+                int friends=1,threats=0;
+                WolfAgent chosen=null;
+                foreach(var (other,_) in pack.sight.Around(this,now)){
+                    if(!other||other==this||!other.isActiveAndEnabled||other.Vitals.Defeated)continue;
+                    float d=(other.transform.position-Here).sqrMagnitude;
+                    if(other is GoblinAgent ally&&ally.pack==pack&&d<=81&&!ally.Watching&&!ally.Directed){friends++;continue;}
+                    if(other is not WolfAgent wolf||wolf.Watching||d>144||RelationTo(wolf).attitude!=Attitude.Threat||
+                        !PackSight.InSight(this,Eye,wolf,12,wolf==rival))continue;
+                    threats++;
+                    float cost=d*(wolf==rival?.65f:1);
+                    if(cost<nearest){nearest=cost;chosen=wolf;}
+                }
+                rival=chosen;
+                if(chosen){
+                    point=estimate=chosen.transform.position;focus=point+up*.62f;
+                    contact=CombatAwareness.Contact.Visible;
+                    outnumbered=friends==1||threats>friends;
+                    if(outnumbered)avoidUntil=now+.8f;
+                }
+            }else if(lure||Watching||contact==CombatAwareness.Contact.Visible)rival=null;
             Sees=!lure&&contact==CombatAwareness.Contact.Visible;
             distracted=lure;
-            bool locked=Sees||distracted;
+            bool locked=distracted||Sees&&(rival||RelationTo(player).attitude==Attitude.Hostile);
             if(contact!=CombatAwareness.Contact.Lost){
                 goal=estimate;memory=now+3.6f;
             }else if(player.Grounded&&player.Speed>1&&player.Crouch<.4f)
@@ -330,6 +372,17 @@ namespace Boxsand
                     direction=-transform.forward;
                     if(!Obstacle(direction,1.7f)){Change(Dodge,.5f);nextDodge=now+3.6f;}
                 }
+            }
+            if(Free&&!Watching&&now<dangerUntil&&now<memory&&Role!=GoblinRole.Chief){
+                Move=Circle;
+                var away=Flat(Here-goal);
+                wanted=away.sqrMagnitude<25?Steer(away.normalized)*2.5f:zero;
+                return;
+            }
+            if(Free&&rival&&(outnumbered||now<avoidUntil)){
+                var away=Flat(Here-goal);
+                Move=Circle;wanted=away.sqrMagnitude<64?Steer(away.normalized)*3.6f:zero;
+                return;
             }
             if(!Watching&&pack.members.Length>1){
                 AssessMorale(now);
@@ -349,7 +402,7 @@ namespace Boxsand
                     Specialty(now,distance,toward,focus);
                     return;
                 }
-                if(!lure&&now>=nextDodge&&player.Aiming&&distance>2&&distance<8&&
+                if(!lure&&!rival&&now>=nextDodge&&player.Aiming&&distance>2&&distance<8&&
                    Dot(player.transform.forward,-toward)>.9f&&body.isGrounded){
                     side=-side;
                     direction=Cross(up,toward)*side;
@@ -421,6 +474,7 @@ namespace Boxsand
         }
         bool Obstacle(Vector3 dir,float distance)
         {
+            if(player.Exploring&&spells.sampleAt?.Invoke(Here+dir*distance+up*.1f)?.burning==true)return true;
             if(Physics.SphereCast(Here+up*(.62f*size),.24f*size,dir,out _,distance,World,QueryTriggerInteraction.Ignore))return true;
             if(!player.Exploring&&pack.members.Length==1)return false;
             return !Physics.Raycast(Here+dir*distance+up*.48f,down,out var floor,1.62f,World|1<<4,QueryTriggerInteraction.Ignore)
@@ -428,7 +482,7 @@ namespace Boxsand
         }
         Vector3 Steer(Vector3 dir)
         {
-            if(!Obstacle(dir,.86f))return dir;
+            if(Traverse(body,spells,dir,.96f,.88f,Gravity,ref vertical))return dir;
             var leftTurn=Quaternion.Euler(0,65*side,0)*dir;
             if(!Obstacle(leftTurn,.65f))return leftTurn;
             var rightTurn=Quaternion.Euler(0,-70*side,0)*dir;
@@ -463,12 +517,10 @@ namespace Boxsand
             }
             if(Health<=0){
                 if(target.enabled)target.enabled=false;
-                if(!body.enabled){
-                    // The rig is frozen once it settles. Lower only the root at the end.
-                    if(removeAt-now<.6f)transform.position+=down*(dt*1.1f);
+                if(!body.enabled||age>1.2f&&body.isGrounded){
+                    RetireBody(body,removeAt-now,Time.deltaTime);
                     return;
                 }
-                if(age>1.2f&&body.isGrounded){body.enabled=false;return;}
             }
             if(!Free&&age>=duration){
                 if(Move==Down)Change(Rise,.62f);
@@ -518,16 +570,23 @@ namespace Boxsand
             impulse=MoveTowards(impulse,zero,dt*16*conditions.Factor("grip"));
             step.y=(vertical-.5f*Gravity*dt)*dt;
             vertical-=Gravity*dt;
+            bool wasGrounded=Grounded;
             var hit=body.Move(Limit(old+step)-old);
+            Footfalls(Here-old,dt,!wasGrounded&&vertical< -3);
+            Moved();
             if((hit&CollisionFlags.Below)!=0){
                 if(airborne)velocity=zero;
                 vertical=-1.8f;airborne=false;
             }
             if((hit&CollisionFlags.Above)!=0)vertical=Min(vertical,0);
             if(Move==Charge)FinishRush(old,hit);
+            // Idle, patrol and chase already share a stride clock and gaze solver.
+            var pose=Move is Idle or Patrol or Search or Chase or Circle?Idle:Move;
+            Rig.transition.Begin((int)pose,Move==Flinch?.075f:.115f);
             Rig.Pose(Move,age,Free||Move is Dodge or Withdraw or Charge?Flat(Here-old)/(dt*size):zero,
                 gaze,dt,!struck,pitch,tracking,body.isGrounded,vertical,
                 Move==Flinch?recoilDirection:zero,Free&&(Retreating||tracking)?Morale:60);
+            Rig.transition.Finish(dt);
             if(Move is Thorns or Mend)CastRite(before);
             if(Move is Throw or Sling){
                 bool sling=Move==Sling;
@@ -585,11 +644,11 @@ namespace Boxsand
                 int count=Physics.OverlapCapsuleNonAlloc(start,end,ClubRadius,contacts,World,QueryTriggerInteraction.Ignore);
                 for(int j=0;j<count;j++){
                     var c=contacts[j];
-                    if(c==body||!c.TryGetComponent<GoblinAgent>(out var other)||other.Health==0||clubHits.Contains(other))continue;
-                    var centerOfBody=other.Here+other.body.center*other.size;
+                    if(c==body||!c.TryGetComponent<EnemyMotor>(out var other)||other.Health==0||clubHits.Contains(other))continue;
+                    var centerOfBody=c.bounds.center;
                     if(Physics.Linecast(Eye,centerOfBody,out var block,World,QueryTriggerInteraction.Ignore)&&block.collider!=c)continue;
                     clubHits.Add(other);
-                    other.Damage(ClubDamage,other.Here-Here,Move is Leap or Smash or Maul,false);
+                    other.ReceiveBlow(ClubDamage,other.transform.position-Here,Move is Leap or Smash or Maul);
                 }
                 if(struck||evaded)continue;
                 if(spells.ClubHit(start,end,ClubRadius,ClubDamage)){
@@ -603,7 +662,7 @@ namespace Boxsand
                     continue;
                 }
                 if(Physics.Linecast(Eye,player.transform.position+opponent.center,World,QueryTriggerInteraction.Ignore))continue;
-                if(player.DashActive){
+                if(player.Evading){
                     evaded=true;grazeStroke=tip-priorTip;grazePoint=end;continue;
                 }
                 struck=true;
@@ -625,7 +684,7 @@ namespace Boxsand
         int ClubDamage=>Move==Maul?stats.hammer:Move==Stab?stats.knife:Move==Thrust?stats.spear:Move==Swing?stats.swing:Move==Leap?stats.leap:stats.smash;
         void HitPlayer(Vector3 point,Vector3 stroke,Vector3 direction,float force,float damage,DamageCause cause)
         {
-            if(damage<=0||player.DashActive||player.Vitals.Defeated)return;
+            if(damage<=0||player.Evading||player.Vitals.Defeated)return;
             HitsTaken++;
             player.ReceiveHit(damage,direction*force,point,stroke,cause);
         }
@@ -645,7 +704,7 @@ namespace Boxsand
                 int damage=sling?stats.sling:stats.stone;
                 if(hit.collider==opponent)HitPlayer(hit.point,rockSpeed,Flat(rockSpeed).normalized,2.5f,damage,
                     sling?DamageCause.GoblinSling:DamageCause.GoblinStone);
-                else if(hit.collider.TryGetComponent<GoblinAgent>(out var other))other.Damage(damage,rockSpeed,false,false);
+                else if(hit.collider.TryGetComponent<EnemyMotor>(out var other))other.ReceiveBlow(damage,rockSpeed,false);
                 else if(hit.collider.TryGetComponent<Construct>(out var obj))obj.Damage(damage);
                 flying=false;
             }else stone.transform.position+=delta;

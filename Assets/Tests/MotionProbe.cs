@@ -179,7 +179,8 @@ public sealed partial class MotionProbe : MonoBehaviour
                 for(int i=0;i<40;i++)copy.Tick(1f/30);
             }
             if(Mathf.Abs(copy.view.At(RigSocket.Chest).up.y)>.25f)throw new Exception("Independent death "+profile.key);
-            if(profile==BodyProfile.Wolf)CheckWolf(copy.view);
+            CheckTransitions(copy.view);
+            if(profile.Quadruped)CheckQuadruped(copy.view);
             else commonErrors+=CheckCommon(copy);
             pool.Release(copy);
         }
@@ -189,6 +190,59 @@ public sealed partial class MotionProbe : MonoBehaviour
         player.Animate(new AbilityCommand{count=mirror});
         idle=new IdleCheck(player.view.At,BodyProfile.Human);
         Debug.Log("MOTION_CHECK profile, swing, hold, pooling passed");
+    }
+
+    // Interrupt every registered action in mid-pose, then interrupt the return itself.
+    // Compare local joints, independent of the owner's world movement and scale.
+    static void CheckTransitions(CharacterView view)
+    {
+        var model=view.profile;
+        const float dt=1f/60;
+        var before=new Quaternion[(int)RigSocket.Count];
+        var hips=view.At(RigSocket.Hips);
+        var origin=view.root.position;
+        var facing=view.root.rotation;
+        float peak=0,rise=0;
+        MotionClip Clip(MotionId id){
+            if(!model.TryMotion(id.ToString(),out int index))throw new Exception(model.key+" missing "+id);
+            return model.Clip(index);
+        }
+        var idle=Clip(MotionId.Idle);
+        var death=Clip(MotionId.Death);
+        void Switch(MotionClip from,MotionClip to){
+            var p=hips.localPosition;
+            for(int i=0;i<before.Length;i++)
+                if(model.Supports((RigSocket)i))before[i]=view.At((RigSocket)i).localRotation;
+            view.Evaluate(to,dt,dt,Vector3.zero,0,Vector3.right,false);
+            float change=Vector3.Distance(p,hips.localPosition);
+            rise=Mathf.Max(change,rise);
+            for(int i=0;i<before.Length;i++){
+                if(!model.Supports((RigSocket)i))continue;
+                float angle=Quaternion.Angle(before[i],view.At((RigSocket)i).localRotation);
+                if(!(angle<12&&change<.06f))
+                    throw new Exception($"{model.key} {from.key} -> {to.key} {(RigSocket)i} step {angle:F2}° hips {change:F3}m");
+                peak=Mathf.Max(peak,angle);
+            }
+        }
+        int count=0;
+        foreach(var clip in model.clips){
+            if(clip==idle)continue;
+            view.ResetPose();
+            view.Evaluate(clip,clip.frames/60f,dt,view.NominalVelocity(clip),0,Vector3.right,false);
+            Switch(clip,idle);
+            var paused=hips.localPosition;
+            var frozen=view.At(RigSocket.Chest).localRotation;
+            view.Sample(0,view.root.position);
+            if(hips.localPosition!=paused||Quaternion.Angle(frozen,view.At(RigSocket.Chest).localRotation)>.1f)
+                throw new Exception(model.key+" moved while transition paused");
+            Switch(idle,death);
+            for(int i=2;i<=74;i++)view.Evaluate(death,i*dt,dt,Vector3.zero,0,Vector3.right,false);
+            if(Mathf.Abs(view.At(RigSocket.Chest).up.y)>.25f)throw new Exception(model.key+" stuck in transition after "+clip.key);
+            count++;
+        }
+        view.root.SetPositionAndRotation(origin,facing);
+        view.ResetPose();
+        Debug.Log($"MOTION_TRANSITION {model.key} clips={count} peak={peak:F2} hips={rise:F3}m");
     }
 
     // Optional side-by-side review frames from the live player and a patrol rig.

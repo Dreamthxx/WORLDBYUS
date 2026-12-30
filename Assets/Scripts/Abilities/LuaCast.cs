@@ -32,7 +32,10 @@ namespace Boxsand.Magic
         float tick;
         Vector3[] history;
         int historyIndex;
-        bool executing;
+        bool executing,inCast;
+        internal const float BeamPeriod=.25f;
+        internal float beamLimit;
+
         DynValue update;
         System.Random random;
         struct Timer { internal DynValue fn; internal float next,interval; internal int left; internal bool reaction; }
@@ -112,8 +115,13 @@ namespace Boxsand.Magic
                 history??=new Vector3[101];history[0]=world.Player;
             }
             executing=true;
+            beamLimit=0;
             Watch();
-            Call(vm.Globals.Get("on_cast"));
+            inCast=true;
+            try{Call(vm.Globals.Get("on_cast"));}
+            finally{inCast=false;}
+            if(beamLimit>0&&(stopping||link!=0||metrics.Ran(Op.Possess)||metrics.Ran(Op.Capture)))
+                throw Fault("channel_beam은 finish, 탑승, 빙의, 입력 캡처와 함께 시작할 수 없습니다");
         }
 
         static DynValue N(float x)=>DynValue.NewNumber(x);
@@ -143,7 +151,7 @@ namespace Boxsand.Magic
             finally{reaction=false;contactKind=null;contactTarget=0;}
         }
         internal void Forget(int id)=>impacts.Remove(id);
-        internal bool Done => stopping || ended || age>=Lifetime || (timers.Count==0 && impacts.Count==0 &&
+        internal bool Done => stopping || ended || age>=Lifetime || beamLimit>0&&age+.0001f>=beamLimit || (timers.Count==0 && impacts.Count==0 &&
             !Listening && !watches && update.IsNil() && vm.Globals.Get("on_hurt").IsNil() && vm.Globals.Get("on_signal").IsNil() &&
             vm.Globals.Get("on_move").IsNil() && age>=tick);
         internal void Advance()
@@ -242,7 +250,7 @@ namespace Boxsand.Magic
                 }
             }
             if(c.op==Op.Remove)impacts.Remove(c.id);
-            if(c.op is Op.Rate or Op.Shape or Op.Buff or Op.Guard or Op.Figure or Op.Affect or Op.Spin or Op.Possess or Op.Ribbon or Op.Emit)tick=Mathf.Max(tick,age+c.duration);
+            if(c.op is Op.CastMotion or Op.Rate or Op.Shape or Op.Buff or Op.Guard or Op.Figure or Op.Affect or Op.Spin or Op.Possess or Op.Ribbon or Op.Emit)tick=Mathf.Max(tick,age+c.duration);
             if(c.op==Op.State){
                 tick=Mathf.Max(tick,age+c.duration);
             }

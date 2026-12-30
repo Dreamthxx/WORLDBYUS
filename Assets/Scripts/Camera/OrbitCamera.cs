@@ -60,6 +60,13 @@ namespace Boxsand
             Capture(!FreeAim&&!ToolsOpen);
         }
 
+        // Shift positions only. The follow velocity, orbit and zoom survive world rebasing.
+        internal void Shift(Vector3 delta)
+        {
+            focus+=delta;
+            transform.position+=delta;
+        }
+
         public void ResetView(float elevation=2.5f,float heading=-4.5f)
         {
             pitch=elevation;

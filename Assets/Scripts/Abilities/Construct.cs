@@ -21,7 +21,7 @@ namespace Boxsand.Magic
         internal TrainingTarget tracked;
         internal Aspect aspect;
         internal Vector3 Center=>box.bounds.center;
-        internal Vector3 Pivot=>head.position;
+        internal Vector3 Pivot=>rig?.view?.CastPoint??head.position;
         internal bool Alive=>hp>0&&gameObject.activeSelf;
         internal void Arm(in AbilityCommand command)
         {
@@ -176,20 +176,21 @@ namespace Boxsand.Magic
                     p.hull.SetPropertyBlock(hurtBlock);p.crown.SetPropertyBlock(hurtBlock);
                 }
                 if(p.projectile==null)continue;
+                var pivot=p.Pivot;
                 p.next-=dt;
                 if((p.scan-=dt)<=0){
                     p.scan=.15f;
-                    p.tracked=Closest(p.Pivot,p.weapon.radius);
+                    p.tracked=Closest(pivot,p.weapon.radius);
                 }
                 var target=p.tracked;
-                if(!target||!target.isActiveAndEnabled||target.Defeated||(target.Point-p.Pivot).sqrMagnitude>p.weapon.radius*p.weapon.radius)continue;
-                var axis=(target.Point-p.Pivot).normalized;
+                if(!target||!target.isActiveAndEnabled||target.Defeated||(target.Point-pivot).sqrMagnitude>p.weapon.radius*p.weapon.radius)continue;
+                var axis=(target.Point-pivot).normalized;
                 if(axis.sqrMagnitude<.5f)continue;
                 p.head.rotation=Quaternion.RotateTowards(p.head.rotation,Quaternion.LookRotation(axis),270*dt);
                 if(p.next>0||Vector3.Dot(axis,p.head.forward)<.998f)continue;
                 p.next=p.weapon.duration;
-                var at=p.Pivot+axis*Mathf.Min(.97f,Vector3.Distance(target.Point,p.Pivot)*.65f);
-                if(Physics.Linecast(p.Pivot,target.Point,out var cover,SpellMask,QueryTriggerInteraction.Ignore)
+                var at=p.rig?.view!=null?pivot:pivot+axis*Mathf.Min(.97f,Vector3.Distance(target.Point,pivot)*.65f);
+                if(Physics.Linecast(pivot,target.Point,out var cover,SpellMask,QueryTriggerInteraction.Ignore)
                     &&cover.collider.GetComponentInParent<TrainingTarget>()!=target)continue;
                 if(!Allow(1))continue;
                 var n=p.projectile.nodes[1];

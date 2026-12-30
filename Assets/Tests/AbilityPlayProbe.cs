@@ -76,12 +76,16 @@ public sealed class AbilityPlayProbe : MonoBehaviour
     {
         if(t==5){
             board=RenderTexture.GetTemporary(1440,900,24,RenderTextureFormat.ARGB32);
-            doc.panelSettings.targetTexture=board;controls.Edit(true);
+            doc.panelSettings.targetTexture=board;
+            var example=AbilityExamples.SustainedBeam();
+            AbilityTrial.Run(example).Approve(example);
+            FindFirstObjectByType<SpellBook>().Preview(example);
+            controls.Edit(true);
             prepared=AbilityExamples.Gravity();
             pending=System.Threading.Tasks.Task.Run(()=>AbilityTrial.Run(prepared));
         }
         if(t==60){
-            // Pin the sample to the attraction phase for a repeatable UI snapshot.
+            // Pin the workshop preview to its sustained pose.
             typeof(SpellWorkshop).GetField("chartStart",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
                 .SetValue(workshop,Time.unscaledTime-1.6f);
             doc.rootVisualElement.Q("abilityChart").MarkDirtyRepaint();
@@ -93,6 +97,21 @@ public sealed class AbilityPlayProbe : MonoBehaviour
             Require(root.Q("editor").childCount==1 && root.Q("editor")[0].name=="forge","only ability forge mounted");
             Require(root.Q("forge").resolvedStyle.width>100&&root.Q<TextField>("abilityKey").isPasswordField,"prompt / key");
             Require(root.Q<Label>("abilityStatus").text.Contains("검증 완료"),root.Q<Label>("abilityStatus").text);
+            var shelf=root.Q<ScrollView>("abilityShelf");
+            Require(shelf.Q<Button>("toggleBasics")!=null&&shelf.Query<Label>(className:"entryName").ToList().Count==
+                3+FindFirstObjectByType<SpellBook>().Saved.Count,"three examples, saved spells and collapsed basics");
+            void ToggleBasics(){
+                var button=shelf.Q<Button>("toggleBasics");
+                using var submit=NavigationSubmitEvent.GetPooled();
+                submit.target=button;
+                button.SendEvent(submit);
+            }
+            int count=shelf.Query<Label>(className:"entryName").ToList().Count;
+            ToggleBasics();
+            Require(shelf.Query<Label>(className:"entryName").ToList().Count==count+FindFirstObjectByType<SpellBook>().Examples.Count,
+                "basic spells available on demand");
+            ToggleBasics();
+            Require(shelf.Query<Label>(className:"entryName").ToList().Count==count,"collapse basics");
             var prev=RenderTexture.active;RenderTexture.active=board;
             var image=new Texture2D(board.width,board.height,TextureFormat.RGB24,false);
             image.ReadPixels(new Rect(0,0,board.width,board.height),0,0);image.Apply();
@@ -100,6 +119,7 @@ public sealed class AbilityPlayProbe : MonoBehaviour
             RenderTexture.active=prev;
             doc.panelSettings.targetTexture=null;RenderTexture.ReleaseTemporary(board);
             controls.Edit(false);
+            FindFirstObjectByType<SpellBook>().EndPreview();
             var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
             foreach(string name in new[]{"deck","targets"})((GameObject)typeof(RangeGate).GetField(name,flags).GetValue(gate)).SetActive(false);
             gate.Ground.gameObject.SetActive(true);

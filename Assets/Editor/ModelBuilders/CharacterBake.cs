@@ -26,6 +26,7 @@ namespace Boxsand.EditorTools
             foreach(GoblinRole role in Enum.GetValues(typeof(GoblinRole)))
                 new GoblinBuilder(role).Bake(material);
             WolfBuilder.Bake();
+            GrazerBuilder.Bake();
             AssetDatabase.SaveAssets();
             Debug.Log("CHARACTER_BAKE passed");
         }

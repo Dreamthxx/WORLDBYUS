@@ -5,9 +5,12 @@ namespace Boxsand
 {
     internal enum GoblinRole : byte { Brawler,Shield,Scout,Slinger,Shaman,Chief }
 
-    // A member survives unloading its rig. Positions use the session's floating origin.
+    // Positions stay relative to the pack's original frame, even across recenters.
     internal sealed class GoblinMember
     {
+        internal readonly GoblinPack pack;
+        internal readonly int slot;
+        internal GoblinMember(GoblinPack pack,int slot){this.pack=pack;this.slot=slot;}
         internal GoblinRole role;
         internal Vector3 home,position;
         internal float yaw,initialYaw;
@@ -15,10 +18,10 @@ namespace Boxsand
         internal bool watching;
         internal GoblinAgent actor;
 
-        internal void Capture()
+        internal void Capture(Vector3 origin)
         {
             if(!actor)return;
-            position=actor.transform.position;
+            position=actor.transform.position+(origin-pack.origin);
             yaw=actor.transform.eulerAngles.y;
             hp=actor.Health;
             watching=actor.Watching;
@@ -27,20 +30,24 @@ namespace Boxsand
         internal void Release()
         {
             if(!actor)return;
-            Capture();
             actor.gameObject.SetActive(false);
             Object.Destroy(actor.gameObject);
-            actor=null;
+            actor=null;pack.sight.Clear();
         }
     }
 
     internal sealed class GoblinPack
     {
+        internal PackSight sight;
+        internal Frontier.Habitats.Den den;
         internal readonly GoblinMember[] members;
-        internal GoblinPack(int count)
+        internal readonly Vector3 origin;
+        internal int rosterIndex;
+        internal GoblinPack(int count,Vector3 origin)
         {
+            this.origin=origin;
             members=new GoblinMember[count];
-            for(int i=0;i<count;i++)members[i]=new GoblinMember();
+            for(int i=0;i<count;i++)members[i]=new GoblinMember(this,i);
         }
 
         GoblinAgent lead,last;

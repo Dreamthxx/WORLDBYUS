@@ -30,7 +30,9 @@ float3 exploreAir(float3 world,float3 col,float3 mist,float dist,float preserve)
     // Observing a distant slope is not a visit. The fade also hides the outer
     // edge of the rolling 3D texture before the next streaming boundary.
     float visited=smoothstep(.06,.93,memory)*(1-smoothstep(48,57,away));
-    float veil=(1-visited)*smoothstep(10,25,away);
+    // Visibility only. Keep survey memory and simulation in real metres.
+    float sight=away/1.9;
+    float veil=(1-visited)*smoothstep(10,25,sight);
     float luma=dot(col,float3(.24,.65,.11));
     float3 cool=lerp(col,luma*float3(.88,.94,1),.50);
     float3 haze=lerp(float3(.047,.095,.115),mist*.29,.44);
@@ -40,8 +42,10 @@ float3 exploreAir(float3 world,float3 col,float3 mist,float dist,float preserve)
     // Light scattering itself must recede along familiar routes. A shared
     // near-distance fog would wash them out again, regardless of the veil.
     float surface=_Actor.w;
+    // Converge to opaque air before the existing terrain streaming boundary.
+    dist=lerp(dist/1.9,dist,smoothstep(48,64,dist));
     float caveFog=.4*smoothstep(19,53,dist)+.6*smoothstep(46,64,dist);
-    float unfamiliar=lerp(caveFog,smoothstep(14,53,dist),surface)*smoothstep(10,15,away);
+    float unfamiliar=lerp(caveFog,smoothstep(14,53,dist),surface)*smoothstep(10,15,sight);
     float familiar=.09*smoothstep(17,38,dist)+.91*smoothstep(39,63,dist);
     float3 air=lerp(mist*float3(.54,.66,.72),mist,smoothstep(23,55,dist));
     // Keep the last metres of the fade behind the familiar part of a gallery.

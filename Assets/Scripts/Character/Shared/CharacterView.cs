@@ -11,13 +11,22 @@ namespace Boxsand
         internal Vector3 velocity,hit;
         internal float dt,time,age,yaw,pitch,up,phase,collapse;
         internal bool grounded,studio;
+        internal float TurnYaw=>clip.action==MotionId.Turn?yaw:0;
+        internal float ledgeHeight,ledgeDepth;
+        internal Vector3 climbOffset;
     }
 
-    internal abstract class CharacterView
+    internal interface IRigJoints
+    {
+        Transform At(RigSocket joint);
+    }
+
+    internal abstract class CharacterView : IRigJoints
     {
         internal readonly Transform root;
         internal readonly BodyProfile profile;
         MotionClip current;
+        internal Vector3 CastPoint=>profile.cast.Resolve(this,current?.action??MotionId.Idle);
         Vector3 previous;
         float elapsed,speed,gaze;
         MotionPreset preset;
@@ -28,9 +37,27 @@ namespace Boxsand
             root=profile.Spawn(parent);
         }
 
+        Transform IRigJoints.At(RigSocket joint)=>At(joint);
         internal abstract Transform At(RigSocket joint);
-        internal abstract void ResetPose();
-        internal abstract void Pose(in MotionFrame frame);
+        protected PoseTransition transition;
+        internal void ResetPose()
+        {
+            transition.Reset();
+            ResetJoints();
+        }
+        protected abstract void ResetJoints();
+        protected abstract void SolvePose(in MotionFrame frame);
+        protected virtual void AfterPose(in MotionFrame frame){}
+        internal void Pose(in MotionFrame frame)
+        {
+            // Studio seeking and explicit resets must be independent of prior clips.
+            bool live=!frame.studio&&frame.dt>0;
+            if(live)transition.Begin(frame.clip.action);
+            else if(frame.studio)transition.Reset();
+            SolvePose(frame);
+            if(live)transition.Finish(frame.dt);
+            AfterPose(frame);
+        }
         internal abstract void Tint(MaterialPropertyBlock block);
         internal abstract void Layer(int layer);
         internal abstract void Dispose();
@@ -61,20 +88,19 @@ namespace Boxsand
             previous=position;
             float step=dt*speed;
             elapsed+=step;
+            if(step==0&&transition.Active)return;
             var velocity=step>0?Vector3.ClampMagnitude(delta/(step*profile.Scale),8.3f):default;
             Evaluate(current,elapsed,step,velocity,gaze,Vector3.back,false,preset);
         }
 
-        // Studio supplies a representative trajectory. Skill instances keep their owner's world transform.
-        internal void Evaluate(MotionClip clip,float t,float dt,Vector3 velocity,float look,Vector3 hit,bool studio,
-            MotionPreset input=MotionPreset.Normal)
+        internal static MotionFrame Frame(MotionClip clip,float t,float dt,Vector3 velocity,float look,Vector3 hit,
+            bool studio,MotionPreset input=MotionPreset.Normal)
         {
             var id=clip.action;
-            if(id==MotionId.Turn)root.Rotate(0,190*Sin(PI*t)*dt,0);
             float phase=clip.frames>0?Clamp01(t*30/clip.frames):0;
             float delay=studio?.15f:0;
             if(id==MotionId.Hit&&input==MotionPreset.Strong)hit*=1.5f;
-            var frame=new MotionFrame{
+            return new MotionFrame{
                 clip=clip,preset=input,dt=dt,time=t,velocity=velocity,phase=phase,studio=studio,
                 age=id==MotionId.Hit?Max(0,t-delay):t,
                 yaw=id==MotionId.Look&&look==0?82*Sin(2*PI*t/3):look,
@@ -86,6 +112,15 @@ namespace Boxsand
                     _=>0
                 }
             };
+        }
+
+        // Studio supplies a representative trajectory. Skill instances keep their owner's world transform.
+        internal void Evaluate(MotionClip clip,float t,float dt,Vector3 velocity,float look,Vector3 hit,bool studio,
+            MotionPreset input=MotionPreset.Normal)
+        {
+            var id=clip.action;
+            if(id==MotionId.Turn)root.Rotate(0,190*Sin(PI*t)*dt,0);
+            var frame=Frame(clip,t,dt,velocity,look,hit,studio,input);
             float y=MotionPath.Sample(profile,ref frame);
             if(studio)root.position=Vector3.ProjectOnPlane(root.position,Vector3.up)+
                 frame.velocity*(dt*profile.Scale)+Vector3.up*(y*profile.Scale);

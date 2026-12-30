@@ -65,7 +65,7 @@ namespace Boxsand
         public bool Paused => paused;
         float rate = 1, resumeAt, lastFreeze = -1;
         bool paused,panelPress;
-        int step = -1, previousSlot = 1;
+        int step = -1;
 
         internal bool LowPower {get;private set;}
         int originalLimit,scaledHeight;
@@ -117,6 +117,7 @@ namespace Boxsand
         {
             world.Effects.Gain = PlayerPrefs.GetFloat("Lab.Volume", 1);
             caster.Motor.LimitPracticeFlight=PlayerPrefs.GetInt("Lab.LimitedFlight",1)==1;
+            caster.Motor.Effects=world.Effects;
             caster.Motor.Dashed += OnDash;
             caster.Motor.Struck += OnHurt;
         }
@@ -289,7 +290,7 @@ namespace Boxsand
             {
                 for (int i = 0; i < slots; i++)
                     if (k[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) slot = i;
-                if (k.eKey.wasPressedThisFrame) slot = previousSlot;
+                if (k.eKey.wasPressedThisFrame&&!paused&&!caster.Motor.Piloting) workshop.Interact();
                 if (k.rKey.wasPressedThisFrame) { caster.Cancel(); world.Clear(); }
                 if (k.fKey.wasPressedThisFrame&&!caster.Motor.Vitals.Defeated){
                     if(caster.Motor.Piloting)world.ReleaseControl();else world.Signal(Rune.Signal);
@@ -300,7 +301,6 @@ namespace Boxsand
             if (slot != book.Slot)
             {
                 caster.Cancel();
-                previousSlot = book.Slot;
                 book.Slot = slot;
             }
             Time.timeScale = paused ? (step == Time.frameCount ? 1 : 0) :

@@ -117,7 +117,7 @@ namespace Boxsand
         {
             var ray=focus-Eye;
             if(!Physics.SphereCast(Eye,.19f,ray,out var hit,ray.magnitude,World,QueryTriggerInteraction.Ignore))return true;
-            return hit.collider==body;
+            return hit.collider==body||rival&&hit.collider.TryGetComponent<WolfAgent>(out var wolf)&&wolf==rival;
         }
     }
 }

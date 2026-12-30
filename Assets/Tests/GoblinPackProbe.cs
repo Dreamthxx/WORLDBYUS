@@ -17,7 +17,7 @@ public sealed partial class MatterProbe
     static void Place(GoblinAgent a,Vector3 point)
     {
         var cc=a.GetComponent<CharacterController>();
-        cc.enabled=false;a.transform.position=point;cc.enabled=true;
+        cc.enabled=false;a.transform.position=point;cc.enabled=true;a.Moved();
         Physics.SyncTransforms();
     }
     void Shoot(GoblinAgent a,int shots)
@@ -26,6 +26,66 @@ public sealed partial class MatterProbe
         beam.Add(Rune.Beam);
         var point=a.transform.position+up*.76f;
         for(int i=0;i<shots;i++)spells.Cast(beam,point-forward*.8f,forward,point);
+    }
+
+    void CheckDormantIndex(Vector3 origin,SpellCaster caster,OrbitCamera orbit)
+    {
+        int baseline=0;
+        foreach(int far in new[]{0,100,1000}){
+            var roster=new GoblinRoster(caster,spells,orbit,new GoblinStats(),portal.expedition);
+            try{
+                using var data=new MemoryStream();
+                using var w=new BinaryWriter(data);
+                w.Write(0x47424C01);w.Write(far+1);
+                for(int p=0;p<=far;p++)for(int i=-1;i<=1;i++){
+                    var point=origin+forward*(2+p*96)+right*(i*1.5f);
+                    for(int j=0;j<2;j++){w.Write(point.x);w.Write(point.y);w.Write(point.z);}
+                    w.Write(0f);w.Write(80);w.Write(true);
+                }
+                data.Position=0;
+                using var r=new BinaryReader(data);
+                roster.Read(r);
+                roster.Stream(origin);
+                var index=roster.sleeping;
+                if(far==0)baseline=index.CellsChecked;
+                Check(baseline>0&&baseline<=27&&index.CellsChecked==baseline&&index.CandidatesChecked==3
+                    &&roster.Active.Count==3&&index.Count==3*far,
+                    $"dormant farPacks={far} cells={index.CellsChecked} candidates={index.CandidatesChecked}");
+                roster.Shift(zero);roster.Stream(origin);
+                Check(index.CandidatesChecked==0&&roster.Active.Count==3&&index.Count==3*far,"no duplicate wake");
+            }finally{roster.Clear();}
+        }
+
+        var awake=new System.Collections.Generic.List<string>();
+        var center=new Vector3(-32,0,-32);
+        var anchor=new Vector3(128,-16,64);
+        bool ready=false;
+        var grid=new DormantIndex<string>(2,p=>ready||p!=center+right-anchor,awake.Add);
+        grid.Add("blocked",center+right);
+        grid.Add("boundary",center+left*30);
+        grid.Add("upstairs",center+up*30.1f);
+        grid.Add("outside",center+right*24+forward*24);
+        grid.Add("near",center+right*2);
+        grid.Add("next",center+right*3);
+        grid.Wake(center-anchor,anchor,0);
+        Check(grid.CandidatesChecked==0&&grid.Count==6,"no lookup without free slots");
+        grid.Wake(center-anchor,anchor,2);
+        Check(awake.SequenceEqual(new[]{"near","next"})&&grid.Count==4,"nearest ready across negative cells");
+        ready=true;
+        grid.Wake(center,zero,2);
+        Check(awake.SequenceEqual(new[]{"near","next","blocked","boundary"})&&grid.Count==2,
+            "origin shift, 30m inclusive, vertical and diagonal exclusion");
+        grid.Clear();
+        Check(grid.Count==0&&grid.CellsChecked==0&&grid.CandidatesChecked==0,"clear dormant state");
+
+        // A crowded cell still costs one distance check per occupant, even at a two-slot limit.
+        awake.Clear();
+        for(int i=1000;i>=1;i--)grid.Add(i.ToString(),right*(i*.01f));
+        grid.Wake(zero,zero,2);
+        Check(grid.CandidatesChecked==1000&&grid.Count==998&&awake.SequenceEqual(new[]{"1","2"}),
+            $"crowded cell candidates={grid.CandidatesChecked}, two closest restored");
+        grid.Wake(zero,zero,2);
+        Check(awake.SequenceEqual(new[]{"1","2","3","4"}),"remaining candidates after removal");
     }
 
     void CheckWakeLimit(Vector3 origin, SpellCaster caster, OrbitCamera orbit)
@@ -211,9 +271,26 @@ public sealed partial class MatterProbe
         var shift=(Vector3)(oldAnchor-cavern.store.anchor)*Boxsand.Frontier.Grid.Step;
         walker.Relocate(initial+shift);
         Check(shift!=zero&&Distance(actors[0].transform.position,saved+shift)<.01f,"origin shift");
+        var nearby=new System.Collections.Generic.List<(EntityMotor actor,float distanceSq)>();
+        walker.Neighbors.Query(saved+shift,.02f,nearby);
+        Check(nearby.Count==1&&nearby[0].actor==actors[0],"active grid follows recenter");
         saved+=shift;
         portal.Goblins.Stream(walker.transform.position+right*62);
-        Check(actors.Count==0&&portal.Goblins.Count==1,"unloaded members release rigs");
+        Check(actors.Count==0&&portal.Goblins.Count==1&&portal.Goblins.sleeping.Count==2,"only living members sleep");
+        Check(walker.Neighbors.Count==1+portal.Wolves.Alive,"sleep releases active grid entries");
+        initial=walker.transform.position;
+        walker.Relocate(initial+right*37);
+        oldAnchor=cavern.store.anchor;
+        cavern.Recenter();
+        shift=(Vector3)(oldAnchor-cavern.store.anchor)*Boxsand.Frontier.Grid.Step;
+        walker.Relocate(initial+shift);
+        saved+=shift;
+        portal.Goblins.Stream(walker.transform.position);
+        Check(shift!=zero&&actors.Count==2&&portal.Goblins.sleeping.Count==0&&
+            actors.Any(a=>a.Health==116&&Distance(a.transform.position,saved)<.01f),"wake after dormant origin shift");
+        walker.Neighbors.Query(saved,.02f,nearby);
+        Check(nearby.Count==1&&nearby[0].actor is GoblinAgent,"wake reindexes survivor exactly once");
+        portal.Goblins.Stream(walker.transform.position+right*62);
         cavern.Save();
         portal.LeaveWorld();
         portal.EnterWorld(second);
@@ -244,6 +321,7 @@ public sealed partial class MatterProbe
         for(int i=0;i<158;i++)yield return null;
         Check(!slain&&actors.Count==2,"world corpse removed on timer");
         CheckWakeLimit(walker.transform.position,caster,orbit);
+        CheckDormantIndex(walker.transform.position,caster,orbit);
         portal.LeaveWorld();
         portal.EnterWorld(first);
         for(int t=0;t<300&&portal.Goblins.Active.Count!=2;t++)yield return null;

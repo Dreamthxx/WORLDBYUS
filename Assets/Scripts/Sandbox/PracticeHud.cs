@@ -307,8 +307,10 @@ namespace Boxsand
                 bar.actor=null;
             }
             var wolves=gate.Wolves.Active;
-            for(int i=0;i<actors.Count+wolves.Count;i++){
-                EnemyMotor enemy=i<actors.Count?actors[i]:wolves[i-actors.Count];
+            var grazers=gate.Grazers.Active;
+            for(int i=0;i<actors.Count+wolves.Count+grazers.Count;i++){
+                int j=i-actors.Count;
+                EnemyMotor enemy=j<0?actors[i]:j<wolves.Count?wolves[j]:grazers[j-wolves.Count];
                 EnemyBar slot=null;
                 foreach(var bar in bars){
                     if(bar.actor==enemy){slot=bar;break;}
@@ -468,7 +470,7 @@ namespace Boxsand
             Display(guide,guideOn&&!CanMap);
             Display(monitor,controls.Diagnostics);
             Display(manual,world.Stored>0 || manualSignal);
-            Display(movement,!vitals.Defeated&&(guideOn || caster.Motor.DashReady<1 || !vitals.CanDash));
+            Display(movement,!vitals.Defeated&&(guideOn || caster.Motor.DashReady<1 || !caster.Motor.CanEvade));
             if(controls.Diagnostics){
                 if(shownHits!=world.Hits){
                     shownHits=world.Hits;
@@ -490,6 +492,8 @@ namespace Boxsand
                     stats.text=gate.Exploring||gate.Inside?stats.text+"\n"+detail:detail;
                 }
             }
+            if(controls.Diagnostics&&gate)
+                stats.text+=TargetDetails(caster.View.ScreenPointToRay(caster.Reticle));
             if(controls.Diagnostics&&gate&&gate.Wolves.Alive>0){
                 stats.text+=$"\n늑대    주변 생존 {gate.Wolves.Alive}";
                 foreach(var wolf in gate.Wolves.Active)
@@ -499,12 +503,14 @@ namespace Boxsand
                 shownChain=world.Chain;
                 chainCount.text=$"{shownChain}   COMBO";
             }
-            dashLabel.text = !vitals.CanDash?"기력 부족":caster.Motor.DashReady >= 1 ? "Q   대시" : "회복 중";
+            dashLabel.text = caster.Motor.Swimming?"수영":caster.Motor.Climbing?"등반":caster.Motor.DashReady<1?"회복 중":!caster.Motor.CanEvade?"기력 부족":caster.Motor.Grounded?"Q  구르기":"Q  대시";
             Display(history,controls.Diagnostics);
             if (controls.Diagnostics) history.text = world.AbilityLog + world.History;
             notice.text = world.AbilityNotice??world.ControlHint??(caster.Motor.Piloting ? "적 조종 중     WASD  이동       F  해제" : gate&&gate.Practicing&&gate.EnemiesAlive==0 ? "승리    R  다시 시작    F1  개발자 도구" :
                 world.Limited ? "실행 한도 도달    R  초기화" :
                 controls.Paused ? "일시 정지" :
+                caster.Motor.Swimming ? "Space  상승     C  잠수" :
+                caster.Motor.Climbing ? "C  손 놓기" :
                 gate && gate.Hint!=null ? gate.Hint :
                 caster.Motor.LimitedFlight && vitals.Stats.flightDrain>0 && vitals.Flight<=0 ? "비행 소진    착지 후 충전" :
                 world.Stored > 0 ? $"저장한 마법  {world.Stored}    F  방출" :
@@ -513,6 +519,13 @@ namespace Boxsand
                 Time.timeScale < .99f && Time.timeScale >= .1f && HitPulse == 0 && !life.Fresh ? $"×{Time.timeScale:0.##}    T  시간 조절" :
                 "");
             Display(notice,notice.text.Length>0);
+        }
+
+        internal static string TargetDetails(Ray ray)
+        {
+            if(!Physics.Raycast(ray,out var hit,30,1,QueryTriggerInteraction.Ignore)||
+                !hit.collider.TryGetComponent<EnemyMotor>(out var selected)||selected.Health<=0)return string.Empty;
+            return $"\n조준  {selected.Profile.name}  {selected.Health}/{selected.MaxHealth}    {(selected.Directed?"조종":selected.Decision)}";
         }
 
         void InitSettings()
@@ -527,10 +540,10 @@ namespace Boxsand
                 Text(row,name,"bold"); Text(row,action,"minor");
             }
             Key("WASD  /  Shift","이동  /  달리기");
-            Key("Space  /  Q","점프·길게 비행 / 대시");
-            Key("좌클릭","시전 · 누르면 연사");
-            Key("우클릭  /  C","조준 / 앉기·공중 급강하");
-            Key("휠 · 1 – 5  /  E","슬롯 선택  /  직전 슬롯");
+            Key("Space  /  Q","점프·비행 / 구르기·공중 대시");
+            Key("좌클릭 / 우클릭","시전·연사 / 조준");
+            Key("C","앉기·달리며 슬라이딩·급강하");
+            Key("휠 · 1 – 5  /  E","슬롯 선택  /  상호작용");
             Key("F  /  R","수동 발동  /  초기화");
             Key("Tab","능력 공방");
             Key("F1","조작과 설정");

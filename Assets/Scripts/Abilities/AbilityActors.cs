@@ -52,7 +52,8 @@ namespace Boxsand.Magic
                     N(joint.axis.x),N(joint.axis.y),N(joint.axis.z));
             });
             Bind("has_motion",a=>{
-                int id=Index(a,0,1,24);
+                int id=Index(a,0,0,24);
+                if(id==0)return DynValue.NewBoolean(BodyProfile.Human.TryMotion(a[1].String,out int index)&&index>=0);
                 return DynValue.NewBoolean(models[id]!=0&&Plan(models[id]).TryMotion(a[1].String,out _));
             });
             Bind("can_lift",a=>{

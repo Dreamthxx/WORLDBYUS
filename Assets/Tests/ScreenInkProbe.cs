@@ -59,6 +59,7 @@ public sealed partial class MatterProbe
             Check(peak-faint>.035f&&faint>.3f,"critical double pulse at 7 percent");
             v.Heal(93);
         }
+        if(t==124)InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.Space));
         if(t==127){
             Check(!ink.Active,"healing clears warning");
             InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.Q,Key.W));

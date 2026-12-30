@@ -54,7 +54,16 @@ namespace Boxsand
         float wait;
         bool exhausted;
         public EntityStats Stats { get; private set; }
-        public float Health { get; private set; }
+        internal event System.Action LifeChanged;
+        float health;
+        public float Health {
+            get=>health;
+            private set{
+                bool before=Defeated;
+                health=value;
+                if(before!=Defeated)LifeChanged?.Invoke();
+            }
+        }
         public float Stamina { get; private set; }
         public float Flight { get; private set; }
         public bool Defeated=>Health<=0;

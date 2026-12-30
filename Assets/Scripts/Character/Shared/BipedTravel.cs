@@ -126,10 +126,11 @@ namespace Boxsand
             }
         }
 
-        void LedgeClimb()
+        void LedgeClimb(in MotionFrame frame)
         {
             float rise=MotionPath.ClimbHeight(p),advance=MotionPath.ClimbDepth(p);
-            float height=MotionPath.LedgeHeight(human),wall=MotionPath.LedgeDepth(human);
+            bool live=frame.clip==null;
+            float height=live?frame.ledgeHeight:MotionPath.LedgeHeight(human),wall=live?frame.ledgeDepth:MotionPath.LedgeDepth(human);
             float scale=human?1:.62f;
             float hang=1-E(.805f,.995f);
             if(hang==0)return;
@@ -147,7 +148,7 @@ namespace Boxsand
                 Quaternion.Euler(15+40*press-7*coil,21*shift,-17*shift),hang);
             head.localRotation=Quaternion.Slerp(head.localRotation,
                 Quaternion.Euler(-29+16*press,-25*shift,5*shift),hang);
-            var path=new Vector3(0,rise*height,advance*scale);
+            var path=live?frame.climbOffset:new Vector3(0,rise*height,advance*scale);
             for(int s=-1;s<=1;s+=2){
                 bool first=s>0;
                 float reach=first?E(.06f,.215f):E(.225f,.365f);
@@ -178,20 +179,23 @@ namespace Boxsand
             }
         }
 
-        void Travel()
+        void Travel(in MotionFrame frame)
         {
             switch(id){
                 case Fly:{
-                    float turn=Wave(1);
-                    Body(1,11-7*turn,20*turn,-18*turn);
-                    Face(1,-7,15*turn);
-                    Pair(1,.82f,-.19f+.15f*turn,-.39f,55);
+                    // Studio and scripted clips bank through a curve. The live rig follows real steering.
+                    bool live=frame.clip==null;
+                    float turn=live?frame.yaw:Wave(1);
+                    float weight=live?MotionPath.Ease(0,.14f,frame.age):1;
+                    Body(weight,11-7*turn,20*turn,-18*turn);
+                    Face(weight,-7,15*turn);
+                    Pair(weight,.82f,-.19f+.15f*turn,-.39f,55);
                     for(int s=-1;s<=1;s+=2)
-                        Foot(s,leg*new Vector3(.21f*s,.21f+.07f*s*turn,-.28f+.15f*s),1,29);
+                        Foot(s,leg*new Vector3(.21f*s,.21f+.07f*s*turn,-.28f+.15f*s),weight,29);
                     break;
                 }
                 case Swim:FrontCrawl();break;
-                case Climb:LedgeClimb();break;
+                case Climb:LedgeClimb(frame);break;
             }
         }
     }

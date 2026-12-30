@@ -30,7 +30,10 @@ namespace Boxsand
         internal float Settle {get;private set;}
         float phase, lastYaw;
         Vector3 previousSpeed;
-        void OnEnable(){lastYaw=transform.eulerAngles.y;ground=default;}
+        internal HumanView.LiveJoints Joints {get;private set;}
+        PoseTransition transition;
+        void OnEnable(){lastYaw=transform.eulerAngles.y;ground=default;transition?.Reset();}
+        internal void FinishPose(float dt)=>transition.Finish(dt);
 
         internal void ResetPose()
         {
@@ -40,12 +43,48 @@ namespace Boxsand
             left.ResetLeg();right.ResetLeg();
         }
 
+        internal Vector3 CastPoint=>motor.Profile.cast.Resolve(Joints,spell.clip?.action??MotionId.Idle);
+        internal MotionFrame spell;
+        internal bool Swimming=>motor&&(motor.Swimming||spell.clip?.action==MotionId.Swim);
+        internal float RollTuck=>spell.clip?.action==MotionId.Roll?MotionPath.RollTuck(spell.phase):
+            motor&&motor.Rolling?MotionPath.RollTuck(motor.ActionPhase):0;
         void LateUpdate()
         {
             float dt = Time.deltaTime;
             if (dt <= 0 || motor.Suspended) return;
-            Sample(dt,motor.Travel,transform.TransformDirection(motor.LocalVelocity),motor.Grounded,
-                motor.Crouch,motor.Drop,motor.DashActive,motor.BurstDirection,motor.HitLean,motor.CollapseAge,motor.SpellYaw);
+            if(Joints==null){
+                Joints=new HumanView.LiveJoints(transform);
+                transition=new PoseTransition(Joints.bones);
+            }
+            if(motor.CastFrame(out spell)){
+                transition.Begin(spell.clip.action);
+                SampleSpell(spell,motor.SpellYaw+spell.TurnYaw,motor.HitLean);
+                return;
+            }
+            if(motor.ActionPose(out var action,out _))transition.Begin(action);
+            else transition.Begin(motor.CollapseAge>0?MotionId.Death:motor.DashActive?MotionId.Dash:MotionId.Idle);
+            float stance=motor.StanceWeight;
+            bool still=motor.GroundAction||motor.Swimming||motor.Climbing;
+            Sample(dt,still?Vector3.up*motor.Travel.y:motor.Travel,
+                still?default:transform.TransformDirection(motor.LocalVelocity),motor.Grounded,
+                motor.Crouch*stance,motor.Drop*stance,motor.DashActive,motor.BurstDirection,motor.HitLean,motor.CollapseAge,motor.SpellYaw);
+        }
+
+        internal void SampleSpell(in MotionFrame f,float yaw=0,Vector3 hit=default)
+        {
+            var action=f.clip.action;
+            float t=f.time;
+            bool dash=action==MotionId.Dash&&t>=.16f&&t<.305f;
+            float crouch=action==MotionId.Crouch?Mathf.SmoothStep(0,1,Mathf.Min(t,2-t)*3):0;
+            if(motor)crouch=Mathf.Max(crouch,motor.Crouch);
+            var velocity=action is MotionId.Roll or MotionId.Climb or MotionId.Swim?default:
+                Vector3.ProjectOnPlane(f.velocity,Vector3.up);
+            bool ownsAir=action is MotionId.Jump or MotionId.Takeoff or MotionId.Fall or MotionId.Land
+                or MotionId.Launch or MotionId.Swim or MotionId.Fly;
+            bool liveGround=motor&&!ownsAir;
+            if(action==MotionId.Hit)hit+=f.hit*HitReaction.Weight(f.age,.32f);
+            Sample(f.dt,velocity+Vector3.up*(liveGround?motor.Travel.y:f.up),velocity,liveGround?motor.Grounded:f.grounded,
+                crouch,crouch*.45f,dash,dash&&velocity.sqrMagnitude>.01f?velocity.normalized:transform.forward,hit,f.collapse,yaw);
         }
 
         internal void Sample(float dt,Vector3 travel,Vector3 velocity,bool grounded,float crouch,float drop,

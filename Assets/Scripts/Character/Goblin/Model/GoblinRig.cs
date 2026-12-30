@@ -3,13 +3,15 @@ using static UnityEngine.Mathf;
 
 namespace Boxsand
 {
-    internal sealed partial class GoblinRig
+    internal sealed partial class GoblinRig : IRigJoints
     {
         internal readonly Transform root,hips,chest,head,club;
         internal readonly Transform[] ears=new Transform[2],arms=new Transform[2],
             wrists=new Transform[2],hands=new Transform[2],legs=new Transform[2],
             knees=new Transform[2],feet=new Transform[2];
         readonly Transform knot;
+        internal readonly PoseTransition transition;
+        Transform IRigJoints.At(RigSocket socket)=>At(socket);
         internal Transform At(RigSocket socket)=>socket switch{
             RigSocket.LeftShoulder=>arms[0],RigSocket.RightShoulder=>arms[1],
             RigSocket.LeftElbow=>wrists[0],RigSocket.RightElbow=>wrists[1],
@@ -38,7 +40,8 @@ namespace Boxsand
         }
         static Vector3 V(float x,float y,float z)=>new Vector3(x,y,z);
         static Quaternion Turn(float x,float y=0,float z=0)=>Quaternion.Euler(x,y,z);
-        internal Vector3 Tip=>club.TransformPoint(0,role switch {
+        internal Vector3 Tip=>club.TransformPoint(TipOffset(role));
+        internal static Vector3 TipOffset(GoblinRole role)=>new(0,role switch {
             GoblinRole.Scout=>.39f,GoblinRole.Shield=>1.03f,GoblinRole.Slinger=>.49f,
             GoblinRole.Chief=>.76f,GoblinRole.Shaman=>.83f,_=>.55f
         },0);
@@ -50,6 +53,7 @@ namespace Boxsand
             root=actor;this.role=role;
             var skin=actor.GetComponent<SkinnedMeshRenderer>();
             var bones=skin.bones;
+            transition=new PoseTransition(bones);
             // Same order as GoblinBuilder.Build and the mesh bind poses.
             hips=bones[0];chest=bones[1];head=bones[2];knot=bones[3];
             for(int i=0;i<2;i++){

@@ -22,7 +22,7 @@ namespace Boxsand
         Transform actor;
         Vector3 previous, flow;
         Vector3 gust, gustSide;
-        float gustTime;
+        float gustTime,swimWeight;
         bool wasDown;
         internal bool Fluttering=>gustTime>0;
         internal void Flutter(Vector3 stroke,Vector3 point)
@@ -56,7 +56,7 @@ namespace Boxsand
 
         internal void ResetCloth(Vector3[] source)
         {
-            flow=default;gustTime=0;wasDown=false;step=1f/90;
+            flow=default;gustTime=swimWeight=0;wasDown=false;step=1f/90;
             for (int i=0;i<Count;i++)
             {
                 rest[i]=source[i];
@@ -69,7 +69,7 @@ namespace Boxsand
 
         void OnDestroy() { if (cloth) Destroy(cloth); }
 
-        void LateUpdate()=>Sample(Time.deltaTime,Time.time);
+        void LateUpdate()=>Sample(Time.deltaTime,Time.time,gait.RollTuck,gait.Swimming);
 
         internal void Sample(float dt,float time,float tuck=0,bool swimming=false)
         {
@@ -78,6 +78,8 @@ namespace Boxsand
             previous=actor.position;
             bool warp=delta.sqrMagnitude>4||wasDown&&gait.Buckle==0;
             wasDown=gait.Buckle>0;
+            swimWeight=warp||time==0?(swimming?1:0):Mathf.MoveTowards(swimWeight,swimming?1:0,dt*5.5f);
+            float water=Mathf.SmoothStep(0,1,swimWeight);
             gustTime=warp?0:Mathf.Max(0,gustTime-dt);
             float push=gustTime*(1-Mathf.Exp(-(.24f-gustTime)*48));
             flow=Vector3.Lerp(flow,warp?Vector3.zero:Vector3.ClampMagnitude(delta/dt,12),1-Mathf.Exp(-dt*13));
@@ -111,11 +113,11 @@ namespace Boxsand
                     float near=Mathf.Clamp(.83f+Vector3.Dot(r,gustSide),.48f,1);
                     goal+=gust*(push*near*t*t*2.15f);
                 }
-                if(swimming){
+                if(water>0){
                     // The collar rolls with the shoulders while the hem trails the hips.
                     float drag=Mathf.SmoothStep(0,1,t*1.7f);
                     var trail=new Vector3(r.x*.91f,body.m13-r.z*.54f+.046f*ripple,r.y-.13f*t);
-                    goal=Vector3.Lerp(body.MultiplyPoint3x4(r),trail,drag);
+                    goal=Vector3.Lerp(goal,Vector3.Lerp(body.MultiplyPoint3x4(r),trail,drag),water);
                 }
                 target[i]=goal;
                 if (i<Fixed || warp || swimming&&time==0) pos[i]=last[i]=goal;

@@ -291,9 +291,12 @@ public sealed partial class MatterProbe
         if(elapsed==10){
             duelHud.CheckResourceDetails(true,Check);
             Check(walker.Sprinting&&walker.Vitals.Stamina is >94 and <98,"keyboard sprint drains stamina");
-            InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.Q));
+            InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.Space));
         }
         if(elapsed==12){
+            InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.Q,Key.Space));
+        }
+        if(elapsed==14){
             Check(walker.DashActive&&walker.Vitals.Stamina is >70 and <74,"Q spends one dash cost");
             InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.Space,Key.F3));
         }

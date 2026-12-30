@@ -39,7 +39,7 @@ namespace Boxsand
                     }
                     break;
                 case Slide:{
-                    float low=W(0,.18f,.64f,.97f);
+                    float low=E(0,.18f)*(1-MotionPath.SlideRecovery(p));
                     Body(low,-34,23,8,.53f,0,-.1f);
                     Foot(-1,leg*new Vector3(-.22f,.135f,.68f),low,-24);
                     Foot(1,leg*new Vector3(.3f,.15f,-.27f),low);

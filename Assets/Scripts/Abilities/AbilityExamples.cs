@@ -2,6 +2,8 @@ namespace Boxsand.Magic
 {
     internal static partial class AbilityExamples
     {
+        internal static SpellRecipe SustainedBeam()=>Make("빛줄기","좌클릭을 누르는 동안 조준점을 따라 빛줄기를 유지합니다. 최대 8초.","active",
+            "function on_cast() channel_beam(0.19,'Sun',8) end",Aspect.Sun);
         internal const string Seed=@"function on_cast()
   local x,y,z=origin()
   local dx,dy,dz=forward()

@@ -15,6 +15,7 @@ namespace Boxsand
         void ResetMorale()
         {
             EndRally();
+            dangerUntil=avoidUntil=0;rival=null;
             Retreating=false;
             Morale=60;
         }
@@ -27,7 +28,7 @@ namespace Boxsand
             };
             if(Health*3<=MaxHealth)courage-=16;
             if(now<ralliedUntil)courage+=20;
-            if(Sees){
+            if(Sees&&!rival){
                 if(player.Vitals.Health<=player.Vitals.Stats.maxHealth*.3f)courage+=12;
                 if(Dot(player.Travel,Flat(goal-Here).normalized)>3)courage+=10;
             }

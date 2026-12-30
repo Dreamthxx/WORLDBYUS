@@ -10,6 +10,20 @@ namespace Boxsand.Magic
         float age, width, span;
         bool beam, strike;
 
+        // Reserved, disabled component for a continuous beam. No flash lifetime or emitter restart.
+        internal void Sustain(Vector3 from,Vector3 to,Aspect style,float width)
+        {
+            transform.position=from;
+            line.transform.rotation=Quaternion.identity;
+            line.transform.localScale=Vector3.one;
+            line.loop=false;line.numCapVertices=5;
+            line.positionCount=2;
+            line.SetPosition(0,Vector3.zero);
+            line.SetPosition(1,to-from);
+            line.startColor=line.endColor=SpellVisual.Tint(style);
+            line.widthMultiplier=width;
+        }
+
         public void Play(Vector3 at, Vector3 end, Aspect style, float size, bool laser)
         {
             transform.position = at;

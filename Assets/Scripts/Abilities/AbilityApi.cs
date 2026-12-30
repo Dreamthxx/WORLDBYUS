@@ -12,6 +12,23 @@ namespace Boxsand.Magic
         }
         void Register()
         {
+            Bind("cast_motion",a=>{
+                if(a.Count is <1 or >2||a[0].Type!=DataType.String||
+                    !BodyProfile.Human.TryMotion(a[0].String,out int index)||index<0)
+                    throw Fault("시전자 모션은 인간 모델의 M 번호 또는 이름을 사용하세요");
+                var clip=BodyProfile.Human.Clip(index);
+                float speed=Num(a,1,.25f,3,1);
+                return Submit(new AbilityCommand{op=Op.CastMotion,count=index,speed=speed,
+                    duration=Mathf.Min(Lifetime-age,clip.frames/(30f*speed))});
+            });
+            Bind("channel_beam",a=>{
+                if(!inCast||recipe.mode!="active"||beamLimit>0||a.Count is <2 or >3)
+                    throw Fault("active의 on_cast에서 channel_beam(폭,속성[,최대초])을 한 번만 호출하세요");
+                beamLimit=Num(a,2,BeamPeriod,Lifetime,Lifetime);
+                tick=beamLimit;
+                return Submit(new AbilityCommand{op=Op.ChannelBeam,at=origin,direction=forward,
+                    radius=Num(a,0,.03f,1),aspect=Kind<Aspect>(a,1),duration=beamLimit});
+            });
             Bind("mobile_target",a=>{
                 work+=5;
                 int h=world.Target(this,Point(a),Num(a,3,.1f,60),a.Count>4?Index(a,4,1,16):1,true);
@@ -43,7 +60,12 @@ namespace Boxsand.Magic
             Bind("origin",a=>Triple(origin)); Bind("aim",a=>Triple(world.Aim-offset));
             Bind("player",a=>Triple(world.Player-offset)); Bind("forward",a=>Triple(age==0?forward:Heading(world.Muzzle)));
             Bind("initial_forward",a=>Triple(forward));
-            Bind("muzzle",a=>Triple(age==0?origin:world.Muzzle-offset));
+            Bind("muzzle",a=>{
+                if(a.Count>1)throw Fault("muzzle([캐릭터 ID])");
+                if(a.Count==0||Index(a,0,0,24)==0)return Triple(age==0?origin:world.Muzzle-offset);
+                int id=ActorModel(a);
+                return world.ModelMuzzle(this,id) is Vector3 p?Triple(p-offset):DynValue.Nil;
+            });
             Bind("aim_from",a=>Triple(Heading(Point(a))));
             Bind("health",a=>N(world.Health)); Bind("now",a=>N(age)); Bind("charge",a=>N(charge));
             Bind("normalize",a=>Triple(Vec(a,0).normalized));Bind("random",a=>N((float)random.NextDouble()));

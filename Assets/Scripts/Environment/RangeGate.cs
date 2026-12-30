@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Boxsand.Magic;
 using UnityEngine;
 
@@ -24,10 +25,13 @@ namespace Boxsand.Environment
         [SerializeField] GoblinStats goblin=new();
         GoblinRoster practice;
         WolfRoster den;
+        GrazerRoster meadow;
+        internal GrazerRoster Grazers=>Exploring?expedition.grazers:meadow;
+        readonly List<(EntityMotor actor,float distanceSq)> nearby=new(20);
         internal WolfRoster Wolves=>Exploring?expedition.wolves:den;
-        internal int EnemiesAlive=>Goblins.Alive+Wolves.Alive;
+        internal int EnemiesAlive=>Goblins.Alive+Wolves.Alive+Grazers.Alive;
         internal GoblinRoster Goblins=>Exploring?expedition.goblins:practice;
-        internal bool Practicing=>!Exploring&&(practice.Count>0||den.Count>0);
+        internal bool Practicing=>!Exploring&&(practice.Count>0||den.Count>0||meadow.Count>0);
 
 #if UNITY_EDITOR
         // The motion regression uses one actor and a fixed starting mark.
@@ -40,15 +44,18 @@ namespace Boxsand.Environment
                 if(Vector3.ProjectOnPlane(mark-caster.Motor.transform.position,Vector3.up).sqrMagnitude<12)mark.z=-4.4f;
                 practice.Solo(mark);
             }
-            if(observe){practice.ObserveNearest(out _);practice.RestartPractice();}
+            if(observe){
+                if(Opponent.Health>0)Opponent.TogglePatrol();
+                practice.RestartPractice();
+            }
         }
 #endif
         int dismissedFrame=-1;
         internal void Dismiss()
         {
-            if(practice==null||practice.Count==0&&den.Count==0)return;
+            if(practice==null||practice.Count==0&&den.Count==0&&meadow.Count==0)return;
             dismissedFrame=Time.frameCount;
-            practice.Clear();den.Clear();
+            practice.Clear();den.Clear();meadow.Clear();
             caster.Motor.Dueling=false;
             caster.Motor.ResetPractice();
             world.Effects.ClearImpacts();
@@ -56,22 +63,44 @@ namespace Boxsand.Environment
         }
         void LateUpdate()
         {
-            if(!Exploring){practice.CleanPractice();den.CleanPractice();}
+            if(!Exploring){practice.CleanPractice();den.CleanPractice();meadow.CleanPractice();}
             Goblins.Reveal();
         }
         internal void Summon(Ray aim,bool watch,bool mixed=true,bool leaders=false)
         {
-            Notify(Goblins.Summon(aim,watch,mixed,leaders));
+            if(CanSummon(leaders?5:3))Notify(Goblins.Summon(aim,watch,mixed,leaders));
         }
-        internal void SummonWolves(Ray aim,bool watch)=>Notify(Wolves.Summon(aim,watch));
+        // R restores the dead, so reserve room for the entire practice roster.
+        bool CanSummon(int size)
+        {
+            if(Exploring||practice.Reserved+den.Count*3+meadow.Count*2+size<=18)return true;
+            Notify("연습장은 최대 18마리까지 소환할 수 있습니다");
+            return false;
+        }
+        internal void SummonWolves(Ray aim,bool watch)
+        {
+            if(CanSummon(3))Notify(Wolves.Summon(aim,watch));
+        }
+        internal void SummonGrazers(Ray aim,bool rabbit,bool watch)
+        {
+            if(CanSummon(2))Notify(Grazers.Summon(aim,rabbit,watch));
+        }
         internal void TogglePatrol()
         {
-            var wolf=Wolves.Nearest(out float distance);
-            if(!Goblins.ObserveNearest(out bool observing,distance)){
-                if(wolf==null){Notify("주변에 살아 있는 무리가 없습니다");return;}
-                observing=WolfRoster.Toggle(wolf);
+            var player=caster.Motor;
+            player.Neighbors.Query(player.transform.position,30,nearby,player);
+            EnemyMotor nearest=null;
+            float best=30*30;
+            foreach(var (actor,d) in nearby){
+                // Preserve goblin priority on ties and the wolf's strict distance limit.
+                if(actor is not EnemyMotor candidate||d>best)continue;
+                if(d==best&&candidate is not GoblinAgent)continue;
+                nearest=candidate;best=d;
             }
-            Notify(observing?"가까운 무리 관찰 시작":"가까운 무리 전투 전환");
+            nearby.Clear();
+            if(!nearest){Notify("주변에 살아 있는 무리가 없습니다");return;}
+            bool observing=nearest.TogglePatrol();
+            Notify(observing?"가까운 무리 관찰 시작":nearest is HerbivoreAgent?"가까운 무리 경계 재개":"가까운 무리 전투 전환");
         }
         void Notify(string message)
         {
@@ -138,8 +167,24 @@ namespace Boxsand.Environment
             announcement=Time.time+1.55f;
         }
 
+        readonly List<(EntityMotor actor,float distanceSq)> witnesses=new(20);
+        internal void Signal(Vector3 at,float range,bool fire=false)
+        {
+            var hero=caster.Motor;
+            // Hearing modifiers reach 2x. The grid records feet, not ear height.
+            float radius=fire?range:range*2+2;
+            hero.Neighbors.Query(at,Mathf.Min(ActiveIndex<EntityMotor>.MaxRadius,radius),witnesses,hero);
+            foreach(var (actor,_) in witnesses)if(actor is EnemyMotor enemy){
+                if(fire)enemy.SeeFire(at);
+                else enemy.Hear(at,range);
+            }
+            witnesses.Clear();
+        }
+        void HearCast(Vector3 at)=>Signal(at,13);
+        void HearDash()=>Signal(caster.Motor.transform.position,9*caster.Motor.Factor("noise"));
         void OnContact(Vector3 at,Vector3 forward,Inscription node)
         {
+            if(node.aspect==Aspect.Fire)Signal(at,4+(node.rune==Rune.Blast?node.Radius:0),true);
             if(Exploring){expedition.matter.Contact(at,forward,node);return;}
             bool create=node.rune is Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter;
             if(!Inside)
@@ -222,8 +267,11 @@ namespace Boxsand.Environment
 
         void Start()
         {
+            caster.Motor.Dashed+=HearDash;
             practice=new GoblinRoster(caster,world,orbit,goblin);
             den=new WolfRoster(caster.Motor,world);
+            meadow=new GrazerRoster(caster.Motor,world);
+            caster.Motor.Gate=this;
             terrain.BindAudio(world.Effects,caster.Motor.transform,orbit.transform);
         }
 
@@ -232,6 +280,8 @@ namespace Boxsand.Environment
             world.sampleAt=at=>Exploring?expedition.matter.SampleAt(at):Inside?terrain.Surface.SampleAt(at):null;
             world.Sense=Sense;
             world.Contact+=OnContact;
+            world.CastSound+=HearCast;
+            if(practice!=null)caster.Motor.Dashed+=HearDash;
             world.Exploded+=OnExplosion;
             world.Cleared+=Restore;
         }
@@ -240,6 +290,8 @@ namespace Boxsand.Environment
             Dismiss();
             world.sampleAt=null;world.Sense=null;
             world.Contact-=OnContact;
+            world.CastSound-=HearCast;
+            if(caster.Motor)caster.Motor.Dashed-=HearDash;
             world.Exploded-=OnExplosion;
             world.Cleared-=Restore;
         }
@@ -249,8 +301,13 @@ namespace Boxsand.Environment
             point=at;
             return Inside && terrain.Surface.Sense(at,radius,n,out point);
         }
+        internal float WaterDepth(Vector3 foot)=>Exploring?expedition.matter.WaterDepth(foot):
+            Inside?terrain.Surface.WaterDepth(foot):0;
+        internal void WaterStep(Vector3 at){if(Exploring)expedition.matter.StepInWater(at);}
         void OnExplosion(Vector3 at,float radius,Aspect aspect)
         {
+            Signal(at,15+radius);
+            caster.Motor.Blast(at,radius);
             if(Exploring){
                 expedition.matter.Blast(at,radius,aspect);
                 if((caster.Motor.transform.position-at).sqrMagnitude<225)orbit.Impact(.45f);
@@ -266,7 +323,7 @@ namespace Boxsand.Environment
         {
             if(Exploring)return;
             caster.Motor.ResetPractice();
-            practice.RestartPractice();den.RestartPractice();
+            practice.RestartPractice();den.RestartPractice();meadow.RestartPractice();
             if(!Inside)return;
             terrain.ResetGround();
             announcement=nextShock=0;
@@ -279,12 +336,18 @@ namespace Boxsand.Environment
             orbit.ResetView();
         }
 
+        bool interact;
+        internal void Interact()=>interact=true;
+        static bool InReach(Vector3 p)=>Mathf.Abs(p.x)<1.98f&&Mathf.Abs(p.z)<2.5f&&p.y<3.85f;
+
         void Update()
         {
+            bool use=interact;
+            interact=false;
             if(caster.Motor.Suspended || caster.Motor.Vitals.Defeated || Time.deltaTime<=0||dismissedFrame==Time.frameCount)return;
             if(Exploring){Hint=expedition.Status;return;}
             Vector3 p=transform.InverseTransformPoint(caster.Motor.transform.position);
-            if(Mathf.Abs(p.x)<1.98f && Mathf.Abs(p.z)<.82f && p.y<3.85f)
+            if(InReach(p)&&(Mathf.Abs(p.z)<.82f||use))
             {
                 Dismiss();
                 bool enter=!Inside;
@@ -319,9 +382,9 @@ namespace Boxsand.Environment
                     orbit.Impact(.36f);
                 }
             }
-            Hint=Mathf.Abs(p.x)<4.8f && Mathf.Abs(p.z)<5 ?
+            Hint=InReach(p)?"E   관문 통과":Mathf.Abs(p.x)<4.8f && Mathf.Abs(p.z)<5 ?
                 (Inside ? "관문 통과   /   표적 연습장으로 복귀" : "관문 통과   /   월드 상호작용 연습장") :
-                motor.Shocked ? "감전   ·   이동 둔화 / 대시 불가" :
+                motor.Shocked ? "감전   ·   이동 둔화 / 회피 불가" :
                 motor.OnIce ? "빙판   ·   미끄러짐" : Time.time<announcement ? status : null;
         }
     }

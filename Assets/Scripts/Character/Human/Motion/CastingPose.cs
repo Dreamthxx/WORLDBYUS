@@ -18,9 +18,26 @@ namespace Boxsand
         void LateUpdate()
         {
             if (Time.deltaTime <= 0 || motor.Suspended) return;
+            var joints=gait.Joints;
+            if(joints==null)return;
+            joints.At(RigSocket.LeftHand).localRotation=Quaternion.identity;
+            var spell=gait.spell;
+            if(spell.clip!=null){
+                var id=spell.clip.action;
+                var hit=id==MotionId.Hit?spell.hit*HitReaction.Weight(spell.age,.32f):motor.HitLean;
+                Sample(Time.deltaTime,Time.time,10,id==MotionId.Aim,
+                    id==MotionId.Look?Quaternion.Euler(spell.pitch,spell.yaw,0)*Vector3.forward:
+                    motor.transform.InverseTransformDirection(caster.AimDirection),id==MotionId.Death,motor.SpellYaw+spell.TurnYaw,hit);
+                BipedPose.Apply(joints,gait.transform,BodyProfile.Human,id,spell);
+                gait.FinishPose(Time.deltaTime);
+                return;
+            }
             Sample(Time.deltaTime,Time.time,caster.ShotAge,motor.Aiming,
                 motor.transform.InverseTransformDirection(caster.AimDirection),
                 motor.Vitals.Defeated||motor.Piloting||motor.Linked,motor.SpellYaw,motor.HitLean);
+            if(motor.ActionPose(out var action,out var phase))
+                BipedPose.Apply(joints,gait.transform,BodyProfile.Human,action,motor.LiveFrame(phase,gait.Turn));
+            gait.FinishPose(Time.deltaTime);
         }
 
         internal void ResetPose(){ready=cast=recoil=0;spine=default;gaze=default;}

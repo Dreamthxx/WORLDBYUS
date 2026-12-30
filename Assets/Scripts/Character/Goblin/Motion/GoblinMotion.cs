@@ -36,6 +36,7 @@ namespace Boxsand
 
         internal void ResetPose(float phase=0)
         {
+            transition.Reset();
             stride=motion=earTilt=resolve=guard=lastFall=fallStart=lastSlump=slumpStart=0; breathe=phase;facing=forward;
             attention=default;ground=default;leftPlant=rightPlant=default;
             previousYaw=root.eulerAngles.y;

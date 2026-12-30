@@ -18,6 +18,7 @@ namespace Boxsand
         WorldSlot removing,loading;
         int loadFrame;
         internal bool HasGate=>gate;
+        internal void Interact(){if(gate)gate.Interact();}
         void InitWorlds()
         {
             library=new WorldLibrary(Application.persistentDataPath);

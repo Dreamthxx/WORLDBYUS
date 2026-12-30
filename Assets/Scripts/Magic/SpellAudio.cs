@@ -8,7 +8,7 @@ namespace Boxsand.Magic
     // clip creation or collection growth in Render. Pitch follows the device rate.
     internal sealed class SpellAudio
     {
-        internal enum Cue { Cast, Stone, Strike, Dash, Count }
+        internal enum Cue { Cast, Stone, Strike, Dash, Boot, Paw, Hoof, Hop, Roll, Slide, Snarl, Snap, Grunt, Yelp, Rustle, Count }
         struct Request
         {
             public float gain, pan;
@@ -20,22 +20,42 @@ namespace Boxsand.Magic
         }
         const int Variants=3;
         // Each lane has enough slots to outlive its longest clip at the minimum trigger spacing.
-        static readonly int[] Bounds={0,14,23,34,43};
+        static readonly int[] GapMs={55,64,58,80, 80,76,87,118, 410,340,310,108,260,210,195};
+        readonly int[] bounds=new int[(int)Cue.Count+1];
         readonly float[][] clips=new float[(int)Cue.Count*Variants][];
         // One mailbox per cue keeps bursts of contact sounds from starving hits.
         const int QueueSize=16;
         readonly Request[] queue=new Request[QueueSize*(int)Cue.Count];
         readonly int[] writer=new int[(int)Cue.Count], reader=new int[(int)Cue.Count];
         readonly Request[] pending=new Request[(int)Cue.Count];
-        readonly Voice[] voices=new Voice[Bounds[^1]];
+        readonly Voice[] voices;
         readonly int[] cooldown=new int[(int)Cue.Count];
         readonly int[] variations=new int[(int)Cue.Count];
-        static readonly int[] GapMs={55,64,58,80};
         readonly int rate;
         readonly float step, slew;
         float pressure;
         float level;
         internal volatile float Gain=1;
+        internal volatile float Beam;
+        float hum;
+        double phase;
+        // A single phase-continuous electrical buzz with short attack and release ramps.
+        void AddBeam(float[] data,int channels)
+        {
+            float target=Beam;
+            if(target==0&&hum==0)return;
+            double step=2*Math.PI*137/rate;
+            for(int i=0;i<data.Length;i+=channels){
+                hum+=(target-hum)*slew;
+                if(target==0&&hum<.00001f){hum=0;break;}
+                phase+=step;
+                if(phase>=2*Math.PI)phase-=2*Math.PI;
+                float s=(float)(Math.Sin(phase)*.34+Math.Sin(phase*2+.65*Math.Sin(phase))*.46+
+                    Math.Sin(phase*5)*.12)*hum;
+                data[i]+=s;
+                if(channels>1)data[i+1]+=s;
+            }
+        }
         internal readonly WorldMix World;
         readonly SpellLayerMix layers;
         internal readonly CastAudio Spells;
@@ -50,6 +70,7 @@ namespace Boxsand.Magic
             slew=1f/(rate*.012f);
             for(Cue c=0;c<Cue.Count;c++)
             {
+                int longest=0;
                 for(int k=0;k<Variants;k++)
                 {
                     var clip=Resources.Load<AudioClip>("BoxsandAudio/"+c+k);
@@ -58,13 +79,18 @@ namespace Boxsand.Magic
                     var data=new float[clip.samples];
                     if(!clip.GetData(data,0))throw new InvalidOperationException("Unreadable sample: "+clip.name);
                     clips[(int)c*Variants+k]=data;
+                    longest=Math.Max(longest,data.Length);
                     Resources.UnloadAsset(clip);
                 }
+                int i=(int)c;
+                bounds[i+1]=bounds[i]+(int)Math.Ceiling(longest/(48*.982*GapMs[i]));
             }
+            voices=new Voice[bounds[^1]];
         }
 
         internal void Post(Cue cue,float strength,float pan=0)
         {
+            if(strength<=0)return;
             int lane=(int)cue;
             int next=(writer[lane]+1)%QueueSize;
             if(next==Volatile.Read(ref reader[lane]))return;
@@ -92,7 +118,7 @@ namespace Boxsand.Magic
                 var request=pending[i];
                 pending[i]=default;
                 cooldown[i]=rate*GapMs[i]/1000;
-                int first=Bounds[i],last=Bounds[i+1];
+                int first=bounds[i],last=bounds[i+1];
                 int count=0,free=-1;
                 for(int j=first;j<last;j++)
                 {
@@ -142,6 +168,7 @@ namespace Boxsand.Magic
                     if(channels>1)data[k+1]+=sample*voice.right;
                 }
             }
+            AddBeam(data,channels);
             layers.Add(data,channels);
             World.Add(data,channels,pressure+layers.Pressure);
             float target=Gain;

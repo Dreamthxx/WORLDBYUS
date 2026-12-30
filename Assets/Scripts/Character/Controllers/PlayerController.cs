@@ -30,6 +30,7 @@ namespace Boxsand
                 direction=yaw*new Vector3(axes.x,0,axes.y),forward=yaw*Vector3.forward,
                 jump=jump&&jump.action.WasPressedThisFrame(),held=JumpHeld,sprint=SprintHeld,
                 crouch=Keyboard.current?.cKey.isPressed==true,
+                slide=Keyboard.current?.cKey.wasPressedThisFrame==true,
                 dash=Keyboard.current?.qKey.wasPressedThisFrame==true||Gamepad.current?.buttonEast.wasPressedThisFrame==true
             };
         }

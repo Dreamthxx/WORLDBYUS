@@ -11,9 +11,16 @@ namespace Boxsand
     internal sealed class WolfPack
     {
         internal readonly WolfMember[] members=new WolfMember[3];
+        internal int rosterIndex;
         internal bool watching;
-        internal float nextAttack,memory;
-        internal Vector3 mark,axis;
+        internal PackSight sight;
+        internal Habitats.Den den;
+        internal EnemyMotor prey;
+        internal float huntAfter;
+        internal float memory;
+        internal Vector3 mark,witness;
+        internal float holdUntil;
+        internal bool Knows(Vector3 point,float now)=>now<memory&&(point-witness).sqrMagnitude<=144;
         internal WolfPack()
         {
             for(int i=0;i<3;i++)members[i]=new WolfMember{pack=this,slot=i};
@@ -41,9 +48,10 @@ namespace Boxsand
         const int Limit=6,Format=0x574C4601;
         readonly List<WolfPack> packs=new();
         readonly List<WolfAgent> active=new(Limit);
-        readonly Dictionary<Vector3Int,List<WolfMember>> sleeping=new();
-        readonly HashSet<Vector2Int> explored=new();
-        readonly Dictionary<Vector2Int,Vector3> sites=new();
+        internal readonly DormantIndex<WolfMember> sleeping;
+        const float SleepDistance=DormantIndex<WolfMember>.SleepRadius;
+        internal readonly HashSet<Vector2Int> legacySites=new();
+        internal IReadOnlyList<WolfPack> Packs=>packs;
         readonly HumanMotor player;
         readonly SpellWorld world;
         readonly Expedition expedition;
@@ -51,6 +59,7 @@ namespace Boxsand
         Vector3 Origin=>expedition?(Vector3)expedition.store.anchor*Grid.Step:zero;
         internal IReadOnlyList<WolfAgent> Active=>active;
         internal int Count=>packs.Count;
+        internal bool HasRoom(int count)=>active.Count+count<=Limit;
         internal int Alive{
             get{
                 int n=0;
@@ -61,19 +70,13 @@ namespace Boxsand
         internal WolfRoster(HumanMotor player,SpellWorld world,Expedition expedition=null)
         {
             this.player=player;this.world=world;this.expedition=expedition;
+            sleeping=new(Limit,Ready,Activate);
         }
         void Activate(WolfMember m)
         {
             m.actor=new GameObject("Wolf • "+(m.slot+1)).AddComponent<WolfAgent>();
             m.actor.Setup(player,world,m,Origin);
             active.Add(m.actor);
-        }
-        static Vector3Int Bucket(Vector3 point)=>Vector3Int.FloorToInt(point/32);
-        void Sleep(WolfMember m)
-        {
-            var cell=Bucket(m.position);
-            if(!sleeping.TryGetValue(cell,out var list))sleeping.Add(cell,list=new());
-            list.Add(m);
         }
         void Release(int i,bool save)
         {
@@ -84,16 +87,21 @@ namespace Boxsand
             Object.Destroy(actor.gameObject);
             active.RemoveAt(i);
             m.actor=null;
-            if(save&&m.hp>0)Sleep(m);
+            if(save&&m.hp>0)sleeping.Add(m,m.position);
             if(save&&!System.Array.Exists(m.pack.members,x=>x.actor)){
-                m.pack.memory=0;
-                if(System.Array.TrueForAll(m.pack.members,x=>x.hp<=0))packs.Remove(m.pack);
+                m.pack.memory=0;m.pack.prey=null;m.pack.sight.Clear();
+                if(System.Array.TrueForAll(m.pack.members,x=>x.hp<=0)){
+                    int slot=m.pack.rosterIndex;
+                    packs[slot]=packs[^1];
+                    packs[slot].rosterIndex=slot;
+                    packs.RemoveAt(packs.Count-1);
+                }
             }
         }
         internal void Clear()
         {
             while(active.Count>0)Release(active.Count-1,false);
-            packs.Clear();sleeping.Clear();explored.Clear();sites.Clear();
+            packs.Clear();sleeping.Clear();legacySites.Clear();scanAt=0;
         }
         internal void CleanPractice()
         {
@@ -103,30 +111,13 @@ namespace Boxsand
         {
             while(active.Count>0)Release(active.Count-1,false);
             foreach(var pack in packs){
-                pack.memory=pack.nextAttack=0;
+                pack.prey=null;pack.memory=pack.holdUntil=pack.huntAfter=0;pack.sight.Clear();
                 foreach(var m in pack.members){
                     m.hp=WolfAgent.Life;m.position=m.home;m.yaw=m.initialYaw;
                     Activate(m);
                 }
             }
         }
-        internal WolfPack Nearest(out float distance)
-        {
-            WolfPack nearest=null;
-            distance=30*30;
-            foreach(var a in active){
-                var d=(a.transform.position-player.transform.position).sqrMagnitude;
-                if(a.Health>0&&d<distance){nearest=a.Member.pack;distance=d;}
-            }
-            return nearest;
-        }
-        internal static bool Toggle(WolfPack pack)
-        {
-            pack.watching=!pack.watching;pack.memory=0;
-            foreach(var m in pack.members)if(m.actor)m.actor.OnControlChanged(m.actor.Directed);
-            return pack.watching;
-        }
-
         bool Ready(Vector3 p)=>!expedition||expedition.stream.Ready(p)&&expedition.stream.Ready(p+up)&&expedition.stream.Ready(p+down*.6f);
         bool Footing(Vector3 p,out Vector3 feet)
         {
@@ -136,22 +127,20 @@ namespace Boxsand
             feet=floor.point+up*.055f;
             if(!Ready(feet)||!expedition&&ProjectOnPlane(feet,up).sqrMagnitude>12.6f*12.6f||
                 (feet-player.transform.position).sqrMagnitude<2.56f)return false;
-            if(expedition){
-                var store=expedition.store;
-                var v=store.Get(store.At(feet+up*.2f));
-                if(v.Fluid||v.flame>0)return false;
-            }
+            if(expedition&&!expedition.SafeGround(feet,1f))return false;
             return !Physics.CheckCapsule(feet+up*.42f,feet+up*.68f,.36f,world.SpellMask|(1<<6),QueryTriggerInteraction.Ignore);
         }
-        bool Place(Vector3 center,Vector3 forward,bool watching)
+        bool Place(Vector3 center,Vector3 forward,bool watching,bool natural=false)
         {
             if(!Footing(center,out var a))return false;
             Vector3 b=zero,c=zero;
             for(int i=0;i<5;i++){
-                var offset=Quaternion.AngleAxis(i*36,up)*Cross(up,forward)*1.85f;
-                if(!Footing(a+offset,out b)||!Footing(a-offset,out c)||
+                var side=Quaternion.AngleAxis(i*36,up)*Cross(up,forward);
+                var along=Cross(side,up);
+                if(!Footing(a+side*1.85f+along*.95f,out b)||!Footing(a-side*1.6f+along*.32f,out c)||
                     Physics.Linecast(b+up*.6f,c+up*.6f,1,QueryTriggerInteraction.Ignore))continue;
-                var pack=new WolfPack{watching=watching};
+                if(natural&&(!expedition.Hidden(a,1.2f)||!expedition.Hidden(b,1.2f)||!expedition.Hidden(c,1.2f)))continue;
+                var pack=new WolfPack{rosterIndex=packs.Count,watching=watching};
                 packs.Add(pack);
                 foreach(var m in pack.members){
                     m.position=m.home=(m.slot==0?a:m.slot==1?b:c)+Origin;
@@ -166,7 +155,7 @@ namespace Boxsand
         internal string Summon(Ray ray,bool watching)
         {
             if(!expedition)packs.RemoveAll(p=>System.Array.TrueForAll(p.members,m=>!m.actor&&m.hp==0));
-            if((expedition?active.Count:packs.Count*3)+3>Limit)return "주변 늑대 소환 한도에 도달했습니다";
+            if((expedition?active.Count:packs.Count*3)+3>Limit||expedition&&expedition.FreeSlots<3)return "주변 늑대 소환 한도에 도달했습니다";
             if(player.WaitingForGround||!Physics.Raycast(ray,out var hit,30,world.SpellMask,QueryTriggerInteraction.Ignore)
                 ||hit.collider.gameObject.layer==4)return "가까운 마른 지면을 조준하세요";
             var dir=ProjectOnPlane(ray.direction,up).normalized;
@@ -174,67 +163,21 @@ namespace Boxsand
             return watching?"늑대 순찰 관찰 시작":"늑대 세 마리 소환";
         }
 
-        // Each 64 m surface square has one seeded den. Only attempt placement
-        // at loaded sites outside the immediate combat radius, once per den.
-        internal static Vector3 DenPoint(Geology map,int x,int z)
+        internal WolfPack Settle(Vector3 point,float yaw)
         {
-            for(int i=0;i<6;i++){
-                int seed=map.Seed+923+i*2;
-                var spot=new Vector3(x*64+32+20*Geology.Hash(x,z,seed),0,z*64+32+20*Geology.Hash(x,z,seed+1));
-                var at=Grid.Cell(spot);
-                var surface=map.Layer(map.Landscape(at.x,at.z),0);
-                if(surface.floor<MeadowBasin.Lake+.55f||surface.meadow.rift<3||surface.meadow.trunkRadius>0)continue;
-                spot.y=surface.floor;
-                return spot;
-            }
-            return zero;
-        }
-        void Discover(Vector3 absolute)
-        {
-            if(active.Count>Limit-3||DepthBands.At(absolute.y)!=DepthZone.Surface)return;
-            var map=expedition.store.map;
-            int ix=Mathf.FloorToInt(absolute.x/64),iz=Mathf.FloorToInt(absolute.z/64);
-            for(int x=ix-1;x<=ix+1;x++)for(int z=iz-1;z<=iz+1;z++){
-                var cell=new Vector2Int(x,z);
-                if(explored.Contains(cell))continue;
-                if(!sites.TryGetValue(cell,out var spot)){
-                    if(sites.Count>=64)sites.Clear();
-                    sites.Add(cell,spot=DenPoint(map,x,z));
-                }
-                float d=(spot-absolute).sqrMagnitude;
-                if(d<19*19||d>28*28||spot.x*spot.x+spot.z*spot.z<32*32)continue;
-                var local=spot-Origin;
-                if(!Ready(local))continue;
-                if(Place(local,Quaternion.Euler(0,180*Geology.Hash(x,z,map.Seed+925),0)*forward,false)){
-                    explored.Add(cell);
-                    return;
-                }
-            }
+            if(!HasRoom(3)||!Place(point,Quaternion.Euler(0,yaw,0)*forward,false,true))return null;
+            return packs[^1];
         }
         internal void Stream(Vector3 local)
         {
             for(int i=active.Count-1;i>=0;i--){
                 var a=active[i];
                 var p=a.transform.position;
-                if(a.Finished||(p-local).sqrMagnitude>36*36||!Ready(p))Release(i,true);
+                if(a.Finished||(p-local).sqrMagnitude>SleepDistance*SleepDistance||!Ready(p))Release(i,true);
             }
             if(Time.time<scanAt||player.WaitingForGround||player.Suspended)return;
             scanAt=Time.time+.25f;
-            if(active.Count>=Limit)return;
-            var absolute=local+Origin;
-            var center=Bucket(absolute);
-            if(sleeping.Count>0)
-            for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){
-                var key=center+new Vector3Int(x,y,z);
-                if(!sleeping.TryGetValue(key,out var list))continue;
-                for(int i=list.Count-1;i>=0&&active.Count<Limit;i--){
-                    var m=list[i];
-                    if((m.position-absolute).sqrMagnitude>30*30||!Ready(m.position-Origin))continue;
-                    list.RemoveAt(i);Activate(m);
-                }
-                if(list.Count==0)sleeping.Remove(key);
-            }
-            Discover(absolute);
+            sleeping.Wake(local,Origin,Mathf.Min(Limit-active.Count,expedition.FreeSlots));
         }
         internal void Shift(Vector3 delta)
         {
@@ -242,7 +185,7 @@ namespace Boxsand
                 a.Shift(delta);
                 var pack=a.Member.pack;
                 foreach(var m in pack.members)if(m.actor){
-                    if(m.actor==a)pack.mark+=delta;
+                    if(m.actor==a){pack.mark+=delta;pack.witness+=delta;}
                     break;
                 }
             }
@@ -251,8 +194,7 @@ namespace Boxsand
         internal void Write(BinaryWriter w)
         {
             void Point(Vector3 p){w.Write(p.x);w.Write(p.y);w.Write(p.z);}
-            w.Write(Format);w.Write(explored.Count);
-            foreach(var key in explored){w.Write(key.x);w.Write(key.y);}
+            w.Write(Format);w.Write(0); // The optional habitat tail now owns den history.
             int count=0;
             foreach(var a in active)a.Member.Capture(Origin);
             foreach(var pack in packs)if(System.Array.Exists(pack.members,m=>m.hp>0))count++;
@@ -265,7 +207,7 @@ namespace Boxsand
                 }
             }
         }
-        internal void Read(BinaryReader r)
+        internal void Read(BinaryReader r,bool hasMore=false)
         {
             long Remaining()=>r.BaseStream.Length-r.BaseStream.Position;
             if(Remaining()==0)return;
@@ -278,17 +220,17 @@ namespace Boxsand
             Vector3 Point()=>new(Number(),Number(),Number());
             int sites=r.ReadInt32();
             if(sites<0||sites>Remaining()/8)throw new InvalidDataException("Invalid den count");
-            for(int i=0;i<sites;i++)explored.Add(new Vector2Int(r.ReadInt32(),r.ReadInt32()));
+            for(int i=0;i<sites;i++)legacySites.Add(new Vector2Int(r.ReadInt32(),r.ReadInt32()));
             int count=r.ReadInt32();
-            if(count<0||count*97L!=Remaining())throw new InvalidDataException("Invalid wolf pack count");
+            if(count<0||count*97L>Remaining()||!hasMore&&count*97L!=Remaining())throw new InvalidDataException("Invalid wolf pack count");
             for(int i=0;i<count;i++){
-                var pack=new WolfPack{watching=r.ReadBoolean()};
-                packs.Add(pack);
+                var pack=new WolfPack{rosterIndex=packs.Count,watching=r.ReadBoolean()};
                 foreach(var m in pack.members){
                     m.home=Point();m.position=Point();m.yaw=Number();
                     m.hp=Mathf.Clamp(r.ReadInt32(),0,WolfAgent.Life);
-                    if(m.hp>0)Sleep(m);
+                    if(m.hp>0)sleeping.Add(m,m.position);
                 }
+                if(System.Array.Exists(pack.members,m=>m.hp>0))packs.Add(pack);
             }
         }
     }

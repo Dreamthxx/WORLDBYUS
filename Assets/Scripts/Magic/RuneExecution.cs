@@ -123,6 +123,7 @@ namespace Boxsand.Magic
                         var previous=player.position;
                         motor.enabled = false;
                         player.position = destination + Vector3.up * .05f;
+                        wizard.Moved();
                         motor.enabled = true;
                         Warped?.Invoke(Vector3.Distance(previous,player.position));
                         effects.Pop(player.position + Vector3.up, n.aspect, 1.4f,false);

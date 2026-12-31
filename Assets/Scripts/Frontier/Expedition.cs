@@ -137,7 +137,7 @@ namespace Boxsand.Frontier
                 stone.SetVector("_DepthEdges",DepthBands.Boundaries);
                 plants=new Material(Resources.Load<Shader>("MeadowFlora"));
                 water=new Material(Shader.Find("Boxsand/Element surface")){renderQueue=2950};
-                water.SetFloat("_DepthWrite",1);water.SetFloat("_Faces",2);water.SetFloat("_Cavern",1);
+                water.SetFloat("_DepthWrite",1);water.SetFloat("_Faces",0);water.SetFloat("_Cavern",1);
                 grain=MakeGrain();
                 stone.SetTexture("_WorldGrain",grain);
                 plants.SetTexture("_WorldGrain",grain);

@@ -125,7 +125,23 @@ public sealed partial class MatterProbe
         for(int i=0;i<45&&wolf.transform.position.y<2.7f;i++)yield return null;
         Check(wolf.transform.position.y>=2.7f&&wolf.transform.position.z> -1.7f,
             "wolf pursues uphill at 47 degrees "+wolf.transform.position);
-        Destroy(wolf.gameObject);Destroy(block);yield return null;
+        Destroy(wolf.gameObject);yield return null;
+        var runner=AbilityExamples.Make("경사 시험","이동 분신","active",@"
+local h
+function on_cast()
+ h=spawn(2,2,-2,'decoy',60,3,'Wind',1)
+end
+function on_tick()
+ velocity(h,0,0,3)
+end",Aspect.Wind);
+        var trialRun=AbilityTrial.Run(runner);trialRun.Approve(runner);trialRun.Warm(spells);
+        walker.Vitals.Refill();
+        Check(spells.CastScript(runner,walker.transform.position+up,forward,walker.transform.position+forward,1),"cast on slope");
+        var clone=spells.Placements[0];
+        for(int i=0;i<38;i++)yield return null;
+        Check(clone.Alive&&clone.transform.position.y>4.5f&&clone.transform.position.z>.6f,
+            "moving decoy climbs 47 degrees "+clone.transform.position);
+        spells.Clear();Destroy(block);yield return null;
 
         var library=new WorldLibrary(Path.Combine(Application.temporaryCachePath,"TerrainActionTrial"));
         var slot=library.Create("환경 동작",1957);
@@ -219,6 +235,16 @@ public sealed partial class MatterProbe
         for(int i=0;i<36;i++)yield return null;
         Check(walker.Swimming&&!walker.Flying&&Mathf.Abs(walker.Immersion-.82f)<.12f,
             $"generated lake floats at the surface, depth={walker.Immersion:F2}, position={walker.transform.position}");
+        var surface=walker.transform.position+up*walker.Immersion;
+        Shot("WaterOutside",surface+up*2.4f,surface+forward*2);
+        Shot("WaterInside",surface-up*.68f,surface+forward*3.5f);
+        orbit.Cycle();orbit.Cycle();orbit.ResetView(-42,0);
+        Keys(Key.C);
+        for(int i=0;i<24;i++)yield return null;
+        Check(orbit.FirstPerson&&portal.WaterDepth(orbit.transform.position)>.05f,
+            $"diving camera below the surface {orbit.Perspective} camera {orbit.transform.position} player {walker.transform.position} depth {walker.Immersion}");
+        Keys();orbit.Cycle();
+        for(int i=0;i<37;i++)yield return null;
         orbit.ResetView(12,0);
         Keys(Key.W);
         for(int i=0;i<16;i++){
@@ -227,6 +253,19 @@ public sealed partial class MatterProbe
         }
         Check(walker.Swimming&&walker.Speed>2&&walker.transform.position.z>lake.z+1,"swim forward across lake");
         Take("LakeSwim");
+        var spray=field.GetComponent<FlowEffects>();
+        var fx=spray.transform.Find("Spray and discharges").GetComponent<MeshRenderer>();
+        var water=Member<Material>(field,"water");
+        Check(fx.sharedMaterial!=water&&fx.sharedMaterial.GetFloat("_DepthWrite")==0&&
+            water.GetFloat("_DepthWrite")==1&&fx.sharedMaterial.renderQueue>water.renderQueue,
+            "ripples blend after water without writing depth");
+        Keys(Key.W,Key.D);
+        for(int i=0;i<16;i++){
+            orbit.ResetView(28,i*6);
+            yield return null;
+        }
+        var pSwim=walker.transform.position;
+        Shot("SwimTurn",pSwim+new Vector3(-2,3,-2),pSwim+up*.67f);
         Keys();
         portal.LeaveWorld();library.Delete(slot);
         walker.Relocate(start);

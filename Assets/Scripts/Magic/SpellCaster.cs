@@ -14,9 +14,13 @@ namespace Boxsand.Magic
         OrbitCamera orbit;
         Vector3 aim;
         float cycle = .16f, nextCast, queuedUntil, lastShot = -1;
-        SpellRecipe queued,charging;
+        SpellRecipe queued,charging,throwing;
+        float throwPower;
         float chargeStart,heldPower=1;
         internal Vector3 AbilityAim=>aim;
+        internal bool Observing=>orbit.Observing;
+        internal bool ShowHands=>orbit.ShowHands;
+        internal HumanView.LiveJoints EyeJoints {get;set;}
         public void ReleaseCharge()
         {
             if(charging==null)return;
@@ -53,13 +57,14 @@ namespace Boxsand.Magic
         }
 
         public void Cancel(){
-            charging=queued=null;
+            charging=queued=throwing=null;
             if(world)world.CancelBeam();
         }
         void OnDisable()=>Cancel();
 
         internal Ray ReticleRay()
         {
+            if(Observing)return new Ray(actor.position+Vector3.up*(1.2f-motor.Drop),actor.forward);
             var mouse = UnityEngine.InputSystem.Mouse.current;
             Reticle = orbit.FreeAim && !orbit.ToolsOpen && !orbit.Precision && mouse != null
                 ? mouse.position.ReadValue() : new Vector2(Screen.width*.5f, Screen.height*.5f);
@@ -85,15 +90,24 @@ namespace Boxsand.Magic
                 var chest=actor.position+Vector3.up*(1.2f-motor.Drop);
                 // The authored transform is a fallback before the first pose. Use the same
                 // resolved point for damage, projectiles, light and Lua, including near walls.
-                var at=gait&&gait.Joints!=null?gait.CastPoint:actor.position+facing*OriginOffset;
+                var at=ShowHands&&EyeJoints!=null?motor.Profile.cast.Resolve(EyeJoints,gait.spell.clip?.action??MotionId.Idle):
+                    gait&&gait.Joints!=null?gait.CastPoint:actor.position+facing*OriginOffset;
                 if(Physics.Linecast(chest,at,out var hit,world.SolidMask))at=hit.point+hit.normal*.25f;
                 return Vector3.Dot(aim-at,aim-chest)<=0?chest:at;
             }
         }
 
+        static bool ThrowsFromHand(SpellRecipe recipe)
+        {
+            if(recipe.Scripted)return recipe.permit?.throwsOnCast==true&&!recipe.permit.Ran(Op.ChannelBeam);
+            foreach(var n in recipe.nodes)
+                if(n.rune==Rune.Bolt&&n.motion!=PathMode.Orbit&&n.origin==Origin.Here&&n.parent==recipe.Root.id)return true;
+            return false;
+        }
+
         public void Shoot(SpellRecipe recipe)
         {
-            if (world.Channeling || motor.Busy || motor.Piloting || motor.Vitals.Defeated || Time.time < nextCast) return;
+            if (throwing!=null||world.Channeling || motor.Busy || motor.Piloting || motor.Vitals.Defeated || Time.time < nextCast) return;
             // A buffered press can outlive the button during recovery. Do not spend stamina on a released beam.
             if(recipe.permit?.Ran(Op.ChannelBeam)==true&&!world.HoldingBeam)return;
             motor.ClearCastPose();
@@ -102,11 +116,35 @@ namespace Boxsand.Magic
             nextCast = lastShot + cycle;
             var flat = Vector3.ProjectOnPlane(aim - actor.position, Vector3.up);
             Quaternion facing = flat.sqrMagnitude > .01f ? Quaternion.LookRotation(flat) : actor.rotation;
-            motor.Face(facing * Vector3.forward, .34f);
-            // Keep fire responsive even on the first frame of a 180-degree turn.
+            if(!Observing)motor.Face(facing * Vector3.forward, .34f);
+            if(ThrowsFromHand(recipe)){
+                throwing=recipe;
+                throwPower=heldPower;
+                return;
+            }
+            Cast(recipe,heldPower);
+        }
+
+        // CastingPose has finished blending the wrist and the first-person
+        // sleeves for this frame. Read those joints once for the entire cast.
+        internal void ReleaseThrow(float extension)
+        {
+            if(throwing==null)return;
+            if(motor.Busy||motor.Piloting||motor.Vitals.Defeated||motor.Shocked||world.Channeling){
+                throwing=null;
+                return;
+            }
+            if(extension<.96f&&ShotAge<.10f)return;
+            var recipe=throwing;
+            throwing=null;
+            Cast(recipe,throwPower);
+        }
+
+        void Cast(SpellRecipe recipe,float power)
+        {
             var at = Muzzle;
             if(recipe.Scripted){
-                if(!world.CastScript(recipe,at,(aim-at).normalized,aim,heldPower)){nextCast=Time.time;return;}
+                if(!world.CastScript(recipe,at,(aim-at).normalized,aim,power)){nextCast=Time.time;return;}
             }else world.Cast(recipe, at, (aim - at).normalized, aim);
             orbit.Recoil();
         }
@@ -116,7 +154,7 @@ namespace Boxsand.Magic
             if (motor.Suspended || !orbit.enabled) return;
             if(motor.Vitals.Defeated){Cancel();orbit.ApplyFeedback();return;}
             Aim();
-            if (queued != null && (Time.time > queuedUntil || Time.time >= nextCast))
+            if (queued != null && throwing==null && (Time.time > queuedUntil || Time.time >= nextCast))
             {
                 if (Time.time <= queuedUntil) Shoot(queued);
                 queued = null;

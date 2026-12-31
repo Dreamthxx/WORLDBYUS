@@ -228,6 +228,7 @@ namespace Boxsand
             var before=Here;
             vertical-=18*dt;
             var step=(velocity*Factor("speed")+impulse+up*vertical)*dt;
+            ApplyVerticalDrive(ref step,ref vertical,dt);
             if(!player.Exploring)step=ClampMagnitude(Flat(Here+step),12.9f)+up*(Here.y+step.y)-Here;
             bool landedBefore=Grounded;
             normal=up;

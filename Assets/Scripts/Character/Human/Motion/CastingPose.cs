@@ -30,9 +30,7 @@ namespace Boxsand
                     id==MotionId.Look?Quaternion.Euler(spell.pitch,spell.yaw,0)*Vector3.forward:
                     motor.transform.InverseTransformDirection(caster.AimDirection),id==MotionId.Death,motor.SpellYaw+spell.TurnYaw,hit);
                 BipedPose.Apply(joints,gait.transform,BodyProfile.Human,id,spell);
-                gait.FinishPose(Time.deltaTime);
-                if(id==MotionId.Stun)stun.Sample(gait.transform,hood,BodyProfile.Human,spell.time,spell.phase);
-                else stun.Hide();
+                FinishPose(id,spell.time,spell.phase);
                 return;
             }
             Sample(Time.deltaTime,Time.time,caster.ShotAge,motor.Aiming,
@@ -40,9 +38,65 @@ namespace Boxsand
                 motor.Vitals.Defeated||motor.Piloting||motor.Linked,motor.SpellYaw,motor.HitLean);
             if(motor.ActionPose(out var action,out var phase))
                 BipedPose.Apply(joints,gait.transform,BodyProfile.Human,action,motor.LiveFrame(phase,gait.Turn));
+            FinishPose(action,Time.time,phase);
+        }
+
+        void FinishPose(MotionId action,float time,float phase)
+        {
             gait.FinishPose(Time.deltaTime);
-            if(action==MotionId.Stun)stun.Sample(gait.transform,hood,BodyProfile.Human,Time.time,phase);
+            if(action==MotionId.Stun)stun.Sample(gait.transform,hood,BodyProfile.Human,time,phase);
             else stun.Hide();
+            DrawHands();
+            caster.ReleaseThrow(cast);
+        }
+
+        // Draw only the two sleeves and their attachments for this camera.
+        // Never move the real joints, which also supply spell origins and mirrors.
+        Transform hands;
+        readonly System.Collections.Generic.List<(MeshRenderer source,Transform copy,Transform elbow,int side)> parts=new();
+        void AddSleeve(Transform elbow,int side){
+            foreach(var part in elbow.GetComponentsInChildren<MeshFilter>(true)){
+                if(!part.sharedMesh||!part.TryGetComponent<MeshRenderer>(out var renderer))continue;
+                var obj=new GameObject(part.name,typeof(MeshFilter),typeof(MeshRenderer));
+                obj.transform.SetParent(hands,false);
+                obj.GetComponent<MeshFilter>().sharedMesh=part.sharedMesh;
+                var copy=obj.GetComponent<MeshRenderer>();
+                copy.sharedMaterials=renderer.sharedMaterials;
+                copy.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                parts.Add((renderer,obj.transform,elbow,side));
+            }
+        }
+        void OnDisable(){if(hands)hands.gameObject.SetActive(false);}
+        void OnDestroy(){if(hands)Destroy(hands.gameObject);}
+        void DrawHands(){
+            if(!caster.ShowHands){
+                if(hands&&hands.gameObject.activeSelf)hands.gameObject.SetActive(false);
+                return;
+            }
+            if(!hands){
+                hands=new GameObject("First person sleeves").transform;
+                hands.SetParent(caster.View.transform,false);
+                AddSleeve(leftElbow,-1);AddSleeve(rightElbow,1);
+                caster.EyeJoints=new HumanView.LiveJoints(hands);
+            }
+            if(!hands.gameObject.activeSelf)hands.gameObject.SetActive(true);
+            foreach(var (source,copy,elbow,side) in parts){
+                bool visible=source.enabled&&!source.forceRenderingOff&&source.gameObject.activeInHierarchy;
+                if(copy.gameObject.activeSelf!=visible)copy.gameObject.SetActive(visible);
+                if(visible)DrawPart(source.transform,copy,elbow,side);
+            }
+        }
+        void DrawPart(Transform source,Transform copy,Transform elbow,int side){
+            var body=motor.transform;
+            var local=body.InverseTransformPoint(elbow.position);
+            float reach=Mathf.Clamp01(local.z*2.7f);
+            var pivot=new Vector3(side*.20f+local.x*.16f,-.25f+.05f*reach+
+                Mathf.Clamp((local.y+motor.Drop-1.1f)*.16f,-.035f,.035f),.30f+.045f*reach);
+            var pose=Quaternion.Inverse(body.rotation)*elbow.rotation;
+            var rotation=Quaternion.Slerp(Quaternion.Euler(-121,-side*16,0),pose,.19f+.46f*reach);
+            copy.SetLocalPositionAndRotation(pivot+rotation*elbow.InverseTransformPoint(source.position),
+                rotation*Quaternion.Inverse(elbow.rotation)*source.rotation);
+            copy.localScale=source.lossyScale;
         }
 
         internal void ResetPose(){ready=cast=recoil=0;spine=default;gaze=default;}

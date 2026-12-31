@@ -344,6 +344,7 @@ namespace Boxsand
             }
             step.y=(vertical-.5f*Gravity*gravityStep)*gravityStep;
             vertical-=Gravity*gravityStep;
+            ApplyVerticalDrive(ref step,ref vertical,dt);
             if(!player.Exploring)step=ClampMagnitude(Flat(Here+step),12.9f)+up*(Here.y+step.y)-Here;
             bool wasGrounded=Grounded;
             var flags=body.Move(step);

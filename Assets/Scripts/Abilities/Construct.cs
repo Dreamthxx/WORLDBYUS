@@ -101,6 +101,15 @@ namespace Boxsand.Magic
                 size=new Vector3(Mathf.Max(.3f,span*2),Mathf.Max(.3f,bounds.max.y),Mathf.Max(.3f,span*2));
             }
             if(custom&&owner.Plan(spec.model).collision.y>0)size=owner.Plan(spec.model).collision;
+            // The center ray alone can plant an uphill corner inside a slope.
+            // Start movers with the same footprint clearance as their first step.
+            if(custom||spec.shape=="decoy"){
+                var footprint=new Vector3(size.x*.49f,.025f,size.z*.49f);
+                if(Physics.BoxCast(at+Vector3.up*1.225f,footprint,Vector3.down,out var support,rot,
+                    1.25f,1,QueryTriggerInteraction.Ignore)&&support.distance>0&&support.normal.y>=.62f&&
+                    !support.collider.GetComponent<Construct>()&&!support.collider.GetComponent<TrainingTarget>())
+                    at.y+=Mathf.Max(0,1.2f-support.distance);
+            }
             if(spec.shape!="decoy"&&Physics.CheckBox(at+Vector3.up*(size.y*.5f+.13f),
                 size*.49f,rot,1|(1<<6),QueryTriggerInteraction.Ignore))
                 throw new System.InvalidOperationException("설치 공간이 막혀 있습니다");
@@ -111,6 +120,7 @@ namespace Boxsand.Magic
                 obj=CreatePlacement();
             }
             obj.dynamics=default;obj.serial=owner.serialId;obj.id=spec.id;obj.form=spec.shape;obj.aspect=spec.aspect;
+            obj.dynamics.grounded=true;
             obj.transform.SetPositionAndRotation(at,rot);
             rigs.Release(obj.rig);obj.rig=null;
             obj.hull.enabled=!custom;obj.hull.transform.localRotation=Quaternion.identity;
@@ -161,7 +171,7 @@ namespace Boxsand.Magic
             foreach(var p in placements){
                 if(!p.gameObject.activeSelf)continue;
                 if(p.Alive)Integrate(p,dt);
-                if(!p.dynamics.free&&(p.supportCheck-=dt)<=0){
+                if(!p.dynamics.free&&!p.dynamics.mobile&&(p.supportCheck-=dt)<=0){
                     p.supportCheck=.45f;
                     // A toppled foundation cannot leave an airborne turret firing forever.
                     if(!Physics.Raycast(p.transform.position+Vector3.up*.2f,Vector3.down,.82f,1,QueryTriggerInteraction.Ignore))

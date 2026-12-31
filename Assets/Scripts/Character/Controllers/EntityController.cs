@@ -21,6 +21,6 @@ namespace Boxsand
     {
         internal Magic.LuaCast owner;
         internal Vector3 velocity;
-        public EntityInput Read()=>new EntityInput{velocity=velocity};
+        public EntityInput Read()=>new EntityInput{velocity=new Vector3(velocity.x,0,velocity.z)};
     }
 }

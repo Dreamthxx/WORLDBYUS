@@ -20,6 +20,7 @@ namespace Boxsand.Environment
         readonly List<int> triangles=new(3840);
         int count;
         Mesh mesh;
+        Material particles;
         Transform eye;
 
         public void Init(Material mat)
@@ -30,7 +31,12 @@ namespace Boxsand.Environment
             mesh.MarkDynamic();
             obj.GetComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=obj.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial=mat;
+            // The transparent corners of ripple and spray quads must never
+            // occlude the liquid, even when the camera changes the sort order.
+            particles=new Material(mat){name="Surface spray",renderQueue=3000};
+            particles.SetFloat("_DepthWrite",0);
+            particles.SetFloat("_Faces",0);
+            renderer.sharedMaterial=particles;
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             eye=Camera.main.transform;
         }
@@ -98,6 +104,9 @@ namespace Boxsand.Environment
             }
             mesh.Clear();mesh.SetVertices(vertices);mesh.SetUVs(0,state);mesh.SetUVs(1,uv);mesh.SetTriangles(triangles,0);
         }
-        void OnDestroy(){if(mesh)Destroy(mesh);}
+        void OnDestroy(){
+            if(mesh)Destroy(mesh);
+            if(particles)Destroy(particles);
+        }
     }
 }

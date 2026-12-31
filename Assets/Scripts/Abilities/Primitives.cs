@@ -10,7 +10,14 @@ namespace Boxsand.Magic
         internal AbilityCommand forces;
         internal Vector3 velocity;
         internal float yawRate,rate,remaining,time,charge,heat;
-        internal bool free,blocked;
+        internal bool free,blocked,mobile,grounded,mirror;
+        internal float fallSpeed;
+        internal float VerticalSpeed(float dt,bool casterGrounded,float casterSpeed){
+            if(free||Mathf.Abs(velocity.y)>=.001f){fallSpeed=0;return velocity.y;}
+            if(mirror&&!casterGrounded){fallSpeed=0;return casterSpeed;}
+            fallSpeed=grounded?0:Mathf.Max(-26,fallSpeed-30*dt);
+            return fallSpeed;
+        }
         internal float Tick(float dt){
             float step=remaining>0?Mathf.Min(dt,remaining):0;
             remaining-=step;dt+=step*(rate-1);time+=dt;
@@ -19,10 +26,11 @@ namespace Boxsand.Magic
         }
         internal void Set(in AbilityCommand c){
             switch(c.op){
-                case Op.Physics:forces=c;free=true;break;
-                case Op.Velocity:velocity=Vector3.ClampMagnitude(c.direction,16);break;
+                case Op.Physics:forces=c;free=true;grounded=false;break;
+                case Op.Velocity:mobile=true;velocity=Vector3.ClampMagnitude(c.direction,16);break;
                 case Op.Angular:yawRate=c.spin;break;
                 case Op.Impulse:case Op.Kick:
+                    mobile=true;
                     velocity=Vector3.ClampMagnitude(velocity+c.direction/(forces.power>0?forces.power:1),16);break;
                 case Op.Rate:rate=c.power;remaining=c.duration;break;
                 case Op.Delta:
@@ -32,7 +40,7 @@ namespace Boxsand.Magic
             }
         }
         internal float Read(string key)=>key switch{
-            "clock"=>time,"charge"=>charge,"heat"=>heat,"blocked"=>blocked?1:0,
+            "clock"=>time,"charge"=>charge,"heat"=>heat,"blocked"=>blocked?1:0,"grounded"=>grounded?1:0,
             "mass"=>forces.power>0?forces.power:1,"rate"=>remaining>0?rate:1,_=>0
         };
     }

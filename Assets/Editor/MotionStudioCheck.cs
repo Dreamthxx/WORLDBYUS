@@ -20,37 +20,40 @@ namespace Boxsand.EditorTools
                     w.SendEvent(new Event{type=EventType.MouseUp,button=0,mousePosition=new Vector2(x,y)});
                 }
                 w.SendEvent(new Event{type=EventType.Layout});
-                Click(980,144); // 공통 / 행동
-                Click(980,231); // M1003
+                // ShowUtility can clamp the requested size on high-DPI displays.
+                float listX=w.position.width-100;
+                float optionX=Mathf.Clamp(w.position.width*.165f,148,226)+34;
+                Click(listX,144); // 공통 / 행동
+                Click(listX,231); // M1003
                 if(w.Motion.action!=MotionId.Alert)throw new Exception("Wrong action row");
-                Click(980,115); // 공통 선택 remains folded.
+                Click(listX,115); // 공통 선택 remains folded.
                 if(w.expanded.Contains("공통")||w.Motion.action!=MotionId.Alert)
                     throw new Exception("Fold changed playback");
-                Click(980,203); // 고유 / 공격·방어
-                Click(980,230);
+                Click(listX,203); // 고유 / 공격·방어
+                Click(listX,230);
                 if(w.Motion.action!=MotionId.Aim)throw new Exception("Wrong unique clip");
                 w.clips="M2001";
-                Click(980,172);
+                Click(listX,172);
                 if(w.Motion.action!=MotionId.Walk)throw new Exception("Search did not reveal a hidden clip");
-                Click(312,91);
+                Click(optionX+100,91);
                 if(w.preset!=MotionPreset.Fast)throw new Exception("Speed control");
                 w.clips="M3002";
-                Click(980,172);
-                Click(275,91);
+                Click(listX,172);
+                Click(optionX+50,91);
                 if(w.Motion.action!=MotionId.Jump||w.preset!=MotionPreset.Strong)
                     throw new Exception("Strong landing control");
-                Click(214,91);
+                Click(optionX,91);
                 if(w.preset!=MotionPreset.Normal)throw new Exception("Landing control");
                 w.clips="M2001";
-                Click(980,172);
-                Click(980,144);
+                Click(listX,172);
+                Click(listX,144);
                 if(w.rows.Any(r=>r.index>=0))throw new Exception("Folded search results");
                 w.clips="";
                 Click(60,302);
                 if(w.expanded.Contains("공통")||!w.expanded.Contains("공통/행동")||w.Motion.action!=MotionId.Walk)
                     throw new Exception("Lost group state or common clip");
-                Click(980,115);
-                Click(980,172);
+                Click(listX,115);
+                Click(listX,172);
                 w.SendEvent(new Event{type=EventType.Repaint});
                 if(w.failure!=null||w.Motion.action!=MotionId.Idle||!w.preview)
                     throw new Exception("Could not reopen the section: "+w.failure);

@@ -39,7 +39,7 @@ namespace Boxsand.Magic
                 "ice"=>scenario==7?1:0,"shock"=>scenario==5?1:0,_=>0};
             if(id>0)return key=="hp"?Durability(cast,id):key=="alive"?(bodies[id].left>0?1:0):bodies[id].motion.Read(key);
             if(-id>targets)return 0;
-            return key switch{"hp"=>Mathf.Max(0,100-hurt[-id-1]),"alive" or "grounded"=>1,
+            return key switch{"hp"=>Mathf.Max(0,100-hurt[-id-1]),"alive"=>1,"grounded"=>enemies[-id-1].y<=1.001f?1:0,
                 "sees"=>State("visibility")*Factor(-id-1,"sight")>0?1:0,_=>0};
         }
         public bool Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal,out int target,out string kind){
@@ -69,6 +69,7 @@ namespace Boxsand.Magic
             for(int i=0;i<targets;i++){
                 float t=dt*Factor(i,"time");
                 Displace(i,drift[i]*t);
+                if(enemies[i].y<1){enemies[i].y=1;drift[i].y=0;}
                 drift[i]=Vector3.MoveTowards(drift[i],Vector3.zero,16*t*Factor(i,"grip"));
             }
         }

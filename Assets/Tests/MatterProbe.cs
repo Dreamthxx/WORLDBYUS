@@ -78,11 +78,13 @@ public sealed partial class MatterProbe:MonoBehaviour
     {
         var cam=new GameObject("fixture camera").AddComponent<Camera>();
         cam.CopyFrom(Camera.main);cam.enabled=false;
+        if(name=="WaterInside"||name=="WaterOutside")cam.cullingMask&=~LayerMask.GetMask("Player");
         cam.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye));
         cam.fieldOfView=fov;cam.aspect=1.6f;
         var tex=RenderTexture.GetTemporary(1152,720,24);
         var previous=RenderTexture.active;
         using var actorInk=name.StartsWith("Goblin")?new Boxsand.Frontier.ContourPass(cam):null;
+        using var waterView=walker&&walker.Gate?new Boxsand.WaterView(cam,FindFirstObjectByType<SpellCaster>()):null;
         cam.targetTexture=tex;cam.Render();RenderTexture.active=tex;
         var frameTex=new Texture2D(1152,720,TextureFormat.RGB24,false);
         frameTex.ReadPixels(new Rect(0,0,1152,720),0,0);frameTex.Apply();

@@ -51,7 +51,7 @@ namespace Boxsand.Magic
             var from=controller.Muzzle;
             var dir=(controller.AbilityAim-from).normalized;
             if(dir.sqrMagnitude<.5f){CancelBeam();return;}
-            wizard.Face(dir,.1f);
+            if(!controller.Observing)wizard.Face(dir,.1f);
             float radius=beamNode.radius;
             bool hit=Physics.SphereCast(from,radius*.5f,dir,out var surface,60,SpellMask,QueryTriggerInteraction.Ignore);
             var end=from+dir*(hit?surface.distance:60);

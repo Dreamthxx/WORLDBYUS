@@ -2,7 +2,7 @@ namespace Boxsand.Magic
 {
     internal static partial class AbilityExamples
     {
-        internal static SpellRecipe Hook()=>Make("황동 갈고리","전방에 갈고리를 쏴 맞은 적을 지면을 따라 끌어옵니다. F로 놓습니다.","active",HookCode,Aspect.Wind);
+        internal static SpellRecipe Hook()=>Make("황동 갈고리","전방에 갈고리를 쏴 맞은 적을 시전자 쪽으로 끌어옵니다. F로 놓습니다.","active",HookCode,Aspect.Wind);
         internal const string HookCode=@"-- icon: 29 73 c3 e7 c9 b7 98 7c 3d 29 / 29 53 / 9a dc
 local victim
 function on_cast()
@@ -20,10 +20,10 @@ function on_tick(dt,t)
  local x,y,z=locate(victim)
  if not x then finish() return end
  local a,b,c=player()
- local d=distance(a,0,c,x,0,z)
+ local d=distance(a,b+1,c,x,y,z)
  if d<1.6 then velocity(victim,0,0,0) finish() return end
  local v=min(7,(d-1.4)/dt)
- velocity(victim,(a-x)*v/d,0,(c-z)*v/d)
+ velocity(victim,(a-x)*v/d,(b+1-y)*v/d,(c-z)*v/d)
  line(a,b+1,c,x,y,z,0.045,'Sun')
 end
 function on_signal() finish() end";
@@ -50,7 +50,7 @@ function on_tick()
  rotate(v,0,atan2(a,c)*57.29578,0)
  local x,y,z=player()
  local i,j,k=locate(h)
- if i then velocity(h,(x+c*2-i)*6,(y-j)*6,(z-a*2-k)*6) end
+ if i then velocity(h,(x+c*2-i)*6,0,(z-a*2-k)*6) end
 end
 function on_effect(slot,serial)
  if count>=12 then return end

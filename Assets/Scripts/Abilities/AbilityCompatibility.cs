@@ -11,6 +11,19 @@ namespace Boxsand.Magic
             // could never enter that branch. Preserve the projectile argument for all other scripts.
             if(code.Contains("function hook_hit(x,y,z,id)")&&code.Contains("id~=nil and id<0")&&code.Contains("put(1,id)")&&code.Contains("velocity(h,dx/d*speed,0,dz/d*speed)"))
                 code=code.Replace("function hook_hit(x,y,z,id)","function hook_hit(x,y,z,projectile,id)");
+            if(code.Contains("function release_hook()")&&code.Contains("local cx,cy,cz=player()")&&
+                code.Contains("local d=sqrt(dx*dx+dz*dz)")&&code.Contains("velocity(h,dx/d*speed,0,dz/d*speed)")){
+                code=code.Replace("local d=sqrt(dx*dx+dz*dz)","local d=distance(cx,cy+1,cz,x,y,z)")
+                    .Replace("velocity(h,dx/d*speed,0,dz/d*speed)","velocity(h,dx/d*speed,(cy+1-y)/d*speed,dz/d*speed)")
+                    .Replace("        y=y+.7\n","");
+            }
+            if(code.Contains("local d=distance(a,0,c,x,0,z)")&&code.Contains("velocity(victim,(a-x)*v/d,0,(c-z)*v/d)")){
+                code=code.Replace("local d=distance(a,0,c,x,0,z)","local d=distance(a,b+1,c,x,y,z)")
+                    .Replace("velocity(victim,(a-x)*v/d,0,(c-z)*v/d)","velocity(victim,(a-x)*v/d,(b+1-y)*v/d,(c-z)*v/d)");
+                description=description?.Replace("지면을 따라 끌어","시전자 쪽으로 끌어");
+            }
+            if(code.Contains("skin('player',1)")&&code.Contains("'decoy'"))
+                code=code.Replace("velocity(h,(x+c*2-i)*6,(y-j)*6,(z-a*2-k)*6)","velocity(h,(x+c*2-i)*6,0,(z-a*2-k)*6)");
             if(code.Contains("spin(")||code.Contains("possess("))return source;
             if(code.Contains("local controlled=nil")&&code.Contains("kick(controlled,ix,0,iz)")&&
                 code.Contains("affect(h,'speed',0,8)")&&code.Contains("target(x,y,z,16,1)")&&

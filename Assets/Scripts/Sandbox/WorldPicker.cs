@@ -21,17 +21,17 @@ namespace Boxsand
         internal void Interact(){if(gate)gate.Interact();}
         void InitWorlds()
         {
-            library=new WorldLibrary(Application.persistentDataPath);
+            library=new WorldLibrary(GameStorage.Root);
             worldPanel=Box(root.Q("interface"),"worldShade");
             worldBook=Box(worldPanel,"worldBook");
             var vista=Box(worldBook,"worldVista");
-            var landscape=Resources.Load<Texture2D>("WorldVista");
-            if(landscape)vista.style.backgroundImage=landscape;
+            var vistaImage=Resources.Load<Texture2D>("WorldVista");
+            if(vistaImage)vista.style.backgroundImage=vistaImage;
             var head=Box(vista,"horizontal");head.AddToClassList("worldHeader");
-            head.Add(new SpellGlyph("mirror",RuneEtching.Gold,27));
-            Text(head,"월드 선택","title");
+            head.Add(new SpellGlyph("mirror",RuneEtching.Mint,27));
+            Text(head,"자유 세계","title");
             Box(head,"spacer");
-            Btn(head,"닫기   Esc",CancelWorlds);
+            Btn(head,"뒤로   Esc",CancelWorlds);
             var body=Box(worldBook,"worldColumns");
             var left=Box(body,"worldLibrary");
             var caption=Box(left,"horizontal");
@@ -106,7 +106,7 @@ namespace Boxsand
                 if(skipped>0)worldError.text=$"월드 정보 {skipped}개를 읽지 못했습니다. 원본은 보존됩니다.";
                 if(slots.Count==0){
                     var blank=Box(worldList,"worldEmpty");
-                    blank.Add(new SpellGlyph("dash",RuneEtching.Gold,38));
+                    blank.Add(new SpellGlyph("dash",RuneEtching.Mint,38));
                     Text(blank,"아직 저장된 월드가 없어요.","info");
                     Text(blank,"오른쪽에서 첫 월드를 만들어 보세요.","minor");
                 }
@@ -116,8 +116,8 @@ namespace Boxsand
                     var info=Box(item,"worldInfo");
                     Text(info,slot.name,"worldLabel").tooltip=slot.name;
                     Text(info,$"시드  {slot.seed}     ·     {slot.saved:yyyy.MM.dd  HH:mm}","minor");
-                    Facet(Btn(item,"입장",()=>LoadWorld(slot),true));
-                    var remove=Btn(item,"삭제",()=>ConfirmWorld(slot));remove.AddToClassList("danger");Facet(remove);
+                    Btn(item,"입장",()=>LoadWorld(slot),true);
+                    var remove=Btn(item,"삭제",()=>ConfirmWorld(slot));remove.AddToClassList("danger");
                 }
                 worldList.scrollOffset=Vector2.zero;
             }catch(Exception e) when(StorageIssue(e)){worldError.text="월드 목록을 읽지 못했습니다. 저장 폴더를 확인하세요.";}
@@ -162,7 +162,6 @@ namespace Boxsand
             loadTitle.text=slot.name;
             loadMessage.text=$"시드 {slot.seed}    ·    월드 준비 중…";
         }
-        internal void ReturnToRange()=>gate.LeaveWorld();
         void PumpWorld()
         {
             if(loading==null||Time.frameCount<=loadFrame+1)return;
@@ -177,7 +176,7 @@ namespace Boxsand
             var stream=gate.expedition.stream;
             loadMessage.text=$"시드 {loading.seed}    ·    주변 지형 불러오는 중…";
             if(caster.Motor.WaitingForGround||!stream.SurveyReady(caster.Motor.transform.position))return;
-            loading=null;controls.Worlds(false);
+            loading=null;controls.Navigate(LabControls.Menu.Play);
         }
     }
 }

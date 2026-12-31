@@ -24,7 +24,7 @@
             <ui:VisualElement name="guide" class="horizontal">
                 <ui:Label text="TAB" class="key" /><ui:Label text="능력 공방" />
                 <ui:Label text="F3" class="key" /><ui:Label text="좌표 · 환경" />
-                <ui:Label text="F7" class="key" /><ui:Label text="월드 선택" />
+                <ui:Label text="Esc" class="key" /><ui:Label text="게임 메뉴" />
                 <ui:Label text="F1" class="key" /><ui:Label text="조작 · 설정" />
             </ui:VisualElement>
             <ui:Label name="notice" />
@@ -82,7 +82,7 @@
                 <ui:VisualElement class="horizontal">
                     <ui:Button name="retry" text="다시 시작" class="primary"/>
                     <ui:Button name="endPractice" text="대련 종료" />
-                    <ui:Button name="mainMenu" text="메인 메뉴" />
+                    <ui:Button name="mainMenu" text="시작 화면" />
                 </ui:VisualElement>
                 <ui:Label name="deathKeys" />
             </ui:VisualElement>

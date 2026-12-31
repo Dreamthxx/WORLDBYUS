@@ -38,7 +38,7 @@ namespace Boxsand
             atlasPanel=Box(root.Q("interface"),"atlasPanel");
             var header=Box(atlasPanel,"horizontal");
             header.AddToClassList("atlasHeader");
-            header.Add(new SpellGlyph("target",RuneEtching.Gold,26));
+            header.Add(new SpellGlyph("target",RuneEtching.Mint,26));
             Text(header,"탐사 지도","title");
             atlasLocation=Text(header,"","minor");Box(header,"spacer");
             Btn(header,"내 위치   Space",MapHome,true);
@@ -97,7 +97,6 @@ namespace Boxsand
             });
             atlas.RegisterCallback<PointerUpEvent>(e=>{if(e.pointerId==panPointer)StopPan();});
             atlas.RegisterCallback<PointerCaptureOutEvent>(_=>panPointer=-1);
-            atlasPanel.Query<Button>().ForEach(Facet);
             Display(atlasPanel,false);
         }
         void StopPan()

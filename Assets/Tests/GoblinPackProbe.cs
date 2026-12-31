@@ -300,7 +300,7 @@ public sealed partial class MatterProbe
         portal.Summon(caster.ReticleRay(),false);
         yield return null;
         actors=portal.Goblins.Active;
-        Check(actors.Count==3&&actors.All(a=>!a.Watching),"F7 direct combat summon");
+        Check(actors.Count==3&&actors.All(a=>!a.Watching),"open world direct combat summon");
         bool capture=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-packFrames")>=0;
         var look=start+up*.84f+forward*1.55f;
         var eye=look+new Vector3(5.6f,5.25f,-6.5f);

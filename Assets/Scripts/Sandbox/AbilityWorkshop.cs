@@ -37,7 +37,7 @@ namespace Boxsand
             }
             void Space(VisualElement parent){var s=new VisualElement();s.AddToClassList("spacer");parent.Add(s);}
             var head=Row(forge,"forgeHead");
-            head.Add(new SpellGlyph("mirror",RuneEtching.Gold,30));
+            head.Add(new SpellGlyph("mirror",RuneEtching.Mint,30));
             Text(head,"능력 공방","title");Space(head);Text(head,"장착 슬롯","legend");
             places=Row(head,"placeBar");Space(head);
             untest=Btn(head,"시험 해제",()=>{book.EndPreview();RefreshShelf();statusLine.text="원래 장착 상태로 돌아갑니다.";});
@@ -47,7 +47,7 @@ namespace Boxsand
             collection=new ScrollView{name="abilityShelf"};main.Add(collection);
             work=new VisualElement{name="abilityWork"};main.Add(work);
             var titleRow=Row(work,"designTitle");
-            titleMark=new SpellGlyph("spark",RuneEtching.Gold,25);titleRow.Add(titleMark);
+            titleMark=new SpellGlyph("spark",RuneEtching.Mint,25);titleRow.Add(titleMark);
             abilityName=Text(titleRow,"","heading");Space(titleRow);
             price=Text(titleRow,"","price");
             description=Text(work,"","description");
@@ -111,7 +111,7 @@ namespace Boxsand
             checkCode=Btn(fold,"Lua 검증",()=>Generate(false,true));
             deleteAbility=Btn(detail,"저장한 능력 삭제",DeleteAbility);deleteAbility.AddToClassList("danger");
             statusLine=Text(forge,"","muted");statusLine.name="abilityStatus";
-            Inscribe(forge);InitMotion(detail);
+            InitMotion(detail);
             ShowProvider();RefreshDesign();
         }
         VisualElement ModelPicker(bool compact)
@@ -174,10 +174,6 @@ namespace Boxsand
                 var recipe=book.Equipped(i);
                 if(i==places.childCount){
                     var tile=Btn(places,"",()=>{book.Slot=s;RefreshShelf();});
-                    RuneEtching.Plate(tile);
-                    void Light(bool on){tile.EnableInClassList("lit",on);tile.MarkDirtyRepaint();}
-                    tile.RegisterCallback<PointerEnterEvent>(_=>Light(true));
-                    tile.RegisterCallback<PointerLeaveEvent>(_=>Light(false));
                     Text(tile,(s+1).ToString(),"slotIndex");tile.Add(Glyph(recipe));
                 }
                 var b=places[i];
@@ -186,7 +182,7 @@ namespace Boxsand
                     b.Q<SpellGlyph>().Set(recipe,Accent(recipe));
                 }
                 b.EnableInClassList("active",i==book.Slot);
-                b.EnableInClassList("selected",i==book.Slot);b.MarkDirtyRepaint();
+                b.EnableInClassList("selected",i==book.Slot);
             }
             if(savedCount!=book.Saved.Count)BuildShelf();
             Button chosen=null;

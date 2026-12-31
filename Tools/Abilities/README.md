@@ -2,7 +2,7 @@
 
 **[Lua 기술 언어 API 6와 전체 예제](../../기술언어.md)**에서 명령 138개와 콜백 13개, 한도와 검증 규칙을 확인한다. 공방에서 바로 시험할 수 있는 시연은 세 가지다. **빛줄기**는 입력을 유지하는 동안 조준을 따라가고, [망치 척후병](../../Preview/LuaScout.gif)은 소환한 캐릭터의 동작과 공격을 연결한다. **황동 전차**는 탑승과 조작을 다룬다. 황동 갈고리와 거울 파수꾼 등 추가 예제는 기술 언어 문서에서 복사해 직접 실행할 수 있다.
 
-Unity 6000.0.62f1에서 `Assets/Scenes/SampleScene.unity`를 실행하고 **Tab**으로 공방을 연다. [실행 화면](../../Preview/AbilityTheatre.png)
+Unity 6000.0.62f1에서 `Assets/Scenes/SampleScene.unity`를 실행한 뒤 **연습장**이나 **자유 세계**에 들어가 **Tab**으로 공방을 연다. [실행 화면](../../Preview/GlassForge.png)
 
 1. **F1 → 조작과 설정 → 공방 AI** 또는 공방 오른쪽 **설계 도구 → AI 모델 · API 키**에서 [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna), [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra), [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol) 중 하나를 고른다. 기본은 Luna이며 선택은 다음 실행에도 유지된다. 공방에 OpenAI API 키를 입력하면 입력창 아래에 실제 사용할 모델이 표시된다. 키는 실행 중에만 유지된다. **키 지우기**로 즉시 비울 수 있다. 키가 있으면 API 오류 시 그대로 오류를 표시한다.
 2. 키가 비어 있으면 Windows x64에서 이 PC의 Qwen3-4B-Instruct-2507 Q4_K_M을 사용한다. 이 모델은 GPT와 별개다. 생성 시에만 llama.cpp를 루프백 주소에 띄우고 생성이 끝나거나 취소하면 종료한다. 전투나 저장한 능력 재사용에는 모델이 필요 없다.

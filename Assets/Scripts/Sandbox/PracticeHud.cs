@@ -107,7 +107,7 @@ namespace Boxsand
             deathScreen=root.Q("deathScreen");
             Bind("retry",controls.Retry);
             Bind("endPractice",controls.EndPractice);
-            root.Q<Button>("mainMenu").SetEnabled(false);
+            Bind("mainMenu",ReturnToTitle);
             slotCard=root.Q("slotCard");
             equipped=root.Q<Label>("equippedName");
             equippedText=root.Q<Label>("equippedText");
@@ -136,13 +136,12 @@ namespace Boxsand
                 new(11,1),new(19,1),new(12,9),new(19,9),new(5,22),new(9,12),new(3,12));
             VitalMark("wingMark",new Color32(48,120,145,255),
                 new(2,20),new(5,7),new(22,2),new(19,7),new(9,10),new(18,9),new(15,13),new(7,14),new(13,15),new(10,18));
-            root.Q("dashIcon").Add(new SpellGlyph("dash",RuneEtching.Gold,20));
+            root.Q("dashIcon").Add(new SpellGlyph("dash",RuneEtching.Mint,20));
             root.Q("scopeIcon").Add(new SpellGlyph("target",Jade,21));
             for (int i=0;i<belt.Length;i++)
             {
                 var tile = belt[i] = new Tile();
                 tile.box = Box(root.Q("slots"),"slot");
-                RuneEtching.Plate(tile.box);
                 tile.glyph = new SpellGlyph("spark",Color.white,27);
                 tile.box.Add(tile.glyph);
                 Text(tile.box,(i+1).ToString(),"number");
@@ -417,6 +416,7 @@ namespace Boxsand
             if(caster.Motor.Suspended||caster.Motor.Vitals.Defeated)Ink.ResetEffects();
             else Ink.Tick(caster.Motor,caster.View);
             if(controls.ChoosingWorld){PumpWorld();return;}
+            if(controls.InMenu)return;
             if(controls.DeathOpen){
                 if(deathScreen.style.opacity.value<1)
                     deathScreen.style.opacity=Mathf.SmoothStep(0,1,(Time.unscaledTime-deathAt)/.32f);
@@ -467,7 +467,7 @@ namespace Boxsand
             if(toolsOpen&&!folded)RefreshSceneTools();
             DrawVitals();
             var vitals=caster.Motor.Vitals;
-            bool guideOn=now<7;
+            bool guideOn=now<guideUntil;
             Display(guide,guideOn&&!CanMap);
             Display(monitor,controls.Diagnostics);
             Display(manual,world.Stored>0 || manualSignal);
@@ -552,13 +552,12 @@ namespace Boxsand
             Key("Tab","능력 공방");
             Key("F1","조작과 설정");
             Key("F3","좌표 · 지역 환경");
-            Key("F5  /  F7","월드 저장  /  월드 선택·복귀");
+            Key("F5","월드 저장");
             Key("M","탐사 지도");
-            Key("Esc","마우스 해제 · 클릭으로 복귀");
+            Key("Esc","게임 메뉴  /  뒤로");
 
             var rig = controls.CameraRig;
             perspective=Btn(options,"시점  ·  "+rig.ViewLabel,()=>{rig.Cycle();perspective.text="시점  ·  "+rig.ViewLabel;});
-            Facet(perspective);
             void Adjust(string name,float min,float max,float value,System.Action<float> apply)
             {
                 var label = Text(options,$"{name}     {value:P0}","section");
@@ -592,11 +591,11 @@ namespace Boxsand
         public void ShowHelp(bool active)
         {
             if(active){
-                openTools.SetEnabled(!controls.Editing);
+                openTools.SetEnabled(!controls.Editing&&!controls.InMenu);
                 perspective.text="시점  ·  "+controls.CameraRig.ViewLabel;
             }
             helpMotion.Set(active);
-            Display(hud,!active&&!controls.Editing&&!controls.Mapping&&!controls.ChoosingWorld&&!controls.DeathOpen);
+            Display(hud,!active&&!controls.InMenu&&!controls.Editing&&!controls.Mapping&&!controls.ChoosingWorld&&!controls.DeathOpen);
         }
     }
 }

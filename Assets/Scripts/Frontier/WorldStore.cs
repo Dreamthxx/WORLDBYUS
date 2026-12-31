@@ -75,12 +75,12 @@ namespace Boxsand.Frontier
             string tmp=path+".tmp";
             using(var w=new BinaryWriter(File.Create(tmp))){w.Write(Format);write(w);}
             if(!File.Exists(path)){File.Move(tmp,path);return;}
-            // Windows may refuse to remove a recently read session file (ERROR_UNABLE_TO_REMOVE_REPLACED).
-            // Keep the previous session on disk, as the spell book does. Avoid backups per terrain chunk.
-            if(Path.GetFileName(path)!="session.bin"){File.Replace(tmp,path,null);return;}
+            // Saving from Esc can immediately follow a world load. Windows may
+            // briefly lock a recently read survey tile as well as session.bin.
+            string backup=Path.GetFileName(path)=="session.bin"?path+".bak":null;
             for(int attempt=0;;attempt++){
-                try{File.Replace(tmp,path,path+".bak");return;}
-                catch(IOException ex) when(attempt<3 && (ex.HResult&0xffff) is 32 or 33 or 1175
+                try{File.Replace(tmp,path,backup);return;}
+                catch(IOException ex) when(attempt<5 && (ex.HResult&0xffff) is 32 or 33 or 1175
                     && File.Exists(tmp) && File.Exists(path)){
                     System.Threading.Thread.Sleep(4<<attempt);
                 }

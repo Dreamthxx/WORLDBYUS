@@ -24,43 +24,17 @@ namespace Boxsand
                 float t=slider is Slider f?Mathf.InverseLerp(f.lowValue,f.highValue,f.value):
                     slider is SliderInt i?Mathf.InverseLerp(i.lowValue,i.highValue,i.value):0;
                 float x=Mathf.Lerp(8,w-8,t);
-                var gold=RuneEtching.Gold;
-                Color edge=new Color32(116,106,82,255),dark=new Color32(23,36,39,255);
                 void Bar(float a,float b,float height,Color color){
                     p.lineCap=LineCap.Round;p.strokeColor=color;p.lineWidth=height;
                     p.BeginPath();p.MoveTo(new(a,y));p.LineTo(new(b,y));p.Stroke();
                 }
-                void Gem(float at,float r,Color fill,Color line){
-                    p.BeginPath();p.MoveTo(new(at-r,y));p.LineTo(new(at,y-r));
-                    p.LineTo(new(at+r,y));p.LineTo(new(at,y+r));p.ClosePath();
-                    p.fillColor=fill;p.Fill();p.lineWidth=1.25f;p.strokeColor=line;p.Stroke();
-                }
-                Bar(4,w-4,5,dark);Bar(4,w-4,2,edge);
-                Bar(4,x,2.5f,gold);
-                for(int j=0;j<=4;j++)Gem(Mathf.Lerp(4,w-4,j*.25f),j%4==0?2.6f:1.6f,dark,t>=j*.25f?gold:edge);
-                Gem(x,8,dark,gold);Gem(x,4.6f,new Color32(132,186,168,255),new Color32(247,220,165,255));
+                Bar(8,w-8,4,new Color32(215,234,232,65));
+                if(x>8)Bar(8,x,4,RuneEtching.Mint);
+                p.BeginPath();p.Arc(new Vector2(x,y),6,0,360);
+                p.fillColor=RuneEtching.Mint;p.Fill();
+                p.lineWidth=1;p.strokeColor=Color.white;p.Stroke();
             };
             return face;
-        }
-
-        static void Facet(Button button){
-            button.AddToClassList("faceted");
-            button.generateVisualContent+=ctx=>{
-                var pen=ctx.painter2D;
-                float w=button.layout.width,h=button.layout.height;
-                if(w<24||h<18)return;
-                bool brass=button.ClassListContains("primary")||button.ClassListContains("save");
-                pen.lineWidth=1;
-                for(int i=0;i<2;i++){
-                    Vector2 At(float x,float y)=>i==0?new(x,y):new(w-x,h-y);
-                    pen.strokeColor=brass?new Color32(106,76,40,153):new Color32(214,188,139,178);
-                    const float inset=3.5f;
-                    pen.BeginPath();pen.MoveTo(At(inset,12));pen.LineTo(At(inset,7));
-                    pen.LineTo(At(7,inset));pen.LineTo(At(Mathf.Min(18,w*.34f),inset));pen.Stroke();
-                    pen.strokeColor=i==0?new Color32(255,234,184,59):new Color32(15,24,24,115);
-                    pen.BeginPath();pen.MoveTo(At(8,1));pen.LineTo(At(w-8,1));pen.Stroke();
-                }
-            };
         }
 
         sealed class WindowMotion
@@ -128,16 +102,6 @@ namespace Boxsand
         WheelMotion[] wheels;
         void InitMotion(ScrollView detail){
             var sheet=root.Q("sheet");
-            Facet(sheet.Q<Button>("resume"));
-            root.Q("deathActions").Query<Button>().ForEach(Facet);
-            forge.Query<Button>().ForEach(b=>{
-                if(b.parent.ClassListContains("playback")||b.ClassListContains("unity-scroller__low-button")||
-                    b.ClassListContains("unity-scroller__high-button"))return;
-                Facet(b);
-            });
-            worldPanel.Query<Button>().ForEach(b=>{if(!string.IsNullOrEmpty(b.text))Facet(b);});
-            Inscribe(sheet);Inscribe(root.Q("deathActions"));
-            Inscribe(worldBook);Inscribe(worldConfirm);Inscribe(worldLoading);Inscribe(atlasPanel);
             forgeMotion=new WindowMotion(editor,forge);
             helpMotion=new WindowMotion(root.Q("help"),sheet);
             atlasMotion=new WindowMotion(atlasPanel,atlasPanel);
@@ -184,43 +148,9 @@ namespace Boxsand
             Cursor.SetCursor(null,Vector2.zero,CursorMode.Auto);
         }
 
-        // An inset hatch and a cut gem share the geometry of the original rune slots.
-        static void Inscribe(VisualElement parent){
-            var trim=new VisualElement{pickingMode=PickingMode.Ignore};
-            trim.StretchToParentSize();parent.Add(trim);
-            trim.generateVisualContent+=ctx=>{
-                var p=ctx.painter2D;
-                float w=trim.contentRect.width,h=trim.contentRect.height;
-                if(w<120||h<100)return;
-                Color gold=RuneEtching.Gold,shade=new Color32(154,132,91,187);
-                void Line(Vector2 a,Vector2 b,Color c,float thickness){
-                    p.BeginPath();p.MoveTo(a);p.LineTo(b);p.lineWidth=thickness;p.strokeColor=c;p.Stroke();
-                }
-                void Diamond(Vector2 c,float r,Color color){
-                    p.BeginPath();p.MoveTo(c+Vector2.up*r);p.LineTo(c+Vector2.right*r*.74f);
-                    p.LineTo(c-Vector2.up*r);p.LineTo(c-Vector2.right*r*.74f);p.ClosePath();
-                    p.fillColor=color;p.Fill();
-                }
-                for(int i=0;i<4;i++){
-                    Vector2 V(float x,float y)=>new(i%2==0?x:w-x,i<2?y:h-y);
-                    Line(V(20,5),V(w*.5f-8,5),shade,1);
-                    Line(V(5,20),V(5,h*.5f),shade,1);
-                    Line(V(5,20),V(20,5),gold,1.5f);
-                    Line(V(9,13),V(13,9),gold,2);
-                    Line(V(9,35),V(9,23),shade,1);
-                    Line(V(9,23),V(23,9),shade,1);
-                    Line(V(23,9),V(54,9),shade,1);
-                    Diamond(V(14,14),4,gold);
-                    Diamond(V(59,9),2.5f,gold);
-                    if(i%2==0)Diamond(V(w*.5f,5),4,gold);
-                }
-            };
-        }
-
         static Label Caption(VisualElement panel,string name){
             var line=Box(panel,"captionRule");
-            var label=Text(line,name,"section");
-            Box(line,"hairline");return label;
+            return Text(line,name,"section");
         }
     }
 }

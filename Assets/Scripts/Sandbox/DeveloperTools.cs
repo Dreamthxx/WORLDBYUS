@@ -48,7 +48,6 @@ namespace Boxsand
                 var button=Btn(parent,label,action);
                 button.name=id;
                 button.focusable=false;
-                Facet(button);
                 return button;
             }
             Box(keys,"spacer");
@@ -144,7 +143,6 @@ namespace Boxsand
             });
             stepFrame=ActionButton(pauseRow,"stepSimulation","한 프레임",controls.StepSimulation);
             Text(toolBody,"우클릭 드래그로 시점 조절 · 중앙에 소환","toolHint");
-            Inscribe(tools);
         }
         void ShowSquads(bool show)
         {

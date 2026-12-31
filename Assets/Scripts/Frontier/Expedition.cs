@@ -183,7 +183,7 @@ namespace Boxsand.Frontier
             zone=DepthBands.At(start.y+store.anchor.y*Step);
             environmentText=statsText=null;
             Notice(moved?"저장 위치가 막혀 근처 빈 공간으로 이동했습니다":
-                zone.Name()+"\nM 지도    F3 환경    F7 복귀");
+                zone.Name()+"\nM 지도    F3 환경    Esc 메뉴");
         }
         internal void Respawn()
         {

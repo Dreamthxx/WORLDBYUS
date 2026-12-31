@@ -16,11 +16,11 @@ namespace Boxsand
         static readonly Dictionary<string,RigSocket> names=new(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<string,BodyProfile> profiles=new(StringComparer.Ordinal);
         internal static readonly BodyProfile Human, Goblin, Wolf, Deer, Rabbit;
-        internal bool Quadruped=>this==Wolf||this==Deer||this==Rabbit;
+        internal readonly bool Quadruped,HasHands;
         internal static readonly List<BodyProfile> Models=new();
         static readonly Dictionary<GoblinRole,BodyProfile> roles=new();
         internal readonly List<MotionClip> clips=new();
-        internal readonly int commonCount;
+        internal readonly int requiredCount,commonCount;
         internal readonly string key,name,resource;
         internal string path=>"Assets/Resources/"+resource+".prefab";
         internal readonly float Scale,Height,Stride,Framing;
@@ -54,7 +54,7 @@ namespace Boxsand
         }
 
         internal BodyProfile(string key,string name,string resource,IEnumerable<RigSocket> joints,CastAnchor cast,Bounds bounds,Vector3 collision,
-            Func<BodyProfile,Transform,Transform,CharacterView> create,float scale,float height,float stride,float framing=1,params MotionId[] optional)
+            Func<BodyProfile,Transform,Transform,CharacterView> create,float scale,float height,float stride,bool hasHands,float framing=1,bool quadruped=false)
         {
             foreach(var joint in joints)available[(int)joint]=true;
             Bounds=bounds;
@@ -64,7 +64,9 @@ namespace Boxsand
             Scale=scale;Height=height*scale;Stride=stride;Framing=framing;
             this.cast=cast;cast.Validate(this);
             Models.Add(this);
-            MotionCatalog.Common(this,optional);
+            Quadruped=quadruped;HasHands=hasHands;
+            requiredCount=MotionCatalog.Common(this);
+            if(HasHands)MotionCatalog.Hands(this);
             commonCount=clips.Count;
             profiles.Add(key,this);
         }

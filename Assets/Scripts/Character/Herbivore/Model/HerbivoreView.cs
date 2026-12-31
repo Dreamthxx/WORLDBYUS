@@ -16,7 +16,7 @@ namespace Boxsand
                 new Bounds(Vector3.up*(height*.5f),rabbit?new Vector3(.39f,height,.66f):new Vector3(.88f,height,1.66f)),
                 rabbit?new Vector3(.27f,.38f,.51f):new Vector3(.54f,1.36f,1.38f),
                 (profile,_,parent)=>new HerbivoreView(profile,parent,rabbit),1,height,rabbit?.76f:1.65f,
-                rabbit?1.14f:1,MotionId.Fear);
+                hasHands:false,framing:rabbit?1.14f:1,quadruped:true);
         }
 
         internal HerbivoreView(BodyProfile model,Transform parent,bool rabbit):base(model,parent)

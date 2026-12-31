@@ -8,7 +8,7 @@ namespace Boxsand
     {
         internal MotionClip clip;
         internal MotionPreset preset;
-        internal Vector3 velocity,hit;
+        internal Vector3 velocity,hit,target,fallDirection;
         internal float dt,time,age,yaw,pitch,up,phase,collapse;
         internal bool grounded,studio;
         internal float TurnYaw=>clip.action==MotionId.Turn?yaw:0;
@@ -26,8 +26,10 @@ namespace Boxsand
         internal readonly Transform root;
         internal readonly BodyProfile profile;
         MotionClip current;
+        StunOrbit stun;
         internal Vector3 CastPoint=>profile.cast.Resolve(this,current?.action??MotionId.Idle);
         Vector3 previous;
+        internal Vector3 Grip;
         float elapsed,speed,gaze;
         MotionPreset preset;
 
@@ -42,6 +44,7 @@ namespace Boxsand
         protected PoseTransition transition;
         internal void ResetPose()
         {
+            stun.Hide();
             transition.Reset();
             ResetJoints();
         }
@@ -55,8 +58,12 @@ namespace Boxsand
             if(live)transition.Begin(frame.clip.action);
             else if(frame.studio)transition.Reset();
             SolvePose(frame);
+            if(frame.collapse>0&&!frame.clip.native.HasValue&&profile.Quadruped)
+                FallPose.Align(At(RigSocket.Hips),frame.fallDirection,Vector3.left,MotionPath.Ease(.05f,.68f,frame.collapse));
             if(live)transition.Finish(frame.dt);
             AfterPose(frame);
+            if(frame.clip.action==MotionId.Stun)stun.Sample(root,At(RigSocket.Head),profile,frame.time,frame.phase);
+            else stun.Hide();
         }
         internal abstract void Tint(MaterialPropertyBlock block);
         internal abstract void Layer(int layer);
@@ -73,6 +80,7 @@ namespace Boxsand
         }
         internal virtual void Play(int clip,float rate,float look,float start,MotionPreset input=MotionPreset.Normal)
         {
+            Grip=default;
             current=profile.Clip(clip);
             preset=input;
             elapsed=start;speed=rate;gaze=look;
@@ -105,7 +113,8 @@ namespace Boxsand
                 age=id==MotionId.Hit?Max(0,t-delay):t,
                 yaw=id==MotionId.Look&&look==0?82*Sin(2*PI*t/3):look,
                 pitch=id==MotionId.Look?18*Sin(4*PI*t/3):0,
-                hit=clip.Directional&&(id!=MotionId.Hit||t>=delay)?hit:default,
+                fallDirection=hit,
+                hit=id is (MotionId.Hit or MotionId.Launch)&&(id!=MotionId.Hit||t>=delay)?hit:default,
                 collapse=id switch {
                     MotionId.Death=>t,
                     MotionId.StandUp=>1.18f*(1-phase),
@@ -121,6 +130,7 @@ namespace Boxsand
             var id=clip.action;
             if(id==MotionId.Turn)root.Rotate(0,190*Sin(PI*t)*dt,0);
             var frame=Frame(clip,t,dt,velocity,look,hit,studio,input);
+            frame.target=Grip;
             float y=MotionPath.Sample(profile,ref frame);
             if(studio)root.position=Vector3.ProjectOnPlane(root.position,Vector3.up)+
                 frame.velocity*(dt*profile.Scale)+Vector3.up*(y*profile.Scale);

@@ -48,14 +48,14 @@ namespace Boxsand
                 }
                 case Rush:{
                     float rush=W(.12f,.29f,.72f,1);
-                    Body(rush,17,18,-8,.12f,0,.06f);Face(rush,-11,-9);
+                    Body(rush,human?6:17,human?7:18,human?-2:-8,human?.03f:.12f,0,.06f);Face(rush,human?-5:-11,-9);
                     Hand(-1,rush,-.04f,0,.75f);Hand(1,rush,.18f,-.44f,-.69f,73,132);
                     break;
                 }
                 case Punch:
                     Body(load,5,36,-6,.12f);Body(strike,18,-38,5,.10f,0,.11f);
-                    Hand(1,load,.09f,-.3f,-.48f);
-                    Hand(1,strike,-.24f,.04f,.99f,0,0,-70);
+                    Hand(1,load,.23f,-.33f,.25f);
+                    Hand(1,strike,-.24f,.04f,.99f,0,0,-22);
                     Hand(-1,hold,.24f,.16f,.44f);
                     break;
                 case Sweep:{
@@ -67,15 +67,18 @@ namespace Boxsand
                     break;
                 }
                 case Slam:
-                    Body(load,-21,15);Body(strike,43,-14,4,.33f,0,.07f);
-                    Hand(1,hold,-.22f,.94f-1.73f*swing,.12f+.77f*Sin(PI*swing)+.3f*swing,-27+93*swing);
-                    Hand(-1,hold,-.44f,.45f-.98f*swing,.39f);
+                    Body(load,-11,15);Body(strike,43,-14,4,.33f,0,.07f);
+                    Hand(1,hold,-.16f,.59f-1.24f*swing,.37f+.44f*Sin(PI*swing)+.22f*swing,chief?-12+102*swing:-17+87*swing);
+                    // The chief normally carries the hammer crosswise for Maul.
+                    // During an overhead blow the broad +Z face must point down.
+                    if(chief)view.At(Club).localRotation=Quaternion.Euler(0,90*(1-hold),0);
+                    Hand(-1,hold,-.35f,.25f-.69f*swing,.39f);
                     break;
                 case Toss:{
                     float toss=E(.4f,.64f),w=W(0,.28f,.69f,1);
                     Body(w,-15+39*toss,42-84*toss,-8+18*toss,.12f);
-                    Hand(1,w,.2f-.54f*toss,.57f+.3f*Sin(PI*toss)-.6f*toss,-.63f+1.59f*toss,65*toss);
-                    Hand(-1,w,-.22f,-.14f,.82f-1.42f*toss);break;
+                    Hand(1,w,.47f-.59f*toss,.43f+.2f*Sin(PI*toss)-.36f*toss,-.13f+1.09f*toss,-24+24*toss);
+                    Hand(-1,w,-.39f,-.42f,.22f-.29f*toss);break;
                 }
                 case Block:
                     Body(hold,14,28,0,.23f,0,-.06f);
@@ -91,7 +94,7 @@ namespace Boxsand
                     Body(load,7,32,0,.16f);Body(strike,0,0,0,.09f,0,-.07f);
                     // Neutralize the scout's forward hunch before the release.
                     chest.localRotation=Quaternion.Slerp(chest.localRotation,Quaternion.Euler(-12,-27,-6),strike);
-                    Hand(1,load,.29f,.49f,-.38f);
+                    Hand(1,load,.39f,.24f,.16f);
                     var aim=Quaternion.Euler(0,f.yaw,0);
                     var release=aim*new Vector3(0,.19f,.96f);
                     Reach(1,strike,Point(RightShoulder)+arm*release,0,f.yaw);
@@ -106,12 +109,13 @@ namespace Boxsand
                     Body(load,-12,22);Hand(1,load,.04f,.85f,.3f);
                     Body(down,human?66:51,-11,13,.5f,0,.06f);
                     Reach(1,down,new Vector3(.14f,.065f,leg*.83f),75);
-                    Hand(-1,down,-.75f,.38f,-.33f);break;
+                    float recoil=W(.45f,.59f,.61f,.84f);
+                    Hand(-1,down,-.43f-.26f*recoil,-.43f+.52f*recoil,-.17f-.17f*recoil);break;
                 }
                 case Channel:{
                     float channel=E(0,.17f)*(f.studio?1-E(.85f,1):1);
                     Body(channel,8+2*Sin(2*PI*t),0,0,.12f);
-                    Pair(channel,.12f,-.08f+.06f*Sin(2*PI*t),.86f);
+                    HoldObject(channel,-.025f+.016f*Sin(2*PI*t),.81f,human?.09f:.13f);
                     break;
                 }
                 case Launch:{

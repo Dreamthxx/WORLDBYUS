@@ -63,6 +63,7 @@ namespace Boxsand
                 sockets[(int)RigSocket.LeftEar+i].localRotation=Quaternion.Euler(-8-39*fear-34*reach-23*bound-21*downed,
                     (i*2-1)*(12+6*Sin(3*clock+i)*live),(1-2*i)*(9+17*fear));
             float scale=root.lossyScale.x;
+            var gesture=new Gesture(this,f,.63f);
             for(int i=0;i<4;i++){
                 bool front=i<2;
                 int side=i%2==0?-1:1;
@@ -81,9 +82,10 @@ namespace Boxsand
                 foot.z+=air*(front?-.08f:.11f)+reach*(front?.43f:-.39f);
                 float step=f.hit.magnitude>1.1f&&side>0?Ease(.09f,.26f,t)*(1-Ease(.39f,.62f,t)):0;
                 foot+=f.hit.normalized*(step*.18f)+up*(Sin(PI*step)*.073f);
+                foot=gesture.Paw(foot,front,side);
                 ref var leg=ref legs[i];
-                bool contact=lift<.001f&&pivot<.02f&&air<.03f&&step==0&&downed==0;
-                foot=leg.plant.Place(root,foot,contact,false,.13f);
+                bool contact=f.clip.action is (MotionId.Walk or MotionId.Turn or MotionId.Idle or MotionId.Look or MotionId.Fear or MotionId.Rush)&&lift<.001f&&pivot<.02f&&air<.03f&&step==0&&downed==0;
+                foot=leg.plant.Place(root,foot,contact,false,.13f,ground.Pivot,pivot);
                 foot=Vector3.Lerp(foot,new Vector3(.49f+side*.06f,.164f+side*.09f,front?.44f+side*.06f:-.31f+side*.09f),downed);
                 var basis=root.rotation*Quaternion.Euler(0,0,89*downed);
                 var ankleRot=basis*Quaternion.Euler((front?-12:-27)+lift*30+air*(front?28:6)+(front?-72:67)*reach,0,0);
@@ -97,6 +99,7 @@ namespace Boxsand
                 leg.ankle.rotation=ankleRot;
                 leg.paw.rotation=basis*Quaternion.Euler(26*lift+18*air-24*reach,0,0);
             }
+            gesture.Finish(this);
         }
     }
 }

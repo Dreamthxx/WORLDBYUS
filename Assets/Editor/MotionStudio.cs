@@ -25,7 +25,7 @@ namespace Boxsand.EditorTools
         [SerializeField] int modelIndex,clipIndex,speed=2,hit;
         [SerializeField] bool loop=true;
         MotionPreset preset;
-        bool HasOptions=>Motion.Directional||Motion.action is MotionId.Walk or MotionId.Land;
+        bool HasOptions=>Motion.Directional||Motion.action is MotionId.Walk or MotionId.Jump or MotionId.Crouch or MotionId.Lift||Motion.action==MotionId.Push&&!Model.Quadruped;
         bool running=true,dirty=true;
         double previous,carry;
         int frame;
@@ -180,10 +180,18 @@ namespace Boxsand.EditorTools
                     Option("저속",MotionPreset.Slow);Option("일반",MotionPreset.Normal);
                     Option("고속",MotionPreset.Fast);Option("후퇴",MotionPreset.Backward);
                     Option("측면",MotionPreset.Side);
-                }else if(Motion.action is MotionId.Land or MotionId.Hit){
+                }else if(Motion.action==MotionId.Crouch){
+                    Option("제자리",MotionPreset.Normal);
+                    Option("이동",MotionPreset.Slow);
+                }else if(Motion.action is MotionId.Push or MotionId.Lift){
+                    Option("기본",MotionPreset.Normal);
+                    Option("작게",MotionPreset.Small);
+                    Option("큰 구",MotionPreset.Large);
+                    Option("탁자 위",MotionPreset.Raised);
+                }else if(Motion.action is MotionId.Jump or MotionId.Hit){
                     tool+=6;
                     Option("일반",MotionPreset.Normal);
-                    Option(Motion.action==MotionId.Land?"큰 낙차":"강함",MotionPreset.Strong);
+                    Option(Motion.action==MotionId.Jump?"큰 낙차":"강함",MotionPreset.Strong);
                 }
             }
             Timeline(view);
@@ -235,7 +243,8 @@ namespace Boxsand.EditorTools
                     foreach(int i in group)rows.Add((path,Model.clips[i].title,i,2,false));
                 }
             }
-            Branch("공통",0,Model.commonCount);
+            Branch("공통",0,Model.requiredCount);
+            Branch("공통 선택",Model.requiredCount,Model.commonCount-Model.requiredCount);
             Branch("고유",Model.commonCount,Model.clips.Count-Model.commonCount);
         }
 
@@ -276,7 +285,7 @@ namespace Boxsand.EditorTools
             string query=filter.Trim();
             if(!actors)Outline(query);
             string toggle=null;
-            string scope=clipIndex<Model.commonCount?"공통":"고유";
+            string scope=clipIndex<Model.requiredCount?"공통":clipIndex<Model.commonCount?"공통 선택":"고유";
             string activePath=scope+"/"+Motion.group;
             int DrawRows(bool paint){
                 int top=0;

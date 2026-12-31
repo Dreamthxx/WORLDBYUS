@@ -46,7 +46,7 @@ namespace Boxsand
         // All authored hand and boot targets are relative to the facing of the
         // actor. The clip clock is also used for commitment and damage windows.
         internal void Pose(GoblinMove move,float t,Vector3 velocity,float gaze,float dt,bool missed=false,
-            float targetPitch=0,bool tracking=false,bool grounded=true,float verticalSpeed=0,Vector3 recoil=default,int morale=60)
+            float targetPitch=0,bool tracking=false,bool grounded=true,float verticalSpeed=0,Vector3 recoil=default,int morale=60,Vector3 fallDirection=default)
         {
             float speed=velocity.magnitude;
             float yawNow=root.eulerAngles.y;
@@ -300,7 +300,7 @@ namespace Boxsand
                     // hit while down must not restart the fall or lift the head.
                     if(previous!=move){fallStart=lastFall;slumpStart=lastSlump;}
                     fall=rise?1-Ease(0,.56f,t):Lerp(fallStart,1,Ease(0,.44f,t));
-                    slump=rise?1-Ease(0,.28f,t):Lerp(slumpStart,1,Ease(.28f,.84f,t));
+                    slump=rise?1-Ease(0,.28f,t):Lerp(slumpStart,1,Ease(.07f,.44f,t));
                     float crouch=rise?Sin(PI*fall):0;
                     height=Lerp(height,14,fall)-8*crouch;
                     tilt=Lerp(tilt,-86,fall)+38*crouch;
@@ -408,7 +408,7 @@ namespace Boxsand
                 if(i==0)ankle=Lerp(ankle,V(-26,8,25),slump);
                 bool contact=travel&&grounded&&floating<.08f&&phase<stance&&speed>.25f&&Abs(ground.Pivot)<.2f&&advance>0;
                 ref var support=ref (i==0?ref leftPlant:ref rightPlant);
-                var foot=support.Place(root,ankle*.01f,contact,phase<advance,.14f);
+                var foot=support.Place(root,ankle*.01f,contact,phase<advance,.14f,travel?ground.Pivot:0,pivotLift);
                 Reach(legs[i],knees[i],foot,root.TransformDirection(V(s*.32f,fall,1-fall)));
                 feet[i].rotation=root.rotation*Turn(25*lift-77*fall+floating*Lerp(28,6,descent),s*(11+22*fall)+18*ground.Pivot*pivotLift);
                 Reach(arms[i],wrists[i],(i==0?free:grip)*.01f,
@@ -417,6 +417,7 @@ namespace Boxsand
                     Quaternion.Slerp(Turn(-26,0,-17),weapon,brace);
                 hands[i].rotation=root.rotation*(i==1?weapon:left);
             }
+            if(fall>0)FallPose.Align(hips,fallDirection,back,fall);
         }
     }
 }

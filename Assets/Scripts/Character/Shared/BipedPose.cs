@@ -12,12 +12,12 @@ namespace Boxsand
     {
         IRigJoints view;
         Transform root,hips,chest,head;
-        bool human,shield;
+        bool human,shield,chief;
         float arm,leg,p,t;
         MotionId id;
         internal static bool EmptyHands(MotionId action)=>action is
             Punch or Toss or Gather or Fire or Burst or GroundCast or Channel or Swim or Climb
-            or Lift or Push or Pull or Bind or Cheer or Roll;
+            or Lift or Push or Pull or Bind or Cheer or Roll or Eat or Drink or LieDown or Prone;
 
         internal static void Apply(CharacterView view,in MotionFrame f)
         {
@@ -26,12 +26,13 @@ namespace Boxsand
 
         internal static void Apply(IRigJoints view,Transform root,BodyProfile profile,MotionId action,in MotionFrame f)
         {
-            if(f.clip?.native.HasValue==true||action is Idle or Look or Walk or Turn or Jump or Fall or Land or Death
+            if(f.clip?.native.HasValue==true||action is Idle or Look or Walk or Turn or Jump or Death
                 or StandUp or Mirror or Hold or Aim)return;
             if(action==Hit&&f.preset!=MotionPreset.Strong)return;
             var b=new BipedPose{
                 view=view,root=root,hips=view.At(Hips),chest=view.At(Chest),head=view.At(Head),
                 id=action,p=f.phase,t=f.time,human=profile==BodyProfile.Human,
+                chief=profile==BodyProfile.For(GoblinRole.Chief),
                 shield=profile==BodyProfile.For(GoblinRole.Shield),
                 arm=view.At(LeftElbow).localPosition.magnitude+view.At(LeftHand).localPosition.magnitude,
                 leg=view.At(LeftKnee).localPosition.magnitude+view.At(LeftFoot).localPosition.magnitude
@@ -39,7 +40,8 @@ namespace Boxsand
             if(action==Roll)b.DodgeRoll();
             else if(action==Hit)b.CatchBalance(f.hit,f.age);
             else if(action is Fly or Swim or Climb)b.Travel(f);
-            else if(action is Pierce or Stomp or Lift or Push or Pull)b.Interact();
+            else if(action is Pierce or Stomp or Lift or Push or Pull)b.Interact(f);
+            else if(action is Eat or Drink or LieDown or Prone)b.Rest();
             else if(action is Bind or Intimidate or Fear or Cheer or Dejected)b.React();
             else b.First(f);
         }
@@ -100,9 +102,9 @@ namespace Boxsand
             var end=s<0?LeftHand:RightHand;
             var hand=view.At(end);
             var old=hand.rotation;
-            if(shield&&s<0&&id==Lift){
+            if(shield&&s<0&&id is (Lift or Push or Bind or Channel or Eat or Drink or Prone or LieDown)){
                 // Follow the grip with both hands. Tip the shield away from the floor.
-                yaw=-90;
+                yaw=id==Lift?-90:yaw;
                 angle=-65*(1-SmoothStep(0,1,InverseLerp(.13f,.34f,target.y)));
             }else if(shield&&s<0&&id!=Block){
                 // Keep the shield outside the chest when the right hand is occupied.
@@ -111,13 +113,19 @@ namespace Boxsand
                 target.y=Max(target.y,.31f);
                 yaw=inward?-86:-55;angle=0;
             }
-            Solve(s<0?LeftShoulder:RightShoulder,s<0?LeftElbow:RightElbow,end,
-                Lerp(Local(hand),target,w),new Vector3(s*.82f,-.74f,-.87f),w);
+            var shoulder=s<0?LeftShoulder:RightShoulder;
+            var basePoint=Point(shoulder);
+            var offset=Lerp(Local(hand),target,w)-basePoint;
+            // Keep some room between wrist and shoulder even halfway through a wind-up.
+            if(offset.sqrMagnitude<arm*arm*.14f)
+                offset=(offset.sqrMagnitude<1e-6f?Vector3.down:offset.normalized)*(.375f*arm);
+            var pole=new Vector3(s*.78f,-1,-.48f);
+            Solve(shoulder,s<0?LeftElbow:RightElbow,end,basePoint+offset,pole,w);
             if(human){
                 // The glove extends along local -Y, in line with the forearm.
                 // Roll the forearm about that axis without moving the solved wrist.
                 var forearm=hand.parent;
-                if(twist!=0)forearm.localRotation*=Quaternion.AngleAxis(w*twist,down);
+                if(twist!=0)forearm.localRotation*=Quaternion.AngleAxis(w*Clamp(twist,-32,32),down);
                 var aim=root.TransformDirection(Quaternion.Euler(angle,yaw,0)*forward);
                 var local=forearm.InverseTransformDirection(aim);
                 // Bias the palm toward the gesture. Keeping -Y dominant also avoids

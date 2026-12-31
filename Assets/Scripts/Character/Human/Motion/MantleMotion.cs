@@ -86,6 +86,7 @@ namespace Boxsand
             for (int j=0;j<6;j++) joints[j]=actor.InverseTransformPoint(legs[j].position);
             var body=actor.worldToLocalMatrix*transform.localToWorldMatrix;
             float speed=flow.magnitude;
+            float recline=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.7f,.97f,Mathf.Abs(body.m21)));
             for (int i=0;i<Count;i++)
             {
                 var r=rest[i];
@@ -102,11 +103,11 @@ namespace Boxsand
                 float ripple=Mathf.Sin(time*9-r.x*12+t*7);
                 goal+=billow*(new Vector3(.44f*gait.Turn+.013f*ripple, .055f*speed+.014f*speed*ripple,0)-flow*.09f);
                 goal.y+=.033f*Mathf.Sin(2*time+r.x*7)*billow;
-                if(wasDown){
+                if(wasDown||recline>0&&!swimming&&tuck==0){
                     // The hem follows the legs across the floor as the torso rolls.
                     var drape=body.MultiplyPoint3x4(r);
                     drape.y=Mathf.Max(.032f,drape.y);
-                    goal=Vector3.Lerp(goal,drape,gait.Topple);
+                    goal=Vector3.Lerp(goal,drape,Mathf.Max(gait.Topple,recline));
                     goal.y=Mathf.Max(.032f,goal.y);
                 }
                 if(push>0&&i>=Fixed){
@@ -146,6 +147,17 @@ namespace Boxsand
                     pos[i]=Vector3.Lerp(pos[i],drape,w);
                     last[i]=Vector3.Lerp(last[i],pos[i],w);
                 }
+            }
+            // Constraints and the roll wrap can move a neighbour back through a thigh.
+            // Resolve the final surface after both, without adding energy to the next step.
+            for(int i=Fixed;i<Count;i++){
+                var before=pos[i];
+                for(int j=0;j<6;j+=3){
+                    Exclude(ref pos[i],joints[j],joints[j+1],.185f);
+                    Exclude(ref pos[i],joints[j+1],joints[j+2],.154f);
+                }
+                pos[i].y=Mathf.Max(.035f,pos[i].y);
+                last[i]+=pos[i]-before;
             }
             var local=transform.worldToLocalMatrix*actor.localToWorldMatrix;
             for (int i=0;i<Count;i++) vertices[i]=local.MultiplyPoint3x4(pos[i]);
@@ -197,9 +209,9 @@ namespace Boxsand
         static void Exclude(ref Vector3 p,Vector3 a,Vector3 b,float radius)
         {
             Vector3 ab=b-a;
-            float t=Mathf.Clamp01(Vector3.Dot(p-a,ab)/ab.sqrMagnitude);
+            float t=Mathf.Clamp01(Vector3.Dot(p-a,ab)/Mathf.Max(1e-8f,ab.sqrMagnitude));
             Vector3 normal=p-(a+t*ab);
-            if(normal.sqrMagnitude<radius*radius) p=a+t*ab+normal.normalized*radius;
+            if(normal.sqrMagnitude<radius*radius) p=a+t*ab+(normal.sqrMagnitude<1e-8f?Vector3.back:normal.normalized)*radius;
         }
     }
 }

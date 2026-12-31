@@ -51,7 +51,7 @@ public sealed partial class MotionProbe
         }
         foreach(var variant in new[]{MotionPreset.Fast,MotionPreset.Slow,MotionPreset.Side,MotionPreset.Backward})
             CheckClip(Walk,"Walk",variant);
-        CheckClip(Land,"Land",MotionPreset.Strong);
+        CheckClip(Jump,"Jump",MotionPreset.Strong);
         CheckClip(Hit,"Hit",MotionPreset.Strong);
         CheckClip(Fire,"Fire",yaw:28);
         CheckClip(Fire,"Fire",yaw:-28);
@@ -127,7 +127,7 @@ public sealed partial class MotionProbe
                     Require(Drop(.5f)>.034f&&Abs(Drop(1))<.03f&&Angle(.5f,1)>5);break;
                 case Crouch:Require(Drop(.5f)>.13f&&Abs(Drop(1))<.03f);break;
                 case Takeoff:Require(Drop(.1f)>.05f&&mid.position.y>.55f&&end.position.y==0);break;
-                case Land:{
+                case Jump:{
                     float peak=0;
                     for(int i=0;i<=clip.frames;i++)peak=Max(peak,standing-frames[i].hip.y);
                     if(preset==MotionPreset.Normal)landing=peak;
@@ -146,7 +146,7 @@ public sealed partial class MotionProbe
                     var brace=At(1f/3);
                     Require(brace.right.y<brace.head.y&&At(.46f).shoulder.y<At(.46f).head.y);
                     Require(Abs(mid.other.z-mid.foot.z)>.13f);
-                    Require(clip.frames==24&&Abs(angle-360)<5&&Drop(.17f)>.08f&&mid.head.y<mid.hip.y&&
+                    Require(clip.frames==(model==BodyProfile.Human?32:24)&&Abs(angle-360)<5&&Drop(.17f)>.08f&&mid.head.y<mid.hip.y&&
                         end.position.z>1.5f&&Abs(Drop(1))<.03f&&Angle(0,1)<5);
                     Debug.Log($"MOTION_CHECK roll {model.key} pitch={angle:F1} travel={end.position.z:F2}m drop={Drop(.17f):F3} head={mid.head.y:F3} recovery={Angle(0,1):F1}");
                     break;
@@ -186,7 +186,7 @@ public sealed partial class MotionProbe
                     break;
                 }
                 case Bind:
-                    Require(Angle(.35f,.53f)>8);
+                    Require(Angle(.35f,.53f)<5&&Abs(At(.35f).hip.x-At(.53f).hip.x)>.018f);
                     for(int i=clip.frames/4;i<=clip.frames*3/4;i++)
                         Require(Vector3.Distance(frames[i].right,mid.right)<.006f&&Vector3.Distance(frames[i].left,mid.left)<.006f);
                     break;

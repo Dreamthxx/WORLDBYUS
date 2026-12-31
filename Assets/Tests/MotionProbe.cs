@@ -173,7 +173,7 @@ public sealed partial class MotionProbe : MonoBehaviour
             copy.Bend(new AbilityCommand{count=(int)RigSocket.Head});
             copy.Tick(0);
             if(Quaternion.Angle(neutral,joint.localRotation)>.1f)throw new Exception("Bone reset "+profile.key);
-            foreach(string id in new[]{"M1001","M1002","M2001","M2002","M3002","M3003","M3004","M7001","M7003"}){
+            foreach(string id in new[]{"M1001","M1002","M2001","M2002","M3002","M7001","M7003"}){
                 if(!profile.TryMotion(id,out int clip))throw new Exception("Missing "+id+" on "+profile.key);
                 copy.Animate(new AbilityCommand{count=clip,speed=1});
                 for(int i=0;i<40;i++)copy.Tick(1f/30);

@@ -35,7 +35,7 @@ public sealed partial class MatterProbe
             var root=model.root;
             var skin=root.GetComponentsInChildren<SkinnedMeshRenderer>();
             Check(skin.Length==1&&skin[0].bones.Length==23&&a.Profile==BodyProfile.Find(id)&&
-                a.Profile.clips.Count==10&&a.Profile.commonCount==10,id+" prefab, rig and motion count");
+                a.Profile.clips.Count==38&&a.Profile.commonCount==38,id+" prefab, rig and motion count");
             var group=a.PackIdentity;
             walker.InputDriver.Transfer(a);
             Check(walker.Pilot==a&&a.Directed&&a.PackIdentity==group,id+" transfer");

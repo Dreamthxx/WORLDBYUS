@@ -107,7 +107,7 @@ public sealed partial class MotionProbe
                 }
                 if(model<=1)Shot("Ground"+label,40+i,origin,model==0?2.96f:2.50f);
             }
-            string flight=$"M3002 M3003 M3004 {label} tuck={tuck:F3} descent={extend:F3} landing={bend:F3}";
+            string flight=$"M3002 {label} tuck={tuck:F3} descent={extend:F3} landing={bend:F3}";
             if(!(landed&&tuck>.10f&&extend>=0&&extend<tuck-.055f&&bend>.04f&&Mathf.Abs(Y(hips)-rest)<.02f))
                 throw new Exception(flight);
             Debug.Log("MOTION_CHECK "+flight);

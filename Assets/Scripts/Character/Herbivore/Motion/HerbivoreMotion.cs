@@ -76,6 +76,7 @@ namespace Boxsand
                     Max(roll,Max(fear,fast*stride*.7f)),gaze.Yaw*.18f*live);
             }
 
+            var gesture=new Gesture(this,f,rest.y);
             for(int i=0;i<4;i++){
                 bool fore=i<2;
                 int side=i%2*2-1;
@@ -94,9 +95,10 @@ namespace Boxsand
                 foot.z+=size*tuck*(fore?-.11f:.13f);
                 float step=f.hit.magnitude>1.1f&&side>0?Ease(.09f,.26f,t)*(1-Ease(.39f,.62f,t)):0;
                 foot+=size*(f.hit.normalized*(step*.2f)+up*(Sin(PI*step)*.088f));
+                foot=gesture.Paw(foot,fore,side);
                 ref var leg=ref legs[i];
-                bool contact=lift<.001f&&pivot<.02f&&air<.03f&&step==0&&drop==0;
-                foot=leg.plant.Place(root,foot,contact,false,.17f*size);
+                bool contact=f.clip.action is (MotionId.Walk or MotionId.Turn or MotionId.Idle or MotionId.Look or MotionId.Fear or MotionId.Rush)&&lift<.001f&&pivot<.02f&&air<.03f&&step==0&&drop==0;
+                foot=leg.plant.Place(root,foot,contact,false,(rabbit?.115f:.17f)*size,ground.Pivot,pivot);
                 var folded=rabbit?new Vector3(.135f,.11f+side*.055f,home.z+side*.032f):
                     new Vector3(.77f+side*.06f,.21f+side*.127f,home.z+side*.075f);
                 foot=Vector3.Lerp(foot,folded,roll);
@@ -108,6 +110,7 @@ namespace Boxsand
                 }
                 Solve(root,leg,foot,fore,lift,tuck,roll,rabbit);
             }
+            gesture.Finish(this);
         }
     }
 }

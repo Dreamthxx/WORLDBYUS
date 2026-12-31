@@ -28,7 +28,7 @@ namespace Boxsand
                     new CastAnchor(RigSocket.RightHand,Vector3.zero,new Vector3(.28f,.88f,.47f),true),
                 new Bounds(new Vector3(0,.695f,0)*size,new Vector3(1.55f,1.39f,1.65f)*size),
                 new Vector3(.68f,1.24f,.68f)*size,(model,_,parent)=>new GoblinView(model,role,parent),
-                size,height,1.18f,role is GoblinRole.Chief or GoblinRole.Brawler?1.17f:1);
+                size,height,1.18f,hasHands:true,framing:role is GoblinRole.Chief or GoblinRole.Brawler?1.17f:1);
             void Add(MotionId id,string title,float duration,GoblinMove move)
             {
                 float framing=move is Thrust or Maul or Leap or Smash?1.38f:1;
@@ -106,7 +106,7 @@ namespace Boxsand
                 _=>f.age
             };
             rig.Pose(move,age,f.velocity,f.yaw,f.dt,targetPitch:f.pitch,tracking:action!=MotionId.Idle&&f.clip.native==null,
-                grounded:f.grounded,verticalSpeed:f.up,recoil:move==Flinch?f.hit:default);
+                grounded:f.grounded,verticalSpeed:f.up,recoil:move==Flinch?f.hit:default,fallDirection:f.fallDirection);
             BipedPose.Apply(this,f);
         }
         internal override void Tint(MaterialPropertyBlock block)=>skin.SetPropertyBlock(block);

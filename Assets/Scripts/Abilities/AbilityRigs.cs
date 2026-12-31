@@ -45,6 +45,7 @@ namespace Boxsand.Magic
             internal void Animate(in AbilityCommand cmd){
                 RestorePose();
                 view.Play(cmd.count,cmd.speed,cmd.power,cmd.duration,cmd.preset);
+                view.Grip=cmd.size/view.profile.Scale;
             }
             internal void Bend(in AbilityCommand cmd){
                 int bit=1<<cmd.count;

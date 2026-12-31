@@ -570,6 +570,7 @@ namespace Boxsand
             impulse=MoveTowards(impulse,zero,dt*16*conditions.Factor("grip"));
             step.y=(vertical-.5f*Gravity*dt)*dt;
             vertical-=Gravity*dt;
+            ApplyVerticalDrive(ref step,ref vertical,dt);
             bool wasGrounded=Grounded;
             var hit=body.Move(Limit(old+step)-old);
             Footfalls(Here-old,dt,!wasGrounded&&vertical< -3);

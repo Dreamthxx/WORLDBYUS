@@ -65,7 +65,7 @@ Button.faceted.primary,Button.faceted.save { border-color:#f3d9a8; }
 .toolHint { font-size:12px; color:#bec9c9; -unity-text-align:middle-center; margin:6px 0 1px; }
 #settings { margin-top:13px; align-items:stretch; }
 .settingsColumn { flex-grow:1; flex-basis:0; padding:15px 19px; background-color:rgba(6,15,18,.29); margin:0 5px; border-radius:9px; }
-.shortcut { height:36px; border-bottom-width:1px; border-bottom-color:rgba(201,194,160,.14); flex-direction:row; justify-content:space-between; align-items:center; font-size:14px; }
+.shortcut { height:31px; border-bottom-width:1px; border-bottom-color:rgba(201,194,160,.14); flex-direction:row; justify-content:space-between; align-items:center; font-size:14px; }
 .shortcut .bold { color:#ebd4a3; font-size:14px; }
 Toggle { margin:7px 0; min-height:22px; }
 Toggle Label { color:#d4dedf; font-size:14px; }

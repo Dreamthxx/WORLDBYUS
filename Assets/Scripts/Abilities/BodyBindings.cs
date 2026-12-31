@@ -121,6 +121,7 @@ namespace Boxsand.Magic
             if(movementOwner==owner){movementOwner=null;if(wizard)wizard.MoveCaptured=false;}
             foreach(var p in placements)if(p&&p.serial==owner.serialId){
                 p.dynamics.velocity=Vector3.zero;p.dynamics.yawRate=0;p.dynamics.forces=default;p.dynamics.remaining=0;
+                p.dynamics.mirror=false;
             }
             foreach(var t in owner.actors)if(t&&t.TryGetComponent<EntityMotor>(out var g)&&g.MotionOwner==owner){
                 g.ReleaseDrive(owner);
@@ -149,7 +150,10 @@ namespace Boxsand.Magic
                 if(c.op==Op.Delta&&c.shape=="hp"){
                     if(c.power<0)p.Damage(-c.power);
                     else p.hp=Mathf.Min(p.maxHp,p.hp+c.power);
-                }else p.dynamics.Set(c);
+                }else{
+                    p.dynamics.Set(c);
+                    if(c.op==Op.Velocity)p.dynamics.mirror=p.form=="decoy";
+                }
             }else if(Owned(owner,c.id) is SpellBody b){
                 if(c.op==Op.Rate){b.rate=c.power;b.rateLeft=c.duration;}
                 if(c.op==Op.Velocity){b.speed=c.direction.magnitude;b.direction=c.direction.normalized;}
@@ -166,21 +170,57 @@ namespace Boxsand.Magic
             for(int i=0;i<count;i++)if(nearby[i]!=p.box)return false;
             return Exploring||Vector3.ProjectOnPlane(position,Vector3.up).sqrMagnitude<184;
         }
+        // Sweep the footprint, not the centre point. A wide hull must clear the
+        // uphill edge, and a solid vehicle must never use itself for support.
+        bool Floor(Construct p,Vector3 at,Quaternion rot,float rise,float drop,out float y){
+            var half=p.box.size*.49f;
+            half.y=.025f;
+            int count=Physics.BoxCastNonAlloc(at+Vector3.up*(rise+half.y),half,Vector3.down,
+                rayHits,rot,rise+drop,1,QueryTriggerInteraction.Ignore);
+            float closest=float.PositiveInfinity;
+            for(int i=0;i<count;i++){
+                var hit=rayHits[i];
+                if(hit.collider==p.box||hit.distance<=0||hit.normal.y<.62f)continue;
+                closest=Mathf.Min(closest,hit.distance);
+            }
+            y=at.y+rise-closest;
+            return !float.IsInfinity(closest);
+        }
         void Integrate(Construct p,float dt){
             ref var m=ref p.dynamics;
             dt=m.Tick(dt);
-            if(dt<=0||m.velocity.sqrMagnitude<.000001f&&m.yawRate==0)return;
+            if(dt<=0||!m.mobile&&m.velocity.sqrMagnitude<.000001f&&m.yawRate==0)return;
             var t=p.transform;var pos=t.position;var rot=t.rotation;
-            int steps=Mathf.Max(1,Mathf.CeilToInt((m.velocity.magnitude+.05f*Mathf.Abs(m.yawRate))*dt/.14f));
+            var velocity=m.velocity;
+            velocity.y=m.VerticalSpeed(dt,wizard.Grounded,wizard.Travel.y);
+            int steps=Mathf.Max(1,Mathf.CeilToInt((velocity.magnitude+.05f*Mathf.Abs(m.yawRate))*dt/.14f));
             float step=dt/steps;
             var turn=Quaternion.Euler(0,m.yawRate*step,0);
             m.blocked=false;
             for(int k=0;k<steps;k++){
-                var next=pos+m.velocity*step;
-                if(!m.free&&Mathf.Abs(m.velocity.y)<.001f){
-                    if(!Physics.Raycast(next+Vector3.up*.35f,Vector3.down,out var ground,.88f,1,QueryTriggerInteraction.Ignore)
-                        ||ground.normal.y<.62f||ground.collider==p.box){m.blocked=true;break;}
-                    next.y=ground.point.y;
+                var next=pos+velocity*step;
+                if(!m.free){
+                    var facing=rot*turn;
+                    bool walk=m.grounded&&velocity.y<=0;
+                    float rise=walk?.36f:.025f;
+                    float drop=walk?.28f:Mathf.Max(.01f,pos.y-next.y);
+                    var flat=new Vector3(next.x,pos.y,next.z);
+                    bool land=Floor(p,flat,facing,rise,drop,out float floor)&&
+                        (walk||floor>=next.y&&velocity.y<=0);
+                    if(land)next.y=floor;
+                    if(!Free(p,next,facing)){
+                        // A wall must not cancel an otherwise clear jump or fall.
+                        m.blocked=true;
+                        next=pos+Vector3.up*(velocity.y*step);
+                        land=velocity.y<=0&&Floor(p,pos,rot,.04f,drop,out floor)&&floor>=next.y;
+                        if(land)next.y=floor;
+                        if(!Free(p,next,rot))break;
+                        facing=rot;
+                    }
+                    m.grounded=land;
+                    if(land)m.fallSpeed=0;
+                    pos=next;rot=facing;
+                    continue;
                 }
                 if(!Free(p,next,rot*turn)){
                     m.blocked=true;

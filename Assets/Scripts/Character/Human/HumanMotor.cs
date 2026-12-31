@@ -330,6 +330,8 @@ namespace Boxsand
             airDash=releaseThrust=false;
         }
 
+        internal Vector3? EyeHeading {get;set;}
+        internal void StopFacing()=>faceUntil=0;
         public void Face(Vector3 heading, float duration)
         {
             heading.y = 0;
@@ -429,7 +431,7 @@ namespace Boxsand
             velocity = Vector3.MoveTowards(velocity, desired, response * dt);
 
             if(GroundAction)velocity=Vector3.zero;
-            var look = GroundAction?actionDirection:aiming ? facing : DashActive ? dashDirection : direction;
+            var look = GroundAction?actionDirection:EyeHeading??(aiming ? facing : DashActive ? dashDirection : direction);
             if (look.sqrMagnitude > .001f)
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(look), turnSpeed * Factor("turn") * dt);
 

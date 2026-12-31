@@ -19,9 +19,14 @@ public sealed class PrimitiveProbe:MonoBehaviour
     Construct body;
     Boxsand.Environment.RangeGate gate;
     Vector3 origin;
-    bool pulled;
+    bool pulled,lifted;
+    Quaternion heading;
+    RenderTexture eyeFrame;
+    float viewDistance;
+    int selectedSlot;
     void Start(){
         Time.captureFramerate=30;
+        FindFirstObjectByType<LabControls>().HitPause=false;
         InputSystem.settings=Instantiate(InputSystem.settings);
         InputSystem.settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
         InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -29,8 +34,22 @@ public sealed class PrimitiveProbe:MonoBehaviour
         keys=InputSystem.AddDevice<Keyboard>();mouse=InputSystem.AddDevice<Mouse>();
         InputSystem.EnableDevice(keys);InputSystem.EnableDevice(mouse);
     }
-    static void Check(bool value,string message){
-        if(!value)throw new Exception("ABILITY_CHECK failed "+message);
+    int errors;
+    SpellRecipe Sample(string option,SpellRecipe fallback){
+        var args=System.Environment.GetCommandLineArgs();
+        int index=Array.IndexOf(args,option);
+        if(index<0)return fallback;
+        var book=FindFirstObjectByType<SpellBook>();
+        foreach(var recipe in book.Saved)
+            if(recipe.title==args[index+1])return book.Playable(recipe).Clone();
+        throw new Exception("Missing mobility test spell "+option);
+    }
+    void Check(bool value,string message){
+        if(!value){
+            errors++;
+            Debug.LogError("ABILITY_CHECK failed "+message+" "+world.AbilityNotice+" "+world.History);
+            return;
+        }
         Debug.Log("ABILITY_CHECK "+message);
     }
     void Run(SpellRecipe s){
@@ -139,20 +158,100 @@ end",Aspect.Wind));start=body.transform.position;
             world.Clear();gate.ToggleDuel();
         }
         if(t==108){
-            var s=AbilityExamples.Hook();var trial=AbilityTrial.Run(s);
+            var s=Sample("-grabRecipe",AbilityExamples.Hook());var trial=AbilityTrial.Run(s);
             Check(trial.result.pullDistance>.1f,"simulated pull "+trial.result.pullDistance);
             trial.Approve(s);motor.Vitals.Refill();
             origin=motor.transform.position+Vector3.up;
             start=gate.Opponent.transform.position;
             var aim=start+Vector3.up*.74f;
+            caster.View.GetComponent<OrbitCamera>().FreeAim=false;
+            caster.View.transform.SetPositionAndRotation(origin,Quaternion.LookRotation(aim-origin));
+            caster.Aim();
             Check(world.CastScript(s,origin,(aim-origin).normalized,aim,1),"launch hook "+(start-origin));
         }
-        if(t>108&&gate.Opponent.MotionOwner!=null)pulled=true;
+        if(t>108&&t<=166&&gate.Opponent.MotionOwner!=null){
+            if(!pulled)InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Space));
+            pulled=true;
+            lifted|=gate.Opponent.transform.position.y>start.y+.45f;
+        }
+        if(t==140)InputSystem.QueueStateEvent(keys,new KeyboardState());
         if(t==166){
+            Check(lifted,"grab lifts the struck actor");
             Check(pulled&&Vector3.Distance(gate.Opponent.transform.position,origin)<Vector3.Distance(start,origin)-1,"pull struck actor "+(gate.Opponent.transform.position-start));
             world.Clear();gate.ToggleDuel();
+        }
+        var orbit=caster.View.GetComponent<OrbitCamera>();
+        if(t==194){
+            Run(Sample("-mirrorRecipe",AbilityExamples.Mirror()));start=body.transform.position;
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Space,Key.V));
+        }
+        if(t==198)InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Space));
+        if(t==211){
+            Check(body.Alive&&body.transform.position.y>start.y+.55f,"mirror jumps and survives the support check");
+            Check(orbit.Perspective==OrbitCamera.Mode.Center,"V selects centered camera");
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.V));
+        }
+        if(t==213)InputSystem.QueueStateEvent(keys,new KeyboardState());
+        if(t==219||t==229){
+            eyeFrame=RenderTexture.GetTemporary(1024,640,24);
+            caster.View.targetTexture=eyeFrame;
+        }
+        if(t==223||t==234){
+            var previous=RenderTexture.active;
+            RenderTexture.active=eyeFrame;
+            var image=new Texture2D(1024,640,TextureFormat.RGB24,false);
+            image.ReadPixels(new Rect(0,0,1024,640),0,0);
+            System.IO.File.WriteAllBytes(t==223?"Logs/FirstPerson.png":"Logs/FirstCast.png",image.EncodeToPNG());
+            Destroy(image);RenderTexture.active=previous;
+            caster.View.targetTexture=null;RenderTexture.ReleaseTemporary(eyeFrame);
+            Check(orbit.FirstPerson&&(orbit.transform.position-motor.transform.position).magnitude<1.9f&&
+                (caster.View.cullingMask&LayerMask.GetMask("Player"))==0,$"first person hides own robe {orbit.Perspective} {orbit.transform.position-motor.transform.position} {caster.View.cullingMask}");
+        }
+        if(t==230){
+            var shot=new SpellRecipe("1인칭");shot.Add(Rune.Bolt);
+            caster.Aim();caster.Shoot(shot);
+        }
+        if(t==236){
+            Check(body.Alive&&Mathf.Abs(body.transform.position.y-start.y)<.16f,"mirror lands");
+            world.Clear();
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.V));
+        }
+        if(t==240){
+            orbit.ResetView(4,motor.transform.eulerAngles.y+180);
+            heading=motor.transform.rotation;
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.LeftAlt));
+        }
+        if(t==248){
+            Check(orbit.Observing&&orbit.Perspective==OrbitCamera.Mode.Shoulder,"Alt observes in shoulder view");
+            var rune=new SpellRecipe("관찰");rune.Add(Rune.Bolt);
+            caster.Aim();caster.Shoot(rune);
+        }
+        if(t==254){
+            Check(Quaternion.Angle(heading,motor.transform.rotation)<1&&Vector3.Dot(caster.AimDirection,motor.transform.forward)>.9f,"observe frontal cast");
+            InputSystem.QueueStateEvent(keys,new KeyboardState());
+        }
+        if(t==258){
+            Check(!orbit.Observing,"observation released");
+            orbit.ResetView(-90,0);
+            Check(orbit.transform.forward.y>.999f,"look up to the zenith");
+            orbit.ResetView(90,0);
+            Check(orbit.transform.forward.y<-.999f,"look down from overhead");
+            orbit.ResetView(0,0);
+            viewDistance=Vector3.Distance(orbit.transform.position,motor.transform.position);
+            selectedSlot=FindFirstObjectByType<SpellBook>().Slot;
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.LeftAlt));
+            InputSystem.QueueStateEvent(mouse,new MouseState{scroll=new Vector2(0,120)});
+        }
+        if(t==263){
+            Check(FindFirstObjectByType<SpellBook>().Slot==selectedSlot&&
+                Vector3.Distance(orbit.transform.position,motor.transform.position)<viewDistance-.25f,
+                "Alt wheel zooms without switching spells");
+            InputSystem.QueueStateEvent(keys,new KeyboardState());
+        }
+        if(t==266){
             InputSystem.RemoveDevice(keys);InputSystem.RemoveDevice(mouse);
-            Debug.Log("ABILITY_CHECK primitives passed");UnityEditor.EditorApplication.Exit(0);
+            if(errors==0)Debug.Log("ABILITY_CHECK primitives passed");
+            UnityEditor.EditorApplication.Exit(errors==0?0:1);
         }
     }
 }

@@ -154,7 +154,7 @@ MonoBehaviour:
   look: {fileID: -5630151704836100654, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   mouseSensitivity: 0.12
   stickSensitivity: 145
-  pitchLimits: {x: -30, y: 68}
+  pitchLimits: {x: -89, y: 89}
   pitch: 13
   yaw: -4.5
   zoomLimits: {x: 3.4, y: 9}

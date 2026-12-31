@@ -34,11 +34,14 @@ namespace Boxsand.Magic
         void StepBody(ref Body b,float step){
             float dt=b.motion.Tick(step);
             if(dt<=0)return;
-            if(b.motion.velocity.sqrMagnitude>0||b.motion.yawRate!=0){
+            var velocity=b.motion.velocity;
+            if(b.motion.mobile)velocity.y=b.motion.VerticalSpeed(dt,Player.y<=.01f&&travel.y<=0,travel.y);
+            if(velocity.sqrMagnitude>0||b.motion.yawRate!=0){
                 b.yaw+=b.motion.yawRate*dt;
-                var displacement=b.motion.velocity*dt;
+                var displacement=velocity*dt;
                 b.spec.at+=displacement;
                 if(b.spec.at.y<0){b.spec.at.y=0;b.motion.blocked=true;}
+                b.motion.grounded=b.spec.at.y<=.001f;
                 r.distance+=displacement.magnitude;
                 if(takesMove&&readMove&&parent==b.spec.id){
                     if(noInput)quietMove+=displacement.magnitude;
@@ -72,7 +75,7 @@ namespace Boxsand.Magic
                 case Op.Velocity when id<=0:
                     if(id==0)travel=c.direction;
                     else if(-id<=targets){
-                        drift[-id-1]=Vector3.ClampMagnitude(Vector3.ProjectOnPlane(c.direction,Vector3.up),7);
+                        drift[-id-1]=Vector3.ClampMagnitude(c.direction,7);
                         if(takesMove&&readMove){
                             if(noInput)quietSteering+=drift[-id-1].magnitude;
                             else if(scenario==0)steering+=drift[-id-1].magnitude;
@@ -102,7 +105,9 @@ namespace Boxsand.Magic
                     return true;
                 case Op.Physics:case Op.Impulse:case Op.Velocity:case Op.Angular:case Op.Kick:
                     if(id<=0||bodies[id].spec.op!=Op.Spawn)return false;
-                    bodies[id].motion.Set(c);return true;
+                    bodies[id].motion.Set(c);
+                    if(c.op==Op.Velocity)bodies[id].motion.mirror=bodies[id].spec.shape=="decoy";
+                    return true;
             }
             return false;
         }

@@ -10,7 +10,11 @@ namespace Boxsand
         [SerializeField] Transform view;
         internal EntityMotor Target {get;private set;}
 
-        void Awake(){if(!view&&Camera.main)view=Camera.main.transform;}
+        OrbitCamera orbit;
+        void Awake(){
+            if(!view&&Camera.main)view=Camera.main.transform;
+            if(view)orbit=view.GetComponent<OrbitCamera>();
+        }
         void OnDisable()=>Transfer(null);
         internal void Transfer(EntityMotor next)
         {
@@ -25,7 +29,7 @@ namespace Boxsand
         {
             if(!isActiveAndEnabled)return default;
             var axes=Axes;
-            var yaw=Quaternion.Euler(0,view?view.eulerAngles.y:0,0);
+            var yaw=Quaternion.Euler(0,orbit?orbit.MoveYaw:view?view.eulerAngles.y:0,0);
             return new EntityInput {
                 direction=yaw*new Vector3(axes.x,0,axes.y),forward=yaw*Vector3.forward,
                 jump=jump&&jump.action.WasPressedThisFrame(),held=JumpHeld,sprint=SprintHeld,

@@ -82,6 +82,7 @@ namespace Boxsand
             pipeline.renderScale=LowPower?PowerScale(originalScale,scaledHeight):originalScale;
         }
         Frontier.ContourPass outlines;
+        WaterView waterView;
         internal static int FrameLimit(bool focused,bool menu,bool lowPower)=>
             !focused?15:menu||lowPower?30:60;
         void RefreshLimit(bool? focused=null)
@@ -101,6 +102,7 @@ namespace Boxsand
             }
             RefreshLimit();
             outlines=new Frontier.ContourPass(caster.View);
+            waterView=new WaterView(caster.View,caster);
         }
         void OnApplicationFocus(bool focused){if(isActiveAndEnabled)RefreshLimit(focused);}
         void Awake()
@@ -156,6 +158,7 @@ namespace Boxsand
         void OnDisable()
         {
             outlines?.Dispose();outlines=null;
+            waterView?.Dispose();waterView=null;
             if(!Application.isBatchMode)Application.targetFrameRate=originalLimit;
             if(pipeline)pipeline.renderScale=originalScale;
             Time.timeScale = 1;
@@ -285,6 +288,10 @@ namespace Boxsand
             else if(over&&(mouse.leftButton.wasPressedThisFrame||mouse.rightButton.wasPressedThisFrame))panelPress=true;
             orbit.PointerBlocked=world.PointerBlocked=over||panelPress;
             float wheel = orbit.PointerBlocked?0:mouse?.scroll.ReadValue().y??0;
+            if(wheel!=0&&k?.altKey.isPressed==true){
+                if(!orbit.FirstPerson)orbit.Zoom(wheel);
+                wheel=0;
+            }
             if (wheel != 0) slot = (slot + (wheel < 0 ? 1 : slots-1)) % slots;
             if (k != null)
             {

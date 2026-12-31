@@ -32,7 +32,7 @@ namespace Boxsand.Environment
             sites=owner.sites;solid=rigid;
             material=new Material(GetComponent<MeshRenderer>().sharedMaterial){renderQueue=2950};
             material.SetFloat("_DepthWrite",1);
-            material.SetFloat("_Faces",2);
+            material.SetFloat("_Faces",rigid?2:0);
         }
 
         Patch Create(int id)

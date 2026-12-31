@@ -17,6 +17,9 @@ namespace Boxsand.Magic
         SpellRecipe queued,charging;
         float chargeStart,heldPower=1;
         internal Vector3 AbilityAim=>aim;
+        internal bool Observing=>orbit.Observing;
+        internal bool ShowHands=>orbit.ShowHands;
+        internal HumanView.LiveJoints EyeJoints {get;set;}
         public void ReleaseCharge()
         {
             if(charging==null)return;
@@ -60,6 +63,7 @@ namespace Boxsand.Magic
 
         internal Ray ReticleRay()
         {
+            if(Observing)return new Ray(actor.position+Vector3.up*(1.2f-motor.Drop),actor.forward);
             var mouse = UnityEngine.InputSystem.Mouse.current;
             Reticle = orbit.FreeAim && !orbit.ToolsOpen && !orbit.Precision && mouse != null
                 ? mouse.position.ReadValue() : new Vector2(Screen.width*.5f, Screen.height*.5f);
@@ -85,7 +89,8 @@ namespace Boxsand.Magic
                 var chest=actor.position+Vector3.up*(1.2f-motor.Drop);
                 // The authored transform is a fallback before the first pose. Use the same
                 // resolved point for damage, projectiles, light and Lua, including near walls.
-                var at=gait&&gait.Joints!=null?gait.CastPoint:actor.position+facing*OriginOffset;
+                var at=ShowHands&&EyeJoints!=null?motor.Profile.cast.Resolve(EyeJoints,gait.spell.clip?.action??MotionId.Idle):
+                    gait&&gait.Joints!=null?gait.CastPoint:actor.position+facing*OriginOffset;
                 if(Physics.Linecast(chest,at,out var hit,world.SolidMask))at=hit.point+hit.normal*.25f;
                 return Vector3.Dot(aim-at,aim-chest)<=0?chest:at;
             }
@@ -102,7 +107,7 @@ namespace Boxsand.Magic
             nextCast = lastShot + cycle;
             var flat = Vector3.ProjectOnPlane(aim - actor.position, Vector3.up);
             Quaternion facing = flat.sqrMagnitude > .01f ? Quaternion.LookRotation(flat) : actor.rotation;
-            motor.Face(facing * Vector3.forward, .34f);
+            if(!Observing)motor.Face(facing * Vector3.forward, .34f);
             // Keep fire responsive even on the first frame of a 180-degree turn.
             var at = Muzzle;
             if(recipe.Scripted){

@@ -182,8 +182,16 @@ namespace Boxsand
             spell??=new SkillController();
             bool start=MotionOwner==null;
             spell.owner=owner;
-            spell.velocity=Vector3.ClampMagnitude(Vector3.ProjectOnPlane(velocity,Vector3.up),7);
+            spell.velocity=Vector3.ClampMagnitude(velocity,7);
             if(start)OnControlChanged(true);
+        }
+        // Steering stays horizontal. Resolve the vertical command once, before the
+        // character controller sweeps the full displacement against the world.
+        protected void ApplyVerticalDrive(ref Vector3 step,ref float vertical,float dt)
+        {
+            if(MotionOwner==null||Vitals.Defeated||Mathf.Abs(spell.velocity.y)<.001f)return;
+            step.y=spell.velocity.y*dt;
+            vertical=0;
         }
         internal void ReleaseDrive(LuaCast owner)
         {

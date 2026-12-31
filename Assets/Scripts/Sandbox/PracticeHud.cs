@@ -430,6 +430,7 @@ namespace Boxsand
             float now = Time.unscaledTime;
             var size = new Vector2(hud.resolvedStyle.width, hud.resolvedStyle.height);
             DrawHealth(size);DrawConstructs(size);
+            Display(cross,!caster.Observing);
             Vector2 point = caster.Reticle;
             cross.style.left = point.x*size.x/Screen.width - 36;
             cross.style.top = (1-point.y/Screen.height)*size.y - 36;
@@ -528,6 +529,7 @@ namespace Boxsand
             return $"\n조준  {selected.Profile.name}  {selected.Health}/{selected.MaxHealth}    {(selected.Directed?"조종":selected.Decision)}";
         }
 
+        Button perspective;
         void InitSettings()
         {
             var grid = root.Q("settings");
@@ -542,6 +544,8 @@ namespace Boxsand
             Key("WASD  /  Shift","이동  /  달리기");
             Key("Space  /  Q","점프·비행 / 구르기·공중 대시");
             Key("좌클릭 / 우클릭","시전·연사 / 조준");
+            Key("V","시점 전환");
+            Key("Alt  /  Alt + 휠","자유 관찰  /  3인칭 거리");
             Key("C","앉기·달리며 슬라이딩·급강하");
             Key("휠 · 1 – 5  /  E","슬롯 선택  /  상호작용");
             Key("F  /  R","수동 발동  /  초기화");
@@ -553,6 +557,8 @@ namespace Boxsand
             Key("Esc","마우스 해제 · 클릭으로 복귀");
 
             var rig = controls.CameraRig;
+            perspective=Btn(options,"시점  ·  "+rig.ViewLabel,()=>{rig.Cycle();perspective.text="시점  ·  "+rig.ViewLabel;});
+            Facet(perspective);
             void Adjust(string name,float min,float max,float value,System.Action<float> apply)
             {
                 var label = Text(options,$"{name}     {value:P0}","section");
@@ -585,7 +591,10 @@ namespace Boxsand
 
         public void ShowHelp(bool active)
         {
-            if(active)openTools.SetEnabled(!controls.Editing);
+            if(active){
+                openTools.SetEnabled(!controls.Editing);
+                perspective.text="시점  ·  "+controls.CameraRig.ViewLabel;
+            }
             helpMotion.Set(active);
             Display(hud,!active&&!controls.Editing&&!controls.Mapping&&!controls.ChoosingWorld&&!controls.DeathOpen);
         }

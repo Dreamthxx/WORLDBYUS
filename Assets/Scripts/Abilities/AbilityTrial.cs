@@ -237,7 +237,8 @@ namespace Boxsand.Magic
                     if(c.shape=="decoy")r.decoy=true;
                     int live=0;foreach(var item in bodies)if(item.left>0&&item.spec.op==Op.Spawn)live++;
                     if(live>=4)throw new InvalidOperationException("설치물 한도 4개");
-                    bodies[c.id]=new Body{spec=c,hp=c.power,left=c.duration==0?float.PositiveInfinity:c.duration};return;
+                    bodies[c.id]=new Body{spec=c,hp=c.power,left=c.duration==0?float.PositiveInfinity:c.duration};
+                    bodies[c.id].motion.grounded=c.at.y<=.001f;return;
                 case Op.Arm:
                     if(bodies[c.id].spec.op!=Op.Spawn)throw new InvalidOperationException("설치물 ID가 필요합니다");
                     if(bodies[c.id].left<=0)return;

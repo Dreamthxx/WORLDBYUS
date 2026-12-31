@@ -19,6 +19,7 @@ Shader "Boxsand/Element surface"
    #pragma vertex vert
    #pragma fragment frag
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
    struct V {float4 pos:SV_POSITION; float3 w:TEXCOORD0; float4 state:TEXCOORD1; float4 flow:TEXCOORD2; float3 normal:TEXCOORD3;};
    V vert(float3 p:POSITION,float3 normal:NORMAL,float4 data:TEXCOORD0,float4 flow:TEXCOORD1)
    {
@@ -68,10 +69,12 @@ Shader "Boxsand/Element surface"
 
    #include "../Resources/Sunlight.hlsl"
    float4 _Mist, _Drift, _Well;
-   half4 frag(V i):SV_Target
+   half4 frag(V i, FRONT_FACE_TYPE side : FRONT_FACE_SEMANTIC):SV_Target
    {
     float t=_Time.y;
     float m=i.state.y;
+    bool inside=IS_FRONT_VFACE(side,false,true);
+    if(inside&&m<19&&(m>.5||i.normal.y<-.35))discard;
     float2 uv=i.flow.xy;
     if(m>19)
     {
@@ -121,7 +124,7 @@ Shader "Boxsand/Element surface"
     col+=half3(.035,.13,.15)*(a+b-.8)+half3(.115,.228,.274)*fres;
     col+=current*half3(.047,.098,.13)+streak*.12+spec*.56;
     col=lerp(col,half3(.57,.76,.8),saturate(foam*.76));
-    float alpha=saturate(.61+depth*.35+fres*.32+foam*.42+spec);
+    float alpha=1;
     if(_Cavern>.5 && m<.5){
       half3 still=lerp(half3(.032,.087,.108),half3(.085,.198,.185),noise(p*.21+.03*t));
       still+=half3(.08,.165,.18)*fres+spec*.18+.035*streak;
@@ -137,7 +140,23 @@ Shader "Boxsand/Element surface"
       jade+=half3(.17,.21,.19)*fres+glint*(.08+.27*light)+spec*.34;
       col=lerp(jade,col,saturate(.09+current*.49+foam*.28));
       col*=lerp(half3(.28,.39,.52),half3(1,1,1),.33*daylight+.67*direct);
-      alpha=.77+.16*fres;
+    }
+    if(m<.5){
+      if(inside){
+        // Looking up, the sky is visible through the centre. At glancing
+        // angles the surface reflects light back into the water.
+        float rim=1-smoothstep(.51,.78,saturate(dot(view,n)));
+        float ripple=smoothstep(.39,.72,.55*a+.45*b);
+        float crest=smoothstep(.78,.96,sin(18*p.y+4*a+6*b+t*.8))*ripple;
+        col=lerp(half3(.12,.31,.32),half3(.03,.135,.16),rim);
+        col+=half3(.18,.24,.226)*(.47*ripple+.68*crest+.37*streak+.55*foam);
+        alpha=.23+.52*rim+.12*ripple;
+      }else{
+        float bed=LinearEyeDepth(SampleSceneDepth(GetNormalizedScreenSpaceUV(i.pos)),_ZBufferParams);
+        float deep=1-exp2(-.36*max(0,bed-i.pos.w));
+        col=lerp(col,half3(.036,.15,.177),deep*.34);
+        alpha=min(.91,.13+.49*deep+.34*fres+.24*foam+.18*spec);
+      }
     }
     if(m>.5 && m<1.5){col=lerp(half3(.032,.017,.035),half3(.29,.15,.031),b)+spec+sin(float3(1,2,3)+a*14)*.047;alpha=.9;}
     if(m>1.5 && m<2.5){col=lerp(half3(.14,.018,.009),half3(2,.24,.012),smoothstep(.25,.6,b)) + smoothstep(.63,.84,c)*half3(1.8,.91,.1);alpha=1;}
@@ -174,6 +193,33 @@ Shader "Boxsand/Element surface"
     if(_Cavern>.5&&m<.5)col+=poolsOfLight(w)*(.055+.10*fres);
     if(_Cavern>.5)col=exploreAir(w,col,_Mist.rgb,distance(w,GetCameraPositionWS()),.72);
     return half4(col,alpha);
+   }
+   ENDHLSL
+  }
+  Pass
+  {
+   Name "Underwater"
+   Tags { "LightMode"="BoxsandUnderwater" }
+   ZTest Always ZWrite Off Cull Off
+   Blend SrcAlpha OneMinusSrcAlpha
+   HLSLPROGRAM
+   #pragma target 3.5
+   #pragma vertex screen
+   #pragma fragment fog
+   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+   float4 _WaterEye;
+   float4 screen(uint id:SV_VertexID):SV_POSITION { return GetFullScreenTriangleVertexPosition(id); }
+   half4 fog(float4 pos:SV_POSITION):SV_Target
+   {
+     float2 uv=GetNormalizedScreenSpaceUV(pos);
+     float eyeZ=LinearEyeDepth(SampleSceneDepth(uv),_ZBufferParams);
+     float3 ray=ComputeWorldSpacePosition(uv,.5,UNITY_MATRIX_I_VP)-GetCameraPositionWS();
+     ray=normalize(ray);
+     float path=eyeZ/max(.1,dot(ray,GetViewForwardDir()));
+     if(ray.y>0)path=min(path,_WaterEye.y/ray.y);
+     half3 tint=lerp(half3(.032,.12,.145),half3(.095,.244,.251),saturate(.55+ray.y));
+     return half4(tint,_WaterEye.x*(1-exp2(-.145*path))*.91);
    }
    ENDHLSL
   }

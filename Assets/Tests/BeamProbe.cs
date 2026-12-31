@@ -162,9 +162,16 @@ end",Aspect.Sun);
         InputSystem.QueueStateEvent(pad,new GamepadState());
         yield return null;
         Select("channel_beam(.12,'Sun',3)");
+        var heading=walker.transform.rotation;
+        view.ResetView(0,heading.eulerAngles.y+180);
+        InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.LeftAlt));
         Fire(true);caster.Queue(book.Current,true);
         for(int i=0;i<3;i++)yield return null;
         Check(spells.Channeling,"new beam started");
+        Check(view.Observing&&Quaternion.Angle(heading,walker.transform.rotation)<1&&
+            Dot(caster.AimDirection,walker.transform.forward)>.9f,"observing a sustained beam preserves facing");
+        InputSystem.QueueStateEvent(trialKeys,new KeyboardState());
+        view.ResetView(0,0);
         book.EndPreview();
         yield return null;
         Check(!spells.Channeling&&!line.gameObject.activeInHierarchy,"changing selection cancels beam");

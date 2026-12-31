@@ -3,7 +3,7 @@ using static Boxsand.RigSocket;
 
 namespace Boxsand
 {
-    internal abstract class QuadrupedView : CharacterView
+    internal abstract partial class QuadrupedView : CharacterView
     {
         readonly SkinnedMeshRenderer skin;
         readonly ToonEntity ink;

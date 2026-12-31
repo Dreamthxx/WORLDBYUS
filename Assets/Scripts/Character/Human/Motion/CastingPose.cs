@@ -14,6 +14,7 @@ namespace Boxsand
         float ready, cast, recoil;
         Vector3 spine;
         GazePose gaze;
+        StunOrbit stun;
 
         void LateUpdate()
         {
@@ -29,9 +30,7 @@ namespace Boxsand
                     id==MotionId.Look?Quaternion.Euler(spell.pitch,spell.yaw,0)*Vector3.forward:
                     motor.transform.InverseTransformDirection(caster.AimDirection),id==MotionId.Death,motor.SpellYaw+spell.TurnYaw,hit);
                 BipedPose.Apply(joints,gait.transform,BodyProfile.Human,id,spell);
-                gait.FinishPose(Time.deltaTime);
-                DrawHands();
-                caster.ReleaseThrow(cast);
+                FinishPose(id,spell.time,spell.phase);
                 return;
             }
             Sample(Time.deltaTime,Time.time,caster.ShotAge,motor.Aiming,
@@ -39,7 +38,14 @@ namespace Boxsand
                 motor.Vitals.Defeated||motor.Piloting||motor.Linked,motor.SpellYaw,motor.HitLean);
             if(motor.ActionPose(out var action,out var phase))
                 BipedPose.Apply(joints,gait.transform,BodyProfile.Human,action,motor.LiveFrame(phase,gait.Turn));
+            FinishPose(action,Time.time,phase);
+        }
+
+        void FinishPose(MotionId action,float time,float phase)
+        {
             gait.FinishPose(Time.deltaTime);
+            if(action==MotionId.Stun)stun.Sample(gait.transform,hood,BodyProfile.Human,time,phase);
+            else stun.Hide();
             DrawHands();
             caster.ReleaseThrow(cast);
         }
@@ -112,7 +118,7 @@ namespace Boxsand
             if(ignoreLook)follow=0;
             gaze.Track(yaw*follow,pitch*follow,dt);
             float aim = Mathf.Max(ready,cast);
-            float lean = (9+7*gait.Sprint)*gaitWeight;
+            float lean = (5+6*gait.Sprint)*gaitWeight;
             Vector3 d = gait.Direction*lean + gait.Inertia*13 + gait.Dash*32*dash;
             Vector3 target = new Vector3(d.z+22*gait.Crouch+17*gait.Landing-10*recoil+breath*1.1f + aim*pitch*.22f,
                 -stride*10*(1-aim)-aim*19-8*recoil-4+gait.Turn*10,
@@ -129,7 +135,7 @@ namespace Boxsand
             hood.localRotation = Quaternion.Euler(-spine.x*.72f + aim*pitch*.66f+free*gaze.Pitch*.82f+7*flinch.z,
                 Mathf.Clamp(neck-8*flinch.x,-42,42),-spine.z*.58f-7*flinch.x);
             float bend = 16+gait.Crouch*46+gaitWeight*(49+gait.Sprint*18)+braceHit*32;
-            float swing = stride*(35+13*gait.Sprint)*gait.Direction.z;
+            float swing = stride*(26+12*gait.Sprint)*gait.Direction.z;
             float back = gaitWeight*22 + 8 + 1.6f*breath;
             // Opposite arm leads the stepping foot. The off hand opens for balance in a cast.
             float brace = Mathf.Max(air,dash);
@@ -155,6 +161,8 @@ namespace Boxsand
                 rightArm.localRotation=Quaternion.Slerp(rightArm.localRotation,Quaternion.Euler(-18+9*rest,0,23-47*fall),fold);
                 rightElbow.localRotation=Quaternion.Slerp(rightElbow.localRotation,Quaternion.Euler(-53-24*fall,0,0),fold);
                 wrist.localRotation=Quaternion.Slerp(wrist.localRotation,Quaternion.Euler(-9,0,13),fold);
+                var direction=gait.spell.clip!=null?gait.spell.fallDirection:motor?motor.FallDirection:default;
+                FallPose.Align(transform.parent,direction,Vector3.left,fold);
             }
         }
     }

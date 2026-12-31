@@ -10,15 +10,23 @@ namespace Boxsand.Magic
             var d=world.Aim-from;
             return d.sqrMagnitude>.0001f?d.normalized:forward;
         }
+        Vector3 GripArgs(CallbackArguments a,int start,MotionId action)
+        {
+            if(a.Count<=start)return default;
+            if(a.Count!=start+3||action is not (MotionId.Lift or MotionId.Push))
+                throw Fault("Lift, Push에만 물체 폭, 중심 높이, 앞쪽 거리(m)를 함께 지정하세요");
+            return new Vector3(Num(a,start,.04f,3),Num(a,start+1,.01f,3),Num(a,start+2,.05f,3));
+        }
+
         void Register()
         {
             Bind("cast_motion",a=>{
-                if(a.Count is <1 or >2||a[0].Type!=DataType.String||
+                if(a.Count<1||a[0].Type!=DataType.String||
                     !BodyProfile.Human.TryMotion(a[0].String,out int index)||index<0)
                     throw Fault("시전자 모션은 인간 모델의 M 번호 또는 이름을 사용하세요");
                 var clip=BodyProfile.Human.Clip(index);
                 float speed=Num(a,1,.25f,3,1);
-                return Submit(new AbilityCommand{op=Op.CastMotion,count=index,speed=speed,
+                return Submit(new AbilityCommand{op=Op.CastMotion,count=index,speed=speed,size=GripArgs(a,2,clip.action),
                     duration=Mathf.Min(Lifetime-age,clip.frames/(30f*speed))});
             });
             Bind("channel_beam",a=>{

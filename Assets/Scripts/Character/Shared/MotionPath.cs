@@ -10,6 +10,8 @@ namespace Boxsand
     {
         internal static float Ease(float a,float b,float p)=>SmoothStep(0,1,InverseLerp(a,b,p));
         internal static float LedgeHeight(bool human)=>human?1.76f:1.06f;
+        internal static float LedgeHeight(BodyProfile body)=>body.Quadruped?
+            1.2f*(body==BodyProfile.Rabbit?.20f:body==BodyProfile.Wolf?.63f:1.03f):LedgeHeight(body==BodyProfile.Human);
         internal static float LedgeDepth(bool human)=>human?.34f:.24f;
         internal static float ClimbHeight(float p)=>
             .085f*Ease(.12f,.26f,p)+.09f*Ease(.29f,.405f,p)+.52f*Ease(.39f,.625f,p)+.305f*Ease(.66f,.925f,p);
@@ -33,6 +35,7 @@ namespace Boxsand
                     Slide=>forward*run*Ease(0,.09f,p)*(1-Ease(.11f,.8f,p)),
                     Rush=>forward*run*Ease(.19f,.31f,p)*(1-Ease(.67f,.72f,p)),
                     Launch=>f.hit*(4*size*Ease(0,.08f,p)*(1-Ease(.45f,.77f,p))),
+                    Crouch when f.preset==MotionPreset.Slow=>forward*size*1.15f*Ease(0,.3f,p),
                     Walk=>f.preset switch {
                         MotionPreset.Fast=>forward*run,
                         MotionPreset.Slow=>forward*(body==BodyProfile.Human?1.2f:.68f),
@@ -53,10 +56,10 @@ namespace Boxsand
                 case Fly:
                     f.up=1.6f*Sin(2*PI*p);
                     return size*(.28f+.62f*Pow(Sin(PI*p),2));
-                case Swim:return 0;
+                case Swim:return body.Quadruped?size*.52f:0;
                 case Climb:
                     f.grounded=true;
-                    return LedgeHeight(body==BodyProfile.Human)*ClimbHeight(p);
+                    return LedgeHeight(body)*ClimbHeight(p);
             }
             if(id==Pounce){
                 float flight=t-WolfView.LaunchAt;
@@ -66,14 +69,13 @@ namespace Boxsand
             }
             float age=t-(id==Takeoff?.2333333f:id==Launch?.1f:0);
             float air=id switch {
-                Jump or Takeoff=>.8f,Launch=>.86f,Fall=>.57f,Land=>f.preset==MotionPreset.Strong?.68f:.30f,
+                Jump=>f.preset==MotionPreset.Strong?1.12f:.8f,Takeoff=>.8f,Launch=>.86f,
                 _=>0
             };
             f.grounded=age<0||age>=air;
             if(f.grounded)return 0;
-            bool rising=id is Jump or Takeoff or Launch;
-            f.up=(rising?air*8:0)-16*age;
-            return 8*(air-age)*(rising?age:air+age)*(body==BodyProfile.Rabbit?size:id is Jump or Fall or Land?1:size);
+            f.up=air*8-16*age;
+            return 8*(air-age)*age*(body==BodyProfile.Rabbit?size:id==Jump?1:size);
         }
     }
 }

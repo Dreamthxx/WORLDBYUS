@@ -357,7 +357,7 @@ namespace Boxsand
                 velocity=Action is MotionId.Walk or MotionId.Fear||Directed?Flat(Here-start)/dt:zero,
                 yaw=look==zero?0:SignedAngle(transform.forward,look,up),
                 pitch=biteTarget&&biteTarget.Species==SpeciesProfile.Rabbit?32:0,
-                hit=Action==MotionId.Hit?hit:zero,collapse=Vitals.Defeated?age:0});
+                hit=Action==MotionId.Hit?hit:zero,fallDirection=hit,collapse=Vitals.Defeated?age:0});
             if(Action==MotionId.Hit||before<.5f&&Action==MotionId.Death){
                 tint.SetFloat("_HitTint",Max(0,.39f-age*3));
                 view.Tint(tint);

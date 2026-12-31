@@ -34,7 +34,7 @@ namespace Boxsand
             var profile=new BodyProfile("human","인간 마법사",Resource,Joints.Values,
                 new CastAnchor(RigSocket.RightHand,new Vector3(0,-.075f,0),new Vector3(.24f,1.24f,.53f),true),
                 new Bounds(Vector3.up,Vector3.one*2),new Vector3(.65f,1.8f,.65f),
-                (model,source,parent)=>new HumanView(model,source,parent),1,1.96f,5);
+                (model,source,parent)=>new HumanView(model,source,parent),1,1.96f,5,hasHands:true);
             profile.Register(new MotionClip(MotionId.Aim,"조준",2));
             profile.Mode(MotionId.Hold);
             profile.Mode(MotionId.Mirror);
@@ -132,6 +132,7 @@ namespace Boxsand
             gait.SampleSpell(f);
             arms.Sample(dt,t,10,aim,
                 Quaternion.Euler(f.pitch,f.yaw,0)*Vector3.forward,action==MotionId.Death,0,lean);
+            if(f.collapse>0)FallPose.Align(At(RigSocket.Hips),f.fallDirection,Vector3.left,gait.Buckle);
             BipedPose.Apply(this,f);
         }
         protected override void AfterPose(in MotionFrame f)

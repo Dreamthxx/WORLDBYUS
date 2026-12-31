@@ -75,11 +75,11 @@ namespace Boxsand
             var action=f.clip.action;
             float t=f.time;
             bool dash=action==MotionId.Dash&&t>=.16f&&t<.305f;
-            float crouch=action==MotionId.Crouch?Mathf.SmoothStep(0,1,Mathf.Min(t,2-t)*3):0;
+            float crouch=action==MotionId.Crouch?Mathf.SmoothStep(0,1,Mathf.Min(t,2-t)*1.85f):0;
             if(motor)crouch=Mathf.Max(crouch,motor.Crouch);
             var velocity=action is MotionId.Roll or MotionId.Climb or MotionId.Swim?default:
                 Vector3.ProjectOnPlane(f.velocity,Vector3.up);
-            bool ownsAir=action is MotionId.Jump or MotionId.Takeoff or MotionId.Fall or MotionId.Land
+            bool ownsAir=action is MotionId.Jump or MotionId.Takeoff
                 or MotionId.Launch or MotionId.Swim or MotionId.Fly;
             bool liveGround=motor&&!ownsAir;
             if(action==MotionId.Hit)hit+=f.hit*HitReaction.Weight(f.age,.32f);
@@ -117,7 +117,7 @@ namespace Boxsand
             float gait = Motion*(1-Air)*(1-Burst);
             float bounce = -Mathf.Cos(2*cycle)*(.037f+.014f*Sprint);
             float weight=Lift(-1)-Lift(1);
-            float height = .943f - drop*.86f + gait*(bounce-.033f) - (.152f*Landing + .155f*Burst)*(1-.7f*Crouch)
+            float height = .943f - drop*.98f + gait*(bounce-.033f) - (.152f*Landing + .155f*Burst)*(1-.7f*Crouch)
                 - .022f*Mathf.Abs(weight);
             float roll = Mathf.Cos(cycle)*gait;
             pelvis.localPosition = new Vector3(-.027f*roll+.034f*weight,height-.105f*hit.magnitude,-.036f * Landing - .155f*Crouch);
@@ -127,7 +127,7 @@ namespace Boxsand
             float age=collapse;
             Buckle=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.10f,.52f,age));
             Topple=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.36f,.88f,age));
-            Settle=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.82f,1.14f,age));
+            Settle=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.33f,.81f,age));
             if(Buckle>0){
                 var hip=Vector3.Lerp(new Vector3(-.055f,.51f,-.15f),new Vector3(-.22f,.235f,-.10f),Topple);
                 pelvis.localPosition=Vector3.Lerp(pelvis.localPosition,hip,Buckle);

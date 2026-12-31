@@ -119,10 +119,12 @@ public static class AbilityChecks
         }
         foreach(var profile in Boxsand.BodyProfile.Models){
             bool wolf=profile==Boxsand.BodyProfile.Wolf;
-            var names=Bindings(Listed(profile.Quadruped?"Quadruped shared: ":"Shared clips: "),profile);
+            var commonList=Listed("Shared clips: ");
+            if(profile.HasHands)commonList+=" "+Listed("Hand clips: ");
+            var names=Bindings(commonList,profile);
             var expected=new System.Collections.Generic.HashSet<string>();
             for(int i=0;i<profile.commonCount;i++)expected.Add(profile.Clip(i).key);
-            if(names.Length!=(profile.Quadruped?10:42)||names.Length!=profile.commonCount||!expected.SetEquals(names))
+            if(names.Length!=(profile.HasHands?44:38)||names.Length!=profile.commonCount||!expected.SetEquals(names))
                 throw new Exception("AI motion list mismatch "+profile.key);
             string unique=wolf?Listed("Wolf adds "):profile.Quadruped?"":profile==Boxsand.BodyProfile.Human?Listed("Human adds "):
                 Listed("Goblins add ")+" "+bySkin[profile.key];
@@ -132,7 +134,7 @@ public static class AbilityChecks
             if(extra.Length!=expected.Count||!expected.SetEquals(extra))throw new Exception("AI unique motion mismatch "+profile.key);
             for(int n=0;n<1000;n++)
                 if(profile.TryMotion($"M{n:000}",out _))throw new Exception("Old three-digit motion "+n);
-            foreach(string retired in new[]{"Grab","Knockdown","SkyCast","Target","Absorb","Stagger","Cast"})
+            foreach(string retired in new[]{"M3003","M3004","Fall","Land","Grab","Knockdown","SkyCast","Target","Absorb","Stagger","Cast"})
                 if(profile.TryMotion(retired,out _))throw new Exception("Retired motion "+profile.key+"/"+retired);
         }
         var runtime=new LuaCast(AbilityExamples.Gravity(),new AbilityTrial(),1);
@@ -333,9 +335,11 @@ function on_cast()
  local g=figure(2,0,0,2,1)
  if not has_motion(h,'Aim') or has_motion(h,'Maul') or not has_motion(g,'Maul') or has_motion(g,'Mend') then heal(999) end
  if not has_motion(h,'M2005') or not has_motion(g,'Roll') or has_motion(g,'M4010') then heal(999) end
- if has_motion(g,'M9999') or has_motion(g,'Run') or has_motion(h,'Eat') or has_motion(h,'Ward') then heal(999) end
+ if has_motion(g,'M9999') or has_motion(g,'Run') or not has_motion(h,'Eat') or has_motion(h,'M3004') or has_motion(h,'Ward') then heal(999) end
  animate(h,'M2001') animate(g,'Maul') animate(h,'Roll') animate(g,'M2005')
- animate(h,'Land') animate(g,'M7001',1,0,0,1) animate(g,'Death') animate(g,'StandUp') animate(h,'Channel')
+ cast_motion('Lift',1,0.4,0.85,0.5)
+ animate(g,'Push',1,0,0,0,0.5,0.9,0.64)
+ animate(h,'Jump') animate(g,'M7001',1,0,0,1) animate(g,'Death') animate(g,'StandUp') animate(h,'Channel')
 end");
         if(actors.healing>0||actors.skins!=2||!actors.Ran(Op.Motion))throw new Exception("independent body profiles");
         Debug.Log("ABILITY_CHECK contacts, spell snapshots, attacks and 24-joint rig capabilities passed");

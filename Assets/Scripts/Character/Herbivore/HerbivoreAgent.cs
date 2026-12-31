@@ -247,7 +247,7 @@ namespace Boxsand
                 yaw=look==zero?0:SignedAngle(transform.forward,Flat(look),up),
                 pitch=look==zero?0:-Atan2(look.y,Flat(look).magnitude)*Rad2Deg,
                 velocity=ProjectOnPlane(Here-before,groundUp)/dt,hit=clip.action==MotionId.Hit?hit:zero,
-                collapse=Vitals.Defeated?age:0});
+                fallDirection=hit,collapse=Vitals.Defeated?age:0});
         }
     }
 }

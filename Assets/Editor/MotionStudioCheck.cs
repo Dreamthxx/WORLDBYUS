@@ -20,59 +20,59 @@ namespace Boxsand.EditorTools
                     w.SendEvent(new Event{type=EventType.MouseUp,button=0,mousePosition=new Vector2(x,y)});
                 }
                 w.SendEvent(new Event{type=EventType.Layout});
-                Click(980,144); // 공통 / 행동
-                Click(980,231); // M1003
+                // ShowUtility can clamp the requested size on high-DPI displays.
+                float listX=w.position.width-100;
+                float optionX=Mathf.Clamp(w.position.width*.165f,148,226)+34;
+                Click(listX,144); // 공통 / 행동
+                Click(listX,231); // M1003
                 if(w.Motion.action!=MotionId.Alert)throw new Exception("Wrong action row");
-                Click(980,115); // Only the 고유 branch remains visible.
+                Click(listX,115); // 공통 선택 remains folded.
                 if(w.expanded.Contains("공통")||w.Motion.action!=MotionId.Alert)
                     throw new Exception("Fold changed playback");
-                Click(980,174); // 고유 / 공격·방어
-                Click(980,201);
+                Click(listX,203); // 고유 / 공격·방어
+                Click(listX,230);
                 if(w.Motion.action!=MotionId.Aim)throw new Exception("Wrong unique clip");
                 w.clips="M2001";
-                Click(980,172);
+                Click(listX,172);
                 if(w.Motion.action!=MotionId.Walk)throw new Exception("Search did not reveal a hidden clip");
-                Click(312,91);
+                Click(optionX+100,91);
                 if(w.preset!=MotionPreset.Fast)throw new Exception("Speed control");
-                w.clips="M3004";
-                Click(980,172);
-                Click(275,91);
-                if(w.Motion.action!=MotionId.Land||w.preset!=MotionPreset.Strong)
+                w.clips="M3002";
+                Click(listX,172);
+                Click(optionX+50,91);
+                if(w.Motion.action!=MotionId.Jump||w.preset!=MotionPreset.Strong)
                     throw new Exception("Strong landing control");
-                Click(214,91);
+                Click(optionX,91);
                 if(w.preset!=MotionPreset.Normal)throw new Exception("Landing control");
                 w.clips="M2001";
-                Click(980,172);
-                Click(980,144);
+                Click(listX,172);
+                Click(listX,144);
                 if(w.rows.Any(r=>r.index>=0))throw new Exception("Folded search results");
                 w.clips="";
                 Click(60,302);
                 if(w.expanded.Contains("공통")||!w.expanded.Contains("공통/행동")||w.Motion.action!=MotionId.Walk)
                     throw new Exception("Lost group state or common clip");
-                Click(980,115);
-                Click(980,172);
+                Click(listX,115);
+                Click(listX,172);
                 w.SendEvent(new Event{type=EventType.Repaint});
                 if(w.failure!=null||w.Motion.action!=MotionId.Idle||!w.preview)
                     throw new Exception("Could not reopen the section: "+w.failure);
                 w.searchCollapsed.Clear();
+                w.expanded.Add("공통 선택");
                 for(int model=0;model<BodyProfile.Models.Count;model++){
                     w.Select(model,0);
                     w.Outline("마법 시전");
-                    if(w.rows.Count(r=>r.index>=0&&r.index<w.Model.commonCount)!=(w.Model.Quadruped?0:5)||w.rows.Any(r=>r.index>=0&&w.Model.clips[r.index].group!="마법 시전"))
+                    if(w.rows.Count(r=>r.index>=0&&r.index<w.Model.commonCount)!=5||w.rows.Any(r=>r.index>=0&&w.Model.clips[r.index].group!="마법 시전"))
                         throw new Exception("Category search "+w.Model.key);
                     foreach(var query in new[]{"M2005","구르기","Roll"}){
                         w.Outline(query);
-                        if(w.Model.Quadruped){
-                            if(w.rows.Any(r=>r.index>=0))throw new Exception("Unsupported roll");
-                            continue;
-                        }
                         if(!w.Model.TryMotion(query=="구르기"?"Roll":query,out int handle)||w.rows.Count(r=>r.index>=0)!=1||
                             w.Model.clips[w.rows.Last().index]!=w.Model.Clip(handle))
                             throw new Exception("Roll search "+query);
                     }
                     foreach(var query in new[]{"피격","반응","M7"}){
                         w.Outline(query);
-                        if(w.rows.Count(r=>r.depth==1)!=1||w.rows.Count(r=>r.index>=0)!=(w.Model.Quadruped?2:6)||
+                        if(w.rows.Count(r=>r.depth==1)!=1||w.rows.Count(r=>r.index>=0)!=6||
                             w.rows.Any(r=>r.depth==1&&r.path!="공통/피격·반응"))
                             throw new Exception("Merged reaction group "+query);
                     }
@@ -94,7 +94,7 @@ namespace Boxsand.EditorTools
                         throw new Exception("Missing or repeated group or clip "+w.Model.key);
                     foreach(var row in w.rows.Where(r=>r.index>=0)){
                         var clip=w.Model.clips[row.index];
-                        if(row.path!=(row.index<w.Model.commonCount?"공통/":"고유/")+clip.group)
+                        if(row.path!=(row.index<w.Model.requiredCount?"공통/":row.index<w.Model.commonCount?"공통 선택/":"고유/")+clip.group)
                             throw new Exception("Wrong branch "+clip.key);
                     }
                 }
@@ -105,6 +105,98 @@ namespace Boxsand.EditorTools
 
     public static class MotionStudioCheck
     {
+        // A catalogue entry alone must not pass. Compare local joints at equal times,
+        // so a moving root, idle breathing or a prop cannot masquerade as an action.
+        static void CheckActions(MotionStage stage,BodyProfile model)
+        {
+            MotionClip Find(MotionId action)=>model.clips.Single(c=>c.action==action);
+            var idle=Find(MotionId.Idle);
+            var joints=Enum.GetValues(typeof(RigSocket)).Cast<RigSocket>()
+                .Where(j=>j!=RigSocket.Count&&j!=RigSocket.Club&&model.Supports(j)).ToArray();
+            var reference=new Quaternion[model.clips.Take(model.commonCount).Max(c=>c.frames)+1,joints.Length];
+            for(int frame=0;frame<reference.GetLength(0);frame++){
+                stage.Seek(model,idle,frame,Vector3.right);
+                for(int j=0;j<joints.Length;j++)reference[frame,j]=stage.Joint(joints[j]).localRotation;
+            }
+            foreach(var clip in model.clips.Skip(1).Take(model.commonCount-1)){
+                float peak=0;
+                for(int frame=1;frame<=clip.frames;frame+=3){
+                    stage.Seek(model,clip,frame,Vector3.right);
+                    for(int j=0;j<joints.Length;j++)
+                        peak=Mathf.Max(peak,Quaternion.Angle(reference[frame,j],stage.Joint(joints[j]).localRotation));
+                }
+                if(!(peak>3))throw new Exception($"{model.key} {clip.key} matches idle ({peak})");
+            }
+            foreach(var dir in new[]{Vector3.left,Vector3.right,Vector3.forward,Vector3.back}){
+                foreach(var id in new[]{MotionId.Death,MotionId.StandUp}){
+                    var clip=Find(id);
+                    stage.Seek(model,clip,id==MotionId.Death?clip.frames:0,dir);
+                    if(Vector3.Dot(stage.Joint(RigSocket.Chest).up,dir)<.75f)
+                        throw new Exception($"{model.key} {id} did not follow impact {dir}");
+                }
+            }
+            if(!model.HasHands)return;
+            float Span(MotionId id,MotionPreset preset){
+                var clip=Find(id);
+                stage.Seek(model,clip,Mathf.RoundToInt(clip.frames*.38f),Vector3.right,preset);
+                return Vector3.Distance(stage.Joint(RigSocket.LeftHand).position,stage.Joint(RigSocket.RightHand).position)/model.Scale;
+            }
+            foreach(var id in new[]{MotionId.Lift,MotionId.Push}){
+                if(Span(id,MotionPreset.Large)<Span(id,MotionPreset.Small)+.10f)
+                    throw new Exception(model.key+" grip width "+id);
+                float low=stage.Joint(RigSocket.RightHand).position.y;
+                Span(id,MotionPreset.Raised);
+                if(id==MotionId.Lift&&stage.Joint(RigSocket.RightHand).position.y<low+.1f)
+                    throw new Exception(model.key+" table height");
+            }
+            if(Span(MotionId.Channel,MotionPreset.Normal)>.16f)
+                throw new Exception(model.key+" separated channel hands");
+            if(model==BodyProfile.For(GoblinRole.Chief)){
+                var clip=Find(MotionId.Slam);
+                stage.Seek(model,clip,Mathf.RoundToInt(clip.frames*.61f),Vector3.right);
+                if(stage.Joint(RigSocket.Club).forward.y>-.95f)throw new Exception("Hammer face");
+            }
+        }
+
+        static void CapturePoses(MotionStage stage,BodyProfile model)
+        {
+            const int size=240;
+            var sheet=new Texture2D(5*size,4*size,TextureFormat.RGB24,false);
+            var previous=RenderTexture.active;
+            int index=0;
+            void Shot(MotionId id,float phase,float angle=104,MotionPreset preset=MotionPreset.Normal){
+                var clip=model.clips.Single(c=>c.action==id);
+                stage.Seek(model,clip,Mathf.RoundToInt(phase*clip.frames),Vector3.back,preset);
+                stage.yaw=angle;
+                stage.zoom=id==MotionId.Climb?.85f:.97f;
+                RenderTexture.active=(RenderTexture)stage.Render(size,size);
+                sheet.ReadPixels(new Rect(0,0,size,size),index%5*size,(3-index/5)*size,false);
+                index++;
+            }
+            try{
+                Shot(MotionId.Eat,.28f);Shot(MotionId.Drink,.52f);Shot(MotionId.LieDown,.92f);
+                Shot(MotionId.Prone,.92f);Shot(MotionId.Crouch,.5f);
+                Shot(MotionId.Roll,.32f);Shot(MotionId.Roll,.47f);Shot(MotionId.Climb,.4f);
+                Shot(MotionId.Climb,.63f);Shot(MotionId.Stun,.5f,145);
+                if(model.Quadruped){
+                    Shot(MotionId.Swim,.38f);Shot(MotionId.Push,.56f);Shot(MotionId.Pull,.56f);
+                    Shot(MotionId.Stomp,.25f);Shot(MotionId.Block,.45f);
+                    Shot(MotionId.Fear,.32f);Shot(MotionId.Cheer,.42f);Shot(MotionId.Intimidate,.35f);
+                    Shot(MotionId.Dejected,.5f);Shot(MotionId.Fire,.53f);
+                }else{
+                    Shot(MotionId.Lift,.38f,130,MotionPreset.Small);Shot(MotionId.Lift,.38f,140,MotionPreset.Large);
+                    Shot(MotionId.Lift,.38f,102,MotionPreset.Raised);Shot(MotionId.Push,.47f,115);
+                    Shot(MotionId.Toss,.4f,-115);Shot(MotionId.Slam,.61f);Shot(MotionId.Punch,.3f);
+                    Shot(MotionId.Pierce,.35f);Shot(MotionId.GroundCast,.57f,143);Shot(MotionId.Channel,.45f,158);
+                }
+                File.WriteAllBytes("Logs/Poses-"+model.key+".png",sheet.EncodeToPNG());
+            }finally{
+                stage.yaw=155;stage.zoom=1;
+                RenderTexture.active=previous;
+                UnityEngine.Object.DestroyImmediate(sheet);
+            }
+        }
+
         public static void Run()
         {
             if(!Application.isBatchMode)throw new InvalidOperationException("Batch mode only");
@@ -121,8 +213,10 @@ namespace Boxsand.EditorTools
             bool dirty=scene.isDirty;
             using(var stage=new MotionStage()){
                 foreach(var model in BodyProfile.Models){
+                    CheckActions(stage,model);
+                    if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-poseSheets")>=0)CapturePoses(stage,model);
                     const int cell=160;
-                    if(model.commonCount!=(model.Quadruped?10:42))throw new Exception("Unexpected common motion count "+model.key);
+                    if(model.requiredCount!=38||model.commonCount!=(model.HasHands?44:38))throw new Exception("Unexpected common motion count "+model.key);
                     const int columns=8;
                     int rows=(model.commonCount+columns-1)/columns;
                     var sheet=new Texture2D(cell*columns,cell*rows,TextureFormat.RGB24,false);

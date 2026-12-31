@@ -232,7 +232,7 @@ namespace Boxsand.Magic
                 case Op.Kick when c.id>0&&OwnedPlacement(owner,c.id):
                     Properties(owner,c);break;
                 case Op.ChannelBeam:StartBeam(owner,c);break;
-                case Op.CastMotion:wizard.BeginCastPose(owner,BodyProfile.Human.Clip(c.count),c.speed);break;
+                case Op.CastMotion:wizard.BeginCastPose(owner,BodyProfile.Human.Clip(c.count),c.speed,c.size);break;
                 case Op.Possess:TakeControl(owner,c);break;
                 case Op.Spin:StartSpin(owner,c);break;
                 case Op.Affect:case Op.Kick:case Op.Flow:case Op.Field:ContactSystem(owner,c);break;

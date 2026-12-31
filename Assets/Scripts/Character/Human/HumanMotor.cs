@@ -70,7 +70,7 @@ namespace Boxsand
         [SerializeField, Min(.05f)] float dashTime = .145f;
         [SerializeField, Min(0)] float dashDistance = 3.35f;
         [SerializeField, Min(.2f)] float dashCooldown = .8f;
-        const float RollTime=.8f,SlideTime=.6f,RollCost=15,SlideCost=8;
+        const float RollTime=MotionCatalog.HumanRoll,SlideTime=.6f,RollCost=15,SlideCost=8;
         MotionId action;
         float actionAge,slideSpeed,takeoffLeft;
         internal float FlightAge {get;private set;}
@@ -82,15 +82,17 @@ namespace Boxsand
         // At full extension this also respects a ceiling blocking the player from standing.
         internal float StanceWeight=>Swimming||Climbing?0:!GroundAction?1:
             Rolling?MotionPath.Ease(.72f,1,ActionPhase):MotionPath.SlideRecovery(ActionPhase);
-        internal bool Evading=>DashActive||Rolling&&actionAge>=.10f&&actionAge<.44f;
+        internal bool Evading=>DashActive||Rolling&&ActionPhase>=.125f&&ActionPhase<.55f;
         internal bool CanEvade=>Grounded?Vitals.Stamina>=RollCost:Vitals.CanDash;
         MotionClip castPose;
         Magic.LuaCast poseOwner;
         float poseStart,poseSpeed;
-        internal void BeginCastPose(Magic.LuaCast owner,MotionClip clip,float speed)
+        Vector3 grip;
+        internal void BeginCastPose(Magic.LuaCast owner,MotionClip clip,float speed,Vector3 target=default)
         {
             if(Busy||DashActive||Piloting||Linked||Vitals.Defeated||Shocked)return;
             if(clip.action==MotionId.Idle){ClearCastPose();return;}
+            grip=target;
             castPose=clip;poseOwner=owner;poseStart=Time.time;poseSpeed=speed;
         }
         internal void EndCastPose(Magic.LuaCast owner){if(poseOwner==owner)ClearCastPose();}
@@ -104,6 +106,7 @@ namespace Boxsand
                 ClearCastPose();return false;
             }
             frame=CharacterView.Frame(castPose,t,Time.deltaTime,Travel,0,Vector3.back,false);
+            frame.target=grip;
             MotionPath.Sample(BodyProfile.Human,ref frame);
             // Integrate the studio turn visually. Leave player facing and aim under input control.
             if(castPose.action==MotionId.Turn)frame.yaw=190/Mathf.PI*(1-Mathf.Cos(Mathf.PI*t));
@@ -174,6 +177,8 @@ namespace Boxsand
         }
         internal void ClearPreview()=>reviewDeath=reviewHit=-1;
 #endif
+        internal Vector3 FallDirection=>transform.InverseTransformDirection(
+            fallOffset>0||reaction is MotionId.Death or MotionId.StandUp?launchDirection:hitDirection);
         internal Vector3 HitLean {
             get {
 #if UNITY_EDITOR
@@ -259,8 +264,10 @@ namespace Boxsand
             Climbing=false;
             if(reaction==default){
                 if(cause==DamageCause.GoblinRoots)React(MotionId.Bind,.95f);
-                else if(cause==DamageCause.GoblinCharge&&Grounded&&impulse.sqrMagnitude>=49)
+                else if(cause==DamageCause.GoblinCharge&&Grounded&&impulse.sqrMagnitude>=49){
+                    launchDirection=Vector3.ProjectOnPlane(impulse,Vector3.up).normalized;
                     React(MotionId.Death,.97f);
+                }
             }
             shove=impulse;
             hitAt=Time.time;
@@ -292,7 +299,7 @@ namespace Boxsand
                 Vector3 top = transform.position + standingCenter + Vector3.up*(standingHeight*.5f-controller.radius);
                 low = Physics.CheckCapsule(top-Vector3.up*Drop,top,radius,~((1<<gameObject.layer)|(1<<4)),QueryTriggerInteraction.Ignore);
             }
-            float next = Mathf.MoveTowards(Crouch,low ? 1 : 0,dt*6.5f);
+            float next = Mathf.MoveTowards(Crouch,low ? 1 : 0,dt*(GroundAction?6.5f:low?2.12f:3.45f));
             if (Crouch == next) return;
             Crouch = next;
             controller.height = standingHeight-Drop;

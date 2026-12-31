@@ -31,6 +31,7 @@ namespace Boxsand
                 BipedPose.Apply(joints,gait.transform,BodyProfile.Human,id,spell);
                 gait.FinishPose(Time.deltaTime);
                 DrawHands();
+                caster.ReleaseThrow(cast);
                 return;
             }
             Sample(Time.deltaTime,Time.time,caster.ShotAge,motor.Aiming,
@@ -40,6 +41,7 @@ namespace Boxsand
                 BipedPose.Apply(joints,gait.transform,BodyProfile.Human,action,motor.LiveFrame(phase,gait.Turn));
             gait.FinishPose(Time.deltaTime);
             DrawHands();
+            caster.ReleaseThrow(cast);
         }
 
         // Draw only the two sleeves and their attachments for this camera.

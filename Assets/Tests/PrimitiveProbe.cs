@@ -24,6 +24,13 @@ public sealed class PrimitiveProbe:MonoBehaviour
     RenderTexture eyeFrame;
     float viewDistance;
     int selectedSlot;
+    int releases;
+    Vector3 releasedAt;
+    void ReadRelease(Vector3 at){
+        releases++;
+        releasedAt=at;
+        Check(Vector3.Distance(at,caster.Muzzle)<.001f,"cast event matches current hand");
+    }
     void Start(){
         Time.captureFramerate=30;
         FindFirstObjectByType<LabControls>().HitPause=false;
@@ -192,24 +199,33 @@ end",Aspect.Wind));start=body.transform.position;
             InputSystem.QueueStateEvent(keys,new KeyboardState(Key.V));
         }
         if(t==213)InputSystem.QueueStateEvent(keys,new KeyboardState());
-        if(t==219||t==229){
+        if(t==219||t==229||t==248){
             eyeFrame=RenderTexture.GetTemporary(1024,640,24);
             caster.View.targetTexture=eyeFrame;
         }
-        if(t==223||t==234){
+        if(t==223||t==234||(t>248&&t<=254&&eyeFrame!=null&&releases==1)){
             var previous=RenderTexture.active;
             RenderTexture.active=eyeFrame;
             var image=new Texture2D(1024,640,TextureFormat.RGB24,false);
             image.ReadPixels(new Rect(0,0,1024,640),0,0);
-            System.IO.File.WriteAllBytes(t==223?"Logs/FirstPerson.png":"Logs/FirstCast.png",image.EncodeToPNG());
+            string name=t==223?"FirstPerson":t==234?"FirstCast":"ThrowRelease";
+            System.IO.File.WriteAllBytes("Logs/"+name+".png",image.EncodeToPNG());
             Destroy(image);RenderTexture.active=previous;
             caster.View.targetTexture=null;RenderTexture.ReleaseTemporary(eyeFrame);
-            Check(orbit.FirstPerson&&(orbit.transform.position-motor.transform.position).magnitude<1.9f&&
+            eyeFrame=null;
+            if(t<248)Check(orbit.FirstPerson&&(orbit.transform.position-motor.transform.position).magnitude<1.9f&&
                 (caster.View.cullingMask&LayerMask.GetMask("Player"))==0,$"first person hides own robe {orbit.Perspective} {orbit.transform.position-motor.transform.position} {caster.View.cullingMask}");
         }
         if(t==230){
+            world.CastSound+=ReadRelease;
             var shot=new SpellRecipe("1인칭");shot.Add(Rune.Bolt);
             caster.Aim();caster.Shoot(shot);
+            Check(releases==0,"first person waits for hand extension");
+        }
+        if(t==233){
+            Check(releases==1&&caster.View.WorldToViewportPoint(releasedAt).z>.35f,
+                "first person releases in front of camera");
+            world.CastSound-=ReadRelease;
         }
         if(t==236){
             Check(body.Alive&&Mathf.Abs(body.transform.position.y-start.y)<.16f,"mirror lands");
@@ -223,10 +239,17 @@ end",Aspect.Wind));start=body.transform.position;
         }
         if(t==248){
             Check(orbit.Observing&&orbit.Perspective==OrbitCamera.Mode.Shoulder,"Alt observes in shoulder view");
-            var rune=new SpellRecipe("관찰");rune.Add(Rune.Bolt);
+            releases=0;world.CastSound+=ReadRelease;
+            start=caster.Muzzle;
+            var rune=FindFirstObjectByType<SpellBook>().Lookup("starter-comet");
             caster.Aim();caster.Shoot(rune);
+            Check(releases==0,"third person waits for hand extension");
         }
         if(t==254){
+            world.CastSound-=ReadRelease;
+            var offset=motor.transform.InverseTransformPoint(releasedAt);
+            Check(releases==1&&releasedAt.y-start.y>.22f&&offset.z>.35f,
+                $"throw releases from extended hand, rise {releasedAt.y-start.y:F2} m, local {offset}");
             Check(Quaternion.Angle(heading,motor.transform.rotation)<1&&Vector3.Dot(caster.AimDirection,motor.transform.forward)>.9f,"observe frontal cast");
             InputSystem.QueueStateEvent(keys,new KeyboardState());
         }
@@ -248,7 +271,24 @@ end",Aspect.Wind));start=body.transform.position;
                 "Alt wheel zooms without switching spells");
             InputSystem.QueueStateEvent(keys,new KeyboardState());
         }
-        if(t==266){
+        if(t==270){
+            var skill=AbilityExamples.Hook();
+            AbilityTrial.Run(skill).Approve(skill);
+            motor.Vitals.Refill();releases=0;world.CastSound+=ReadRelease;
+            caster.Queue(skill,true);
+        }
+        if(t==275){
+            Check(releases==1&&motor.transform.InverseTransformPoint(releasedAt).z>.35f,"scripted hook uses release pose");
+            world.CastSound-=ReadRelease;
+            world.Clear();
+        }
+        if(t==282){
+            shots=world.Launched;
+            var shot=new SpellRecipe("취소");shot.Add(Rune.Bolt);
+            caster.Shoot(shot);caster.Cancel();
+        }
+        if(t==289){
+            Check(shots==world.Launched,"no projectile after cancellation");
             InputSystem.RemoveDevice(keys);InputSystem.RemoveDevice(mouse);
             if(errors==0)Debug.Log("ABILITY_CHECK primitives passed");
             UnityEditor.EditorApplication.Exit(errors==0?0:1);

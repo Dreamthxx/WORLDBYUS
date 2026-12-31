@@ -253,6 +253,19 @@ end",Aspect.Wind);
         }
         Check(walker.Swimming&&walker.Speed>2&&walker.transform.position.z>lake.z+1,"swim forward across lake");
         Take("LakeSwim");
+        var spray=field.GetComponent<FlowEffects>();
+        var fx=spray.transform.Find("Spray and discharges").GetComponent<MeshRenderer>();
+        var water=Member<Material>(field,"water");
+        Check(fx.sharedMaterial!=water&&fx.sharedMaterial.GetFloat("_DepthWrite")==0&&
+            water.GetFloat("_DepthWrite")==1&&fx.sharedMaterial.renderQueue>water.renderQueue,
+            "ripples blend after water without writing depth");
+        Keys(Key.W,Key.D);
+        for(int i=0;i<16;i++){
+            orbit.ResetView(28,i*6);
+            yield return null;
+        }
+        var pSwim=walker.transform.position;
+        Shot("SwimTurn",pSwim+new Vector3(-2,3,-2),pSwim+up*.67f);
         Keys();
         portal.LeaveWorld();library.Delete(slot);
         walker.Relocate(start);

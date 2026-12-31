@@ -77,15 +77,17 @@ namespace Boxsand
             if(tick is 49 or 58 or 160 or 168 or 375)SaveBoard("DuelBoard"+tick,true);
             if(tick==216){
                 SaveBoard("Duel720",true);
-                check(healthFill.worldBound.width>0&&healthLine.worldBound.yMin>hud.worldBound.height*.65f&&
-                    flightLine.worldBound.yMax<root.Q("slots").worldBound.yMin,"compact combat HUD at 720p");
+                var panel=root.Q("vitals");
+                check(healthFill.worldBound.width>0&&healthLine.worldBound.yMin>hud.worldBound.height*.8f&&
+                    panel.worldBound.xMax<root.Q("slots").worldBound.xMin&&panel.resolvedStyle.borderTopLeftRadius>0&&
+                    panel.resolvedStyle.backgroundColor.a is >0 and <1,"lower left resource panel at 720p");
             }
             if(tick==160){
                 var vitals=root.Q("vitals").worldBound;
                 var slots=root.Q("slots").worldBound;
-                check(Mathf.Abs(vitals.center.x-slots.center.x)<1&&vitals.yMax<slots.yMin&&vitals.height<=44&&
-                    vitals.width<=slots.width&&staminaFill.worldBound.width>100&&flightFill.worldBound.width>100&&
-                    staminaFill.worldBound.xMax<flightFill.worldBound.xMin,"two compact rows above spells");
+                check(vitals.xMax<slots.xMin&&vitals.xMin>0&&vitals.xMin<40&&vitals.yMin>hud.worldBound.height*.8f&&
+                    !vitals.Overlaps(movement.worldBound)&&staminaFill.worldBound.width>100&&flightFill.worldBound.width>100&&
+                    staminaFill.worldBound.xMax<flightFill.worldBound.xMin,"two compact rows left of spells");
                 check(!bars[0].visible&&bars[0].life.value==100,"no idle overhead health");
             }
             if(tick==168)check(life.Fresh&&life.value==40&&root.Q("healthLoss").worldBound.width>healthFill.worldBound.width,"damage holds lost health");

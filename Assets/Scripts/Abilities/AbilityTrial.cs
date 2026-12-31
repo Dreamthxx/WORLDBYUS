@@ -256,6 +256,7 @@ namespace Boxsand.Magic
                 case Op.Bolt:case Op.Shape:
                     if(c.op==Op.Bolt){
                         r.shots++;
+                        r.throwsOnCast|=owner.age==0&&c.motion!=PathMode.Orbit&&(c.at-owner.origin).sqrMagnitude<.01f;
                         if(scenario==8&&Vector3.Dot(c.direction,(Aim-c.at).normalized)<.92f)r.offAxis=true;
                     }
                     bodies[c.id]=new Body{spec=c,v=c.direction*c.speed,left=c.duration};return;

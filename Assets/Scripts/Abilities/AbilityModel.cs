@@ -14,6 +14,7 @@ namespace Boxsand.Magic
         [NonSerialized] internal ulong executed;
         [NonSerialized] internal bool linked,manualFire,driven,decoy,spinSelf,spinClone,steered,offAxis;
         [NonSerialized] internal int shots;
+        [NonSerialized] internal bool throwsOnCast;
         [NonSerialized] internal int modelMask;
         [NonSerialized] internal bool buried,overlap;
         internal bool Ran(Op op)=>(executed&(1UL<<(int)op))!=0;
@@ -27,6 +28,7 @@ namespace Boxsand.Magic
         {
             scenarios++;
             linked|=x.linked;manualFire|=x.manualFire;driven|=x.driven;
+            throwsOnCast|=x.throwsOnCast;
             decoy|=x.decoy;spinSelf|=x.spinSelf;spinClone|=x.spinClone;
             steered|=x.steered;offAxis|=x.offAxis;shots=Math.Max(shots,x.shots);buried|=x.buried;overlap|=x.overlap;modelMask|=x.modelMask;executed|=x.executed;ribbons=Math.Max(ribbons,x.ribbons);
             pullDistance=Math.Max(pullDistance,x.pullDistance);

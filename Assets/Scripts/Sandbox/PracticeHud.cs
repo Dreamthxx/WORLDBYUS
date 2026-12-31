@@ -130,11 +130,11 @@ namespace Boxsand
             life=new HealthBar(healthFill,root.Q("healthLoss"));
             bars.Clear();
             bars.Add(new EnemyBar(root.Q("enemyPlate"),root.Q("enemyFill"),root.Q("enemyLoss")));
-            VitalMark("heartMark",new Color32(241,139,112,255),
+            VitalMark("heartMark",new Color32(178,70,55,255),
                 new(11,20),new(1,10),new(1,5),new(5,2),new(8,2),new(11,5),new(14,2),new(17,2),new(21,5),new(21,10));
-            VitalMark("staminaMark",new Color32(185,216,145,255),
+            VitalMark("staminaMark",new Color32(88,119,55,255),
                 new(11,1),new(19,1),new(12,9),new(19,9),new(5,22),new(9,12),new(3,12));
-            VitalMark("wingMark",new Color32(143,212,232,255),
+            VitalMark("wingMark",new Color32(48,120,145,255),
                 new(2,20),new(5,7),new(22,2),new(19,7),new(9,10),new(18,9),new(15,13),new(7,14),new(13,15),new(10,18));
             root.Q("dashIcon").Add(new SpellGlyph("dash",RuneEtching.Gold,20));
             root.Q("scopeIcon").Add(new SpellGlyph("target",Jade,21));

@@ -29,10 +29,10 @@ namespace Boxsand
                 case Bind:{
                     float strain=W(.19f,.38f,.63f,.82f);
                     float fight=strain*Sin(t*PI*3);
-                    Body(hold,11+5*wave,17*fight,6*strain*wave,.15f,.055f*fight);
-                    Face(hold,15,-21*fight);
-                    Reach(1,hold,new Vector3(.26f*arm,leg*1.21f,arm*.53f),0,-48);
-                    Reach(-1,hold,new Vector3(-.26f*arm,leg*1.21f,arm*.53f),0,48);
+                    Body(hold,11,0,0,.15f,.085f*fight);
+                    Face(hold,15);
+                    Reach(1,hold,new Vector3(.26f*arm,leg*1.21f,arm*(human?.53f:.82f)),0,-48);
+                    Reach(-1,hold,new Vector3(-.26f*arm,leg*1.21f,arm*(human?.53f:.82f)),0,48);
                     break;
                 }
                 case Intimidate:

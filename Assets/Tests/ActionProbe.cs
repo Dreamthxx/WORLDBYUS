@@ -25,20 +25,20 @@ public sealed partial class MatterProbe
         for(int i=0;i<9;i++)yield return null;
         var origin=walker.transform.position;
         Keys(Key.W,Key.Q);
-        for(int i=1;i<=27;i++){
+        for(int i=1;i<=36;i++){
             yield return null;
             if(i==2){
                 Check(walker.Rolling&&!walker.Evading&&!walker.DashActive&&walker.Vitals.Stamina==85,"ground Q costs 15, vulnerable windup");
                 Keys();
             }
-            if(i==10){
+            if(i==14){
                 Capture("LiveRoll");
                 var hip=walker.transform.Find("Model/Hips");
                 Check(walker.Evading&&hip&&hip.up.y<-.4f,"roll shoulder inversion and dodge");
                 walker.ReceiveHit(16,zero,origin,forward,DamageCause.WolfBite);
                 Check(walker.Vitals.Health==100,"dodge blocks a bite");
             }
-            if(i==16)Check(walker.Rolling&&!walker.Evading,"vulnerable recovery");
+            if(i==22)Check(walker.Rolling&&!walker.Evading,"vulnerable recovery");
         }
         float distance=Distance(origin,walker.transform.position);
         Check(!walker.GroundAction&&Mathf.Abs(distance-2.86f)<.08f,$"roll returns to control after {distance:F2} m");
@@ -48,7 +48,7 @@ public sealed partial class MatterProbe
         Physics.SyncTransforms();
         origin=walker.transform.position;
         Keys(Key.Q,Key.W);
-        for(int i=0;i<27;i++){yield return null;if(i==1)Keys();}
+        for(int i=0;i<36;i++){yield return null;if(i==1)Keys();}
         distance=Distance(origin,walker.transform.position);
         Check(distance>.3f&&distance<1.6f,$"wall stops roll at {distance:F2} m");
         wall.SetActive(false);Destroy(wall);
@@ -98,9 +98,9 @@ public sealed partial class MatterProbe
         Check(walker.Rolling,"roll with crouch held");
         Keys(Key.C);
         high=0;
-        for(int i=0;i<29;i++){
+        for(int i=0;i<38;i++){
             yield return null;
-            if(i>=21)high=Mathf.Max(high,pelvis.localPosition.y);
+            if(i>=28)high=Mathf.Max(high,pelvis.localPosition.y);
         }
         Check(!walker.GroundAction&&walker.Crouch>.98f&&high<.66f,$"roll into held crouch peak {high:F3}m");
         Keys();

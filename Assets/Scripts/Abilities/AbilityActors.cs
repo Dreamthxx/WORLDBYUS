@@ -71,7 +71,7 @@ namespace Boxsand.Magic
                 bool strong=a.Count>5&&Index(a,5,0,1)==1;
                 if(strong&&Plan(models[id]).profile.Clip(clip).action!=MotionId.Hit)
                     throw Fault("강한 피격 설정은 Hit에서만 지원합니다");
-                return Submit(new AbilityCommand{op=Op.Motion,id=id,count=clip,
+                return Submit(new AbilityCommand{op=Op.Motion,id=id,count=clip,size=GripArgs(a,6,Plan(models[id]).profile.Clip(clip).action),
                     preset=strong?MotionPreset.Strong:MotionPreset.Normal,
                     speed=Num(a,2,0,3,1),power=Num(a,3,-48,48,0),duration=Num(a,4,0,15,0)});
             });

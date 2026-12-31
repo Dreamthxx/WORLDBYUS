@@ -12,7 +12,7 @@ namespace Boxsand
             var model=new BodyProfile("wolf","늑대","Characters/Wolf",joints,
                 new CastAnchor(RigSocket.Head,new Vector3(0,-.04f,.29f),new Vector3(0,.81f,.83f)),
                 new Bounds(Vector3.up*.55f,new Vector3(.75f,1.15f,2.3f)),new Vector3(.72f,1,1.4f),
-                (profile,_,parent)=>new WolfView(profile,parent),1,1.12f,1.45f,1.5f,MotionId.Fear);
+                (profile,_,parent)=>new WolfView(profile,parent),1,1.12f,1.45f,hasHands:false,framing:1.5f,quadruped:true);
             model.Register(new MotionClip(MotionId.Pounce,"뛰어 물기",RecoverAt,1.68f));
             return model;
         }

@@ -296,7 +296,7 @@ namespace Boxsand
             if(!item.shot)item.root.localScale=Vector3.one;
             item.facing=item.root.rotation;item.source=c;item.born=last;item.end=c.duration>0?last+c.duration:100;
         }
-        void PlayCaster(int clip,float speed,float duration){
+        void PlayCaster(int clip,float speed,float duration,Vector3 grip=default){
             if(still.gameObject.activeSelf){
                 still.gameObject.SetActive(false);
                 if(caster==null){
@@ -310,6 +310,7 @@ namespace Boxsand
                 caster.Begin(false,false,actor.position);
             }
             caster.Play(clip,speed,0,0);
+            caster.Grip=grip;
             poseEnd=last+duration;
         }
         void Apply(AbilityCommand c){
@@ -341,7 +342,7 @@ namespace Boxsand
                 case Op.Ribbon:case Op.Emit:particles.Burst(stage,c);break;
                 case Op.CastMotion:
                     explicitPose=true;
-                    PlayCaster(c.count,c.speed,c.duration);
+                    PlayCaster(c.count,c.speed,c.duration,c.size);
                     if(BodyProfile.Human.Clip(c.count).action is MotionId.Gather or MotionId.Channel)
                         poseEnd=trial.result.seconds;
                     break;

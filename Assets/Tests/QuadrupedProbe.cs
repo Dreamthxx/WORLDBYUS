@@ -67,22 +67,20 @@ public sealed partial class MotionProbe
         Reset();
         for(int i=0;i<=8;i++)Frame(MotionId.Jump,i);
         Require(front.position.y-root.position.y>floor+.1f*unit&&back.position.y-root.position.y>floor+.1f*unit,"M3002 tuck");
-        Reset();
-        for(int i=0;i<=4;i++)Frame(MotionId.Fall,i);
         float high=back.position.y-root.position.y;
-        for(int i=5;i<=16;i++)Frame(MotionId.Fall,i);
-        Require(back.position.y-root.position.y<high-.075f*unit,"M3003 extend");
+        for(int i=9;i<=23;i++)Frame(MotionId.Jump,i);
+        Require(back.position.y-root.position.y<high-.075f*unit,"M3002 extend");
         float Land(MotionPreset preset){
             Reset();
             float low=float.PositiveInfinity;
-            for(int i=0;i<=33;i++){
-                Frame(MotionId.Land,i,default,preset);
+            for(int i=0;i<=44;i++){
+                Frame(MotionId.Jump,i,default,preset);
                 low=Mathf.Min(low,hip.position.y);
             }
-            Require(Mathf.Abs(hip.position.y-height)<.01f,"M3004 return");
+            Require(Mathf.Abs(hip.position.y-height)<.01f,"M3002 return");
             return low;
         }
-        Require(Land(MotionPreset.Normal)>Land(MotionPreset.Strong)+.04f*unit,"M3004 compression");
+        Require(Land(MotionPreset.Normal)>Land(MotionPreset.Strong)+.04f*unit,"M3002 compression");
         foreach(var dir in new[]{left,right,forward,Vector3.back}){
             Reset();
             for(int i=0;i<=9;i++)Frame(MotionId.Hit,i,dir);

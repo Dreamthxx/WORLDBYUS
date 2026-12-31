@@ -31,6 +31,7 @@ namespace Boxsand.EditorTools
         internal Vector2 pan;
         internal bool orthographic,grid=true;
         internal Transform Actor=>actor;
+        internal Transform Joint(RigSocket joint)=>view.At(joint);
 
         GameObject Create(string name)
         {
@@ -112,7 +113,14 @@ namespace Boxsand.EditorTools
 
         internal Texture Render(int width,int rows)
         {
-            if(skin)skin.BakeMesh(posed,false);
+            if(skin){
+                // The snapshot is parented to the actor, so bake at unit scale. Otherwise
+                // scaled rigs can draw a second scale above the real grip and ledge.
+                var scale=actor.localScale;
+                actor.localScale=Vector3.one;
+                try{skin.BakeMesh(posed,false);}
+                finally{actor.localScale=scale;}
+            }
             if(!texture||texture.width!=width||texture.height!=rows){
                 if(texture)Object.DestroyImmediate(texture);
                 texture=new RenderTexture(width,rows,24){hideFlags=HideFlags.HideAndDontSave};
@@ -120,10 +128,14 @@ namespace Boxsand.EditorTools
             float aspect=(float)width/rows;
             float fit=height*.66f*zoom/Min(1,aspect);
             fit*=Max(model.Framing,clip.framing);
-            if(clip.action==MotionId.Land&&preset==MotionPreset.Strong)fit*=2.5f;
+            if(clip.action==MotionId.Jump&&preset==MotionPreset.Strong)fit*=1.45f;
+            if(clip.action==MotionId.Stun)fit*=1.15f;
             var rotation=Quaternion.Euler(pitch,yaw,0);
             var origin=Vector3.ProjectOnPlane(actor.position,Vector3.up);
             var center=origin+Vector3.up*(height*.5f+actor.position.y*.48f);
+            if(model.Quadruped&&clip.action is MotionId.Push or MotionId.Pull or MotionId.Eat or MotionId.Drink)
+                center+=Vector3.forward*(height*.15f);
+            if(clip.action==MotionId.Slam)center+=Vector3.forward*(height*.13f);
             center+=rotation*(Vector3)pan*height;
             lens.orthographic=orthographic;
             lens.orthographicSize=fit;

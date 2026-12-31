@@ -300,7 +300,9 @@ namespace Boxsand
             Rig.HitTint(heavy?.32f:.41f);
             Vector3 away=Flat(stroke).normalized;
             if(away.sqrMagnitude<.01f)away=-transform.forward;
-            if(Health==0){Die(away*3.8f*conditions.Factor("impact"));return;}
+            if(Health==0){
+                if(Move is not (Down or Rise))recoilDirection=transform.InverseTransformDirection(away);
+                Die(away*3.8f*conditions.Factor("impact"));return;}
             // Friendly fire can interrupt a swing, but never gives away the
             // player's location or turns a companion into an attack target.
             if(byPlayer){
@@ -585,7 +587,7 @@ namespace Boxsand
             Rig.transition.Begin((int)pose,Move==Flinch?.075f:.115f);
             Rig.Pose(Move,age,Free||Move is Dodge or Withdraw or Charge?Flat(Here-old)/(dt*size):zero,
                 gaze,dt,!struck,pitch,tracking,body.isGrounded,vertical,
-                Move==Flinch?recoilDirection:zero,Free&&(Retreating||tracking)?Morale:60);
+                Move==Flinch?recoilDirection:zero,Free&&(Retreating||tracking)?Morale:60,recoilDirection);
             Rig.transition.Finish(dt);
             if(Move is Thorns or Mend)CastRite(before);
             if(Move is Throw or Sling){

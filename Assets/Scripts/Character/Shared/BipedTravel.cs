@@ -156,23 +156,23 @@ namespace Boxsand
                 float grip=1-(first?E(.59f,.77f):E(.65f,.86f));
                 if(grip>0){
                     var hold=new Vector3(s*arm*(.46f+.12f*reach+.23f*arc),
-                        height*(1-(first?.18f:.12f)*(1-reach))+(.03f+.085f*arc)*scale,
+                        height*(1-(first?.18f:.12f)*(1-reach))+(chief?.008f:.03f*scale)+.085f*arc*scale,
                         wall-(.04f+.12f*arc)*scale);
                     TravelArm(s,hold-path,new Vector3(.85f*s,-.76f,-1),grip,-10);
                 }
-                float step=first?E(.44f,.70f):E(.65f,.845f);
+                float step=first?E(.39f,.765f):E(.63f,.90f);
                 float knee=Sin(PI*step);
                 float high=first?E(.21f,.38f):E(.06f,.23f);
                 float start=first?.20f:.10f;
                 float ledge=height+(human?.092f:.06f);
                 var boot=new Vector3(s*leg*(.24f+.24f*knee),
-                    Lerp(height*(start+.20f*high),ledge,step)+.35f*scale*knee,
+                    Lerp(height*(start+.20f*high),ledge,step)+.16f*scale*knee,
                     wall+scale*(Lerp(-.21f,first?.39f:.20f,MotionPath.Ease(.54f,1,step))-.19f*knee));
                 // Open the hip beside the wall before stepping over the lip.
                 var foot=s<0?LeftFoot:RightFoot;
                 var ankle=view.At(foot);
                 var rest=ankle.rotation;
-                var pole=new Vector3(s*(1.45f+1.5f*knee),.16f,.46f+.6f*step);
+                var pole=new Vector3(s*(1.13f+.63f*knee),.16f,.46f+.6f*step);
                 Solve(s<0?LeftHip:RightHip,s<0?LeftKnee:RightKnee,foot,
                     Lerp(Point(foot),boot-path,hang),pole,hang);
                 ankle.rotation=Quaternion.Slerp(rest,root.rotation*Quaternion.Euler(22*(1-step),s*16,0),hang);

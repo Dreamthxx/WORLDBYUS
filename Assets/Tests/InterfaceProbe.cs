@@ -42,6 +42,7 @@ namespace Boxsand
         Mouse wheel;
         int initialSlot;
         RenderTexture fullPanel;
+        WorldLibrary savedWorlds;
         internal bool CheckInterface(int t){
             void Check(bool ok,string msg){
                 if(!ok)throw new Exception("ABILITY_CHECK failed "+msg);
@@ -476,8 +477,9 @@ end
                       Mathf.Abs((settings.worldBound.center.x+quit.worldBound.center.x)*.5f-center)<1.5f,
                       $"title alignment {board.width}x{board.height}");
                 foreach(var action in new[]{settings,quit})
-                    Check(action.worldBound.width>=140&&action.worldBound.height>=46&&
-                          action.resolvedStyle.fontSize>=18&&root.panel.Pick(action.worldBound.center)==action,
+                    Check(action.worldBound.width>=120&&action.worldBound.height>=38&&
+                          action.resolvedStyle.fontSize==root.Q<Button>("resume").resolvedStyle.fontSize&&
+                          root.panel.Pick(action.worldBound.center)==action,
                           "utility button size and hit area "+action.name);
             }
             if(t==244){
@@ -519,6 +521,7 @@ end
                 Check(pauseMessage.text.Contains("완료"),"pause save "+pauseMessage.text);
                 PressTool("returnTitle");
                 Check(!CanMap&&controls.ScreenMenu==LabControls.Menu.Title,"save and exit world");
+                savedWorlds=library;
                 library=new WorldLibrary(Path.GetFullPath("Logs/UI-empty-"+Guid.NewGuid().ToString("N")));
                 controls.Navigate(LabControls.Menu.Title);
                 ChangeSize(1280,720);
@@ -585,6 +588,32 @@ end
             if(t==350){
                 Check(root.worldBound.Contains(freeWorld.worldBound.center)&&
                       root.worldBound.Contains(root.Q<Button>("quitGame").worldBound.center),"title fits 2560x1440");
+                ChangeSize(1280,720);
+                library=savedWorlds;
+                StartTitle();
+            }
+            if(t>=351&&t<=399&&Array.IndexOf(System.Environment.GetCommandLineArgs(),"-titleFrames")>=0)
+                SaveBoard("Intro"+(t-351).ToString("D2"));
+            if(t==356){
+                Check(Mathf.Abs(wordmark.worldBound.center.y-root.worldBound.center.y)<2&&
+                      wordmark.resolvedStyle.opacity>.99f&&titleEmblem.resolvedStyle.opacity==0&&
+                      modes.resolvedStyle.opacity==0&&!freeWorld.enabledInHierarchy,"opening title alone at center");
+            }
+            if(t==381){
+                Check(Time.timeScale==0&&wordmark.worldBound.center.y<root.worldBound.center.y-10&&
+                      modes.resolvedStyle.opacity is >0 and <1&&titleEmblem.resolvedStyle.opacity is >0 and <1,
+                      "title rises and controls fade in while paused");
+            }
+            if(t==400){
+                Check(modes.resolvedStyle.opacity==1&&titleEmblem.resolvedStyle.opacity==1&&
+                      continueGame.enabledInHierarchy&&wordmark.worldBound.yMax<continueGame.worldBound.yMin,
+                      "opening settles above continue");
+                PressTool("titleSettings");
+            }
+            if(t==407)PressTool("resume");
+            if(t==415){
+                Check(!controls.HelpOpen&&continueGame.enabledInHierarchy&&modes.resolvedStyle.opacity==1&&
+                      wordmark.worldBound.yMax<continueGame.worldBound.yMin,"settings return skips introduction");
                 ChangeSize(0,0);
                 GetComponent<UIDocument>().panelSettings.targetTexture=null;RenderTexture.ReleaseTemporary(board);
                 Debug.Log("ABILITY_CHECK interface passed");UnityEditor.EditorApplication.Exit(0);

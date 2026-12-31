@@ -15,6 +15,51 @@ namespace Boxsand
         WorldSlot recent;
         float guideUntil=7;
         bool confirmingExit;
+        VisualElement titleEmblem,modes;
+        Label wordmark;
+        const float IntroDuration=1.48f;
+        float introTime=IntroDuration;
+
+        void StartTitle()
+        {
+            controls.Navigate(Menu.Title);
+            introTime=0;
+            modes.SetEnabled(false);
+            modes.style.opacity=titleEmblem.style.opacity=0;
+            // First layout includes the optional saved world. Don't flash the final position.
+            wordmark.style.opacity=0;
+            ApplyTitleIntro();
+        }
+
+        void ApplyTitleIntro()
+        {
+            if(!(titlePage.layout.height>0&&wordmark.layout.height>0))return;
+            float Ease(float start,float end)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,end,introTime));
+            float distance=titlePage.layout.height*.5f-wordmark.layout.center.y;
+            wordmark.style.translate=new Translate(0,distance*(1-Ease(.40f,1.22f)));
+            wordmark.style.opacity=1;
+            titleEmblem.style.opacity=Ease(.92f,1.42f);
+            float reveal=Ease(.88f,IntroDuration);
+            modes.style.opacity=reveal;
+            modes.style.translate=new Translate(0,10*(1-reveal));
+            if(!modes.enabledSelf&&reveal>=.25f)modes.SetEnabled(true);
+        }
+
+        void TickTitleIntro(float dt)
+        {
+            if(introTime>=IntroDuration)return;
+            if(wordmark.layout.height>0)introTime=Mathf.Min(IntroDuration,introTime+dt);
+            ApplyTitleIntro();
+        }
+
+        void FinishTitleIntro()
+        {
+            if(introTime>=IntroDuration)return;
+            introTime=IntroDuration;
+            wordmark.style.translate=modes.style.translate=StyleKeyword.Null;
+            wordmark.style.opacity=titleEmblem.style.opacity=modes.style.opacity=1;
+            modes.SetEnabled(true);
+        }
 
         void InitMenu()
         {
@@ -25,9 +70,13 @@ namespace Boxsand
             Box(landscape,"dusk").pickingMode=PickingMode.Ignore;
             titlePage=Box(landscape,"titlePage");
             titlePage.pickingMode=PickingMode.Position;
-            titlePage.Add(new SpellGlyph("mirror",new Color32(222,242,232,255),50));
-            Text(titlePage,"WORLDBYUS","wordmark");
-            var modes=Box(titlePage,"modes");
+            titleEmblem=new SpellGlyph("mirror",new Color32(222,242,232,255),46);
+            titlePage.Add(titleEmblem);
+            wordmark=Text(titlePage,"WORLDBYUS","wordmark");
+            modes=Box(titlePage,"modes");
+            titlePage.RegisterCallback<GeometryChangedEvent>(_=>{
+                if(introTime<IntroDuration)ApplyTitleIntro();
+            });
             continueGame=Btn(modes,"",()=>{
                 controls.Worlds(true);
                 LoadWorld(recent);
@@ -39,7 +88,7 @@ namespace Boxsand
             Text(resumeText,"이어하기","resumeLabel").pickingMode=PickingMode.Ignore;
             continueHint=Text(resumeText,"","continueHint");
             continueHint.pickingMode=PickingMode.Ignore;
-            var play=new SpellGlyph("play",new Color32(31,62,60,255),20);
+            var play=new SpellGlyph("play",new Color32(31,62,60,255),18);
             play.AddToClassList("resumeArrow");
             continueGame.Add(play);
 
@@ -47,7 +96,7 @@ namespace Boxsand
             Button Choice(string name,string icon,string caption,Action choose){
                 var button=Btn(choices,"",choose);
                 button.name=name;
-                button.Add(new SpellGlyph(icon,RuneEtching.Mint,35));
+                button.Add(new SpellGlyph(icon,RuneEtching.Mint,30));
                 Text(button,caption,"modeLabel").pickingMode=PickingMode.Ignore;
                 return button;
             }
@@ -98,6 +147,7 @@ namespace Boxsand
 
         void ConfirmExit(bool open)
         {
+            FinishTitleIntro();
             confirmingExit=open;
             bool title=controls.ScreenMenu==Menu.Title;
             Display(pausePage,!title||open);
@@ -115,6 +165,7 @@ namespace Boxsand
 
         internal void ShowMenu(Menu page,bool covered)
         {
+            FinishTitleIntro();
             bool title=page==Menu.Title;
             Display(landscape,title);
             Display(pausePage,false);

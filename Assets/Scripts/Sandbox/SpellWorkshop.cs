@@ -29,7 +29,7 @@ namespace Boxsand
             InitMenu();
             Inputs();
             Show(false);
-            if(!Application.isBatchMode)controls.Navigate(LabControls.Menu.Title);
+            if(!Application.isBatchMode)StartTitle();
         }
 
         void OnDestroy()

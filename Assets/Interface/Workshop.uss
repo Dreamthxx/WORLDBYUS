@@ -264,17 +264,17 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 .dusk { background-color:rgba(12,26,33,.35); }
 .titlePage { align-items:center; }
 .wordmark { font-size:60px; letter-spacing:7px; -unity-text-align:middle-center; margin:0 0 36px; color:#f5f6ee; text-shadow:0 3px 9px rgba(6,24,32,.74); }
-.modes { width:472px; }
+.modes { width:414px; }
 #continueGame {
     flex-direction:row; align-items:center; justify-content:space-between;
-    height:68px; margin:0 0 16px; padding:0 22px;
-    background-color:rgba(191,228,215,.94); border-radius:11px; border-color:rgba(246,255,252,.8);
+    height:58px; margin:0 0 14px; padding:0 18px;
+    background-color:rgba(191,228,215,.94); border-radius:10px; border-color:rgba(246,255,252,.8);
 }
 #continueGame:hover,#continueGame:focus { background-color:#d8f4e8; border-color:white; }
-.resumeText { flex-grow:1; min-width:0; margin:0 20px; }
-.resumeArrow { position:absolute; right:22px; top:23px; }
-.resumeLabel { -unity-text-align:middle-center; color:#16332f; font-size:18px; -unity-font-style:bold; letter-spacing:.5px; }
-.continueHint { -unity-text-align:middle-center; -unity-font-style:normal; color:#365450; font-size:14px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.resumeText { flex-grow:1; min-width:0; margin:0 18px; }
+.resumeArrow { position:absolute; right:18px; top:19px; }
+.resumeLabel { -unity-text-align:middle-center; color:#16332f; font-size:16px; -unity-font-style:bold; letter-spacing:.5px; }
+.continueHint { -unity-text-align:middle-center; -unity-font-style:normal; color:#365450; font-size:13px; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .modeChoices {
     flex-direction:row; align-items:center; padding:4px; border-radius:12px;
     background-color:rgba(14,30,37,.74); border-width:1px;
@@ -282,18 +282,18 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 }
 .modeChoices Button {
     flex-grow:1; flex-basis:0; align-items:center; justify-content:center;
-    margin:0; height:110px; padding:0 0 8px; border-radius:9px;
+    margin:0; height:94px; padding:0 0 9px; border-radius:8px;
     border-color:transparent; background-color:transparent;
 }
 .modeChoices Button:hover,.modeChoices Button:focus { background-color:rgba(177,228,210,.16); border-color:rgba(206,245,235,.42); }
 .modeChoices Button:disabled { opacity:.65; }
-.modeRule { width:1px; height:54px; background-color:rgba(223,246,240,.21); }
-.modeLabel { font-size:16px; margin-top:6px; letter-spacing:.6px; color:#f1f6f4; }
-.modeStatus { position:absolute; bottom:4px; align-self:center; font-size:12px; color:#e8f5f0; }
-.titleUtilities { margin-top:24px; flex-direction:row; align-items:center; justify-content:center; }
+.modeRule { width:1px; height:46px; background-color:rgba(223,246,240,.21); }
+.modeLabel { font-size:14px; margin-top:5px; letter-spacing:.3px; color:#f1f6f4; }
+.modeStatus { position:absolute; bottom:3px; align-self:center; font-size:12px; color:#e8f5f0; }
+.titleUtilities { margin-top:21px; flex-direction:row; align-items:center; justify-content:center; }
 .titleUtilities Button {
-    width:144px; height:48px; margin:0 8px; padding:0; border-radius:10px;
-    -unity-text-align:middle-center; font-size:18px; letter-spacing:1px;
+    width:124px; height:40px; margin:0 7px; padding:0; border-radius:9px;
+    -unity-text-align:middle-center; font-size:14px; letter-spacing:.5px;
     background-color:rgba(14,30,37,.47); border-color:rgba(244,255,251,.32); color:#f4f7f3;
     text-shadow:0 1px 3px rgba(5,18,24,.65);
 }

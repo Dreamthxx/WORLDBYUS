@@ -80,7 +80,7 @@ namespace Boxsand
                 var panel=root.Q("vitals");
                 check(healthFill.worldBound.width>0&&healthLine.worldBound.yMin>hud.worldBound.height*.8f&&
                     panel.worldBound.xMax<root.Q("slots").worldBound.xMin&&panel.resolvedStyle.borderTopLeftRadius>0&&
-                    panel.resolvedStyle.backgroundColor.a is >0 and <1,"lower left resource panel at 720p");
+                    Mathf.Abs(panel.resolvedStyle.backgroundColor.a-.38f)<.01f,"translucent lower left resource panel at 720p");
             }
             if(tick==160){
                 var vitals=root.Q("vitals").worldBound;

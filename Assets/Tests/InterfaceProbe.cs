@@ -318,6 +318,15 @@ end
                     stats.text.Contains("시드")&&resourceDetails.text.Contains("기력")&&fps.text.EndsWith(" FPS")&&
                     stats.worldBound.yMin>=resourceDetails.worldBound.yMax,"diagnostics include resources, world, history and FPS");
                 controls.Diagnostics=false;controls.ToggleReadouts();}
+            if(t==124){
+                // UI Toolkit paints later this frame. Let it blend once over the scene in linear space.
+                var view=caster.View;
+                var previous=view.targetTexture;
+                view.targetTexture=board;
+                try{view.Render();}
+                finally{view.targetTexture=previous;}
+            }
+            if(t==125)SaveBoard("PlayerVitals");
             if(t==127){Snap("PlayUI");
                 Check(coords.text.Contains("°C")&&coords.resolvedStyle.display==DisplayStyle.Flex&&
                     monitor.resolvedStyle.display==DisplayStyle.None&&fps.resolvedStyle.display==DisplayStyle.None,

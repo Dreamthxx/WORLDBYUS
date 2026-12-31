@@ -102,8 +102,8 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 #vitals {
     position:absolute; left:24px; bottom:24px; width:300px; max-width:30%;
     padding:9px 13px 10px; border-radius:14px;
-    background-color:rgba(250,250,247,.76);
-    border-width:1px; border-color:rgba(255,255,255,.9);
+    background-color:rgba(250,250,247,.38);
+    border-width:1px; border-color:rgba(255,255,255,.65);
 }
 .resourceLine { flex-direction:row; align-items:center; height:17px; flex-grow:1; flex-basis:0; }
 #healthLine { flex-basis:19px; }

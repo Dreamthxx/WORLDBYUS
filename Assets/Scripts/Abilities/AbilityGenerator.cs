@@ -22,12 +22,11 @@ namespace Boxsand.Magic
             for(int i=0;i<Models.Length;i++)if(Models[i].id==id)return i;
             return 0;
         }
-        const string IconGuide=@"After the header, draw a distinct small icon for this ability in one Lua comment. Example format -- icon: 27 81 d7 8d 27 / 86 89
-Each point is two hexadecimal digits xy (0..f, origin top left). Use 1-4 strokes separated by /, 4-32 total points. Use the whole square and a simple recognizable outline. Last stroke is gold. Do not copy the example.
+        const string IconGuide=@"After the header put one comment -- emblem: SHAPE [DETAIL]. Choose one shape by function: potion tank comet vortex leap beam hammer hook gauntlet shield mirror tower wave eye time crystal bolt orbit paw heal. Optional small detail: frost ember echo wind. For a novel silhouette use -- icon: instead with 1-4 strokes separated by /, 4-32 hexadecimal xy points 00..ff, top left origin, repeat first point for a filled contour.
 ";
         const string Instructions=@"Return ONLY runnable MoonSharp Lua. First line -- Korean title | short Korean description with controls | active | Frost
 Choose mode active, charge, toggle or passive and an appropriate Aspect. Stamina and cooldown are automatic. Keep the full Lua body under 5000 characters.
-Review the motion catalog and choreograph the caster and any generated characters using supported actions. Use cast_motion for the player, animate for figures. For a single continuous held player ray use channel_beam once, never a volley.
+Review the motion catalog and choreograph the caster and any generated characters using supported actions. Use cast_motion for the player, animate for figures. For a healing potion, for example, use cast_motion('Drink',2.6) with a small bottle figure following player 0 and heal at 0.45s. Preserve requested effects and timing. Use Eat for food, Block for guarding, GroundCast for placement, Burst for radial effects, Gather then Fire for charged releases. Match contact to effect timing. Never restart a pose per tick. For a single continuous held player ray use channel_beam once, never a volley.
 Implement behavior by reading state, computing in Lua and writing changes. Lifecycles, movement laws, input conditions, firing and cooldowns belong in Lua. Combine the independent primitives below. Do not invent a special API per skill. Show only effects that really occur. No markdown. If impossible reply ERROR plus a precise Korean explanation. Design a distinct silhouette in design() for requested objects. Always emit complete functions.
 "+LuaCast.Manual;
         internal const string ControlExample=@"local h
@@ -46,7 +45,7 @@ function on_signal() finish() end";
         // The cloud model always receives the full API. No keyword-based example
         // selection or local model formatting constraints enter this request.
         internal const string CloudGuide=Instructions+@"
-Before output check every argument range, timer end and cumulative count including both caster and spawned objects. Use only the listed globals (no math.* or pairs). Keep lines below 512 characters. Use only the icon comment, no requires list. The name and description are checked against actions actually run; mention only implemented actions. On a repair return the complete corrected program preserving working code.
+Before output check every argument range, timer end and cumulative count including both caster and spawned objects. Use only the listed globals (no math.* or pairs). Keep lines below 512 characters. Use only the emblem or icon comment, no requires list. The name and description are checked against actions actually run; mention only implemented actions. On a repair return the complete corrected program preserving working code.
 Write a unique program for the user's requested behavior. Use a Korean name (1-32 characters) and description (up to 120 characters). Keep user-requested controls, release conditions, materials and spatial relationships. When revising, preserve unrelated behavior.
 Use the available observations, transforms, timers, inputs and state changes to implement the mechanic. Separate visual motion from collision, input, aim and damage. Resolve current positions and aim at the time of each action. Describe any unsupported behavior honestly. Use skin('player',1) for the player's own appearance and current pose, and on_effect with replay for mirrored attacks. Never substitute a click for a successful cast or silently claim a full spell replay. Use the game's character skeleton for requested goblins with skin, attach distinctive equipment by socket, and time animate, bone and hit events together. For new species sculpt joined volumes and animate linked joints with readable anticipation, contact and recovery. Use form, oval and bevel for the main silhouette, material changes where parts join and fine details around the focal point. A machine should visibly articulate and its firing direction must agree with its barrel. Honor requested scale and colors.
 "+IconGuide;
@@ -84,7 +83,7 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
                 example="\nWorked example for decorative art only. Preserve all requested interactions.\n"+FormExample;
             }
             else if(Need("치유|회복|heal"))example="\nHealth is 체력, stamina is 기력. The game already charges stamina. Example of a delayed health change, adapt amounts and times.\n-- 활력 | 체력을 두 번 회복합니다 | active | Sun\nfunction on_cast()\n delta(0,'hp',4)\n after(2,function() delta(0,'hp',3) end)\nend";
-            return Instructions+example+"\nStart with -- Korean title | Korean description | active | Aspect then write function on_cast() ... end. Output a single complete Lua program. Never assign to a function call.";
+            return Instructions+IconGuide+example+"\nStart with -- Korean title | Korean description | active | Aspect then the emblem comment and function on_cast() ... end. Output a single complete Lua program. Never assign to a function call.";
         }
         [Serializable] sealed class Reasoning {public string effort="low";}
         [Serializable] sealed class Cloud
@@ -199,6 +198,10 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
         }
         internal static void VerifyIntent(string prompt,SpellRecipe skill,AbilityReport report)
         {
+            if(skill.mode!="passive"&&CastPresentation.Consumable(skill,out bool drink)&&
+               (drink?!report.drinks:!report.eats)&&
+               (report.presentation.speed<=0||report.presentation.Clip.action!=(drink?MotionId.Drink:MotionId.Eat)))
+                throw new InvalidOperationException(drink?"마시는 동작에 cast_motion('Drink')를 사용하세요.":"먹는 동작에 cast_motion('Eat')를 사용하세요.");
             // Ignore explicit removal requests before checking for promised mechanics.
             string text=System.Text.RegularExpressions.Regex.Replace(
                 (prompt+" "+skill.description+" "+skill.title).ToLowerInvariant(),

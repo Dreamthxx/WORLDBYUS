@@ -47,6 +47,7 @@ namespace Boxsand
             if(action==MotionId.Stun)stun.Sample(gait.transform,hood,BodyProfile.Human,time,phase);
             else stun.Hide();
             DrawHands();
+            caster.FollowHands();
             caster.ReleaseThrow(cast);
         }
 

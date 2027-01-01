@@ -12,7 +12,8 @@ namespace Boxsand
         readonly Transform stage,actor,target,still;
         CharacterView caster;
         ToonEntity casterInk;
-        float poseEnd;
+        float poseEnd,poseStart;
+        MotionId poseAction;
         bool explicitPose;
         readonly Mesh floor;
         readonly Material stone;
@@ -226,6 +227,15 @@ namespace Boxsand
             Reset();spell=recipe;trial=run;timeline.Clear();
             if(run!=null)timeline.AddRange(run.preview);
             else if(recipe!=null&&!recipe.Scripted)Runes(recipe);
+            var plan=run!=null?run.result.presentation:
+                recipe!=null&&!recipe.Scripted?CastPresentation.ForRunes(recipe):default;
+            if(plan.speed>0){
+                int start=plan.OnPull?timeline.FindIndex(m=>CastPresentation.PullContact(m.cmd)):0;
+                if(start>=0)timeline.Insert(start,new AbilityTrial.Mark{
+                    time=plan.OnPull?timeline[start].time:0,
+                    cmd=new AbilityCommand{op=Op.CastMotion,count=plan.index,speed=plan.speed,duration=plan.Duration}
+                });
+            }
             Compose();
             float duration=0;
             foreach(var mark in timeline){
@@ -311,7 +321,7 @@ namespace Boxsand
             }
             caster.Play(clip,speed,0,0);
             caster.Grip=grip;
-            poseEnd=last+duration;
+            poseAction=BodyProfile.Human.Clip(clip).action;poseStart=last;poseEnd=last+duration;
         }
         void Apply(AbilityCommand c){
             var item=items[Mathf.Max(c.id,0)];
@@ -383,6 +393,7 @@ namespace Boxsand
                 else channel.Sustain(caster.CastPoint,Goal,beam.aspect,beam.radius);
             }
             foreach(var f in flashes)if(f.gameObject.activeSelf)f.Tick(dt);
+            bool handFree=poseEnd>last&&poseAction is MotionId.Drink or MotionId.Eat;
             foreach(var i in items){
                 if(!i.root)continue;
                 if(last>=i.end){
@@ -407,7 +418,12 @@ namespace Boxsand
                     }
                     i.shot.Display.Animate(last-i.born,c.direction,c.radius);
                 }
-                i.rig?.Tick(dt);
+                if(i.rig==null)continue;
+                i.rig.Tick(dt);
+                if(handFree&&i.anchor==0&&i.rig.CanHold){
+                    CastPresentation.Hold(i.rig,caster,poseAction,Mathf.InverseLerp(poseStart,poseEnd,last),actor.forward);
+                    i.rig.held=true;handFree=false;
+                }else i.rig.ReleaseGrip();
             }
             shapes.Tick(dt);particles.Tick(dt);
         }

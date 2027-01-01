@@ -421,7 +421,33 @@ end",Aspect.Storm);
                 if(Boxsand.SpellGlyph.ReadMark(copy.lua)!=null||Boxsand.SpellGlyph.Design(copy)==null)
                     throw new Exception("icon fallback "+bad);
             }
-            Debug.Log("ABILITY_CHECK spell icon round trip and fallback");
+            var patrol=AbilityExamples.Scout();
+            patrol.lua=patrol.lua.Replace("'Walk'","'Patrol'");
+            var compatible=AbilityCompatibility.Adapt(patrol);
+            if(compatible.key!=patrol.key||!patrol.lua.Contains("'Patrol'")||compatible.lua.Contains("'Patrol'")||
+               !AbilityTrial.Run(compatible).result.Ran(Op.Motion))throw new Exception("legacy patrol to walk");
+            var flask=AbilityGenerator.Parse("-- 서리 물약 | 마셔서 회복 | active | Frost\n-- emblem: potion frost\nfunction on_cast() after(0.45,function() heal(35) end) end","물약");
+            var legacy=AbilityTrial.Run(flask).result;
+            if(Boxsand.SpellGlyph.Illustration(flask.Clone(),out var ornament)!="potion"||ornament!="frost"||
+               legacy.presentation.Clip.action!=Boxsand.MotionId.Drink||legacy.healing!=35)throw new Exception("potion presentation");
+            AbilityGenerator.VerifyIntent("물약",flask,legacy);
+            flask.lua="function on_cast() cast_motion('Block') heal(35) end";
+            var specified=AbilityTrial.Run(flask).result;
+            if(specified.presentation.speed!=0)throw new Exception("explicit motion overridden");
+            bool rejectedPose=false;
+            try{AbilityGenerator.VerifyIntent("물약",flask,specified);}catch(InvalidOperationException){rejectedPose=true;}
+            if(!rejectedPose)throw new Exception("unrelated motion for potion");
+            var food=AbilityGenerator.Parse("-- 빵 | 먹어서 체력을 회복합니다 | active | Sun\nfunction on_cast() after(0.35,function() delta(0,'hp',12) end) end","음식");
+            var bite=AbilityTrial.Run(food).result;
+            if(bite.presentation.Clip.action!=Boxsand.MotionId.Eat||Mathf.Abs(.65f/bite.presentation.speed-.35f)>.04f)
+                throw new Exception("food gesture and hp timing");
+            var thrown=AbilityExamples.Hook();
+            thrown.title="물약";thrown.description="물약을 던진다";
+            if(CastPresentation.Consumable(thrown,out _))throw new Exception("thrown flask mistaken for a drink");
+            thrown.lua="-- arm(1)\nfunction on_cast() harm(1,5) heal (1) end";
+            thrown.title="혼합";
+            if(Boxsand.SpellGlyph.Illustration(thrown,out _)!="heal")throw new Exception("icon command boundaries");
+            Debug.Log("ABILITY_CHECK spell icon round trip, fallback and motion matching");
             foreach(var art in new[]{AbilityExamples.Ballista(),AbilityExamples.Wings()}){
                 var run=AbilityTrial.Run(art);run.Approve(art);
                 if(run.result.triangles<=0||run.result.particles==0||run.result.damage<=0)throw new Exception("design "+art.title);

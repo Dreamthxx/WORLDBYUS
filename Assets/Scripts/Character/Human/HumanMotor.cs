@@ -86,16 +86,27 @@ namespace Boxsand
         internal bool CanEvade=>Grounded?Vitals.Stamina>=RollCost:Vitals.CanDash;
         MotionClip castPose;
         Magic.LuaCast poseOwner;
+        bool suggested;
+        internal bool PosingFor(Magic.LuaCast owner)=>castPose!=null&&poseOwner==owner;
+        internal void PlaySuggested(Magic.LuaCast owner,Magic.CastPresentation plan){
+            if(plan.speed<=0)return;
+            BeginCastPose(owner,plan.Clip,plan.speed,automatic:true);
+        }
         float poseStart,poseSpeed;
         Vector3 grip;
-        internal void BeginCastPose(Magic.LuaCast owner,MotionClip clip,float speed,Vector3 target=default)
+        internal void BeginCastPose(Magic.LuaCast owner,MotionClip clip,float speed,Vector3 target=default,bool automatic=false)
         {
             if(Busy||DashActive||Piloting||Linked||Vitals.Defeated||Shocked)return;
             if(clip.action==MotionId.Idle){ClearCastPose();return;}
-            grip=target;
+            suggested=automatic;grip=target;
             castPose=clip;poseOwner=owner;poseStart=Time.time;poseSpeed=speed;
         }
-        internal void EndCastPose(Magic.LuaCast owner){if(poseOwner==owner)ClearCastPose();}
+        internal void EndCastPose(Magic.LuaCast owner){
+            if(poseOwner!=owner)return;
+            // Instant effects can finish before their one-shot gesture. Release the pooled VM.
+            if(suggested&&owner.error==null)poseOwner=null;
+            else ClearCastPose();
+        }
         internal void ClearCastPose(){castPose=null;poseOwner=null;}
         internal bool CastFrame(out MotionFrame frame)
         {

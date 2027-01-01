@@ -142,7 +142,7 @@ namespace Boxsand
             {
                 var tile = belt[i] = new Tile();
                 tile.box = Box(root.Q("slots"),"slot");
-                tile.glyph = new SpellGlyph("spark",Color.white,27);
+                tile.glyph = new SpellGlyph("spark",Color.white,33);
                 tile.box.Add(tile.glyph);
                 Text(tile.box,(i+1).ToString(),"number");
                 tile.fill = Box(Box(tile.box,"cooldown"),"progress");

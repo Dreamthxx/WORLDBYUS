@@ -19,7 +19,7 @@ public sealed class PrimitiveProbe:MonoBehaviour
     Construct body;
     Boxsand.Environment.RangeGate gate;
     Vector3 origin;
-    bool pulled,lifted;
+    bool pulled,lifted,expectPull,seenPull;
     Quaternion heading;
     RenderTexture eyeFrame;
     float viewDistance;
@@ -167,6 +167,8 @@ end",Aspect.Wind));start=body.transform.position;
         if(t==108){
             var s=Sample("-grabRecipe",AbilityExamples.Hook());var trial=AbilityTrial.Run(s);
             Check(trial.result.pullDistance>.1f,"simulated pull "+trial.result.pullDistance);
+            expectPull=!trial.result.Ran(Op.CastMotion);
+            if(expectPull)Check(trial.result.presentation.OnPull,"hook waits for contact");
             trial.Approve(s);motor.Vitals.Refill();
             origin=motor.transform.position+Vector3.up;
             start=gate.Opponent.transform.position;
@@ -178,11 +180,13 @@ end",Aspect.Wind));start=body.transform.position;
         }
         if(t>108&&t<=166&&gate.Opponent.MotionOwner!=null){
             if(!pulled)InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Space));
+            seenPull|=motor.CastFrame(out var frameAtHit)&&frameAtHit.clip.action==MotionId.Pull;
             pulled=true;
             lifted|=gate.Opponent.transform.position.y>start.y+.45f;
         }
         if(t==140)InputSystem.QueueStateEvent(keys,new KeyboardState());
         if(t==166){
+            if(expectPull)Check(seenPull,"caster pulls after hook contact");
             Check(lifted,"grab lifts the struck actor");
             Check(pulled&&Vector3.Distance(gate.Opponent.transform.position,origin)<Vector3.Distance(start,origin)-1,"pull struck actor "+(gate.Opponent.transform.position-start));
             world.Clear();gate.ToggleDuel();

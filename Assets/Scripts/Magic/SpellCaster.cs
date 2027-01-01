@@ -19,6 +19,10 @@ namespace Boxsand.Magic
         float chargeStart,heldPower=1;
         internal Vector3 AbilityAim=>aim;
         internal bool Observing=>orbit.Observing;
+        internal void FollowHands(){
+            bool first=ShowHands&&EyeJoints!=null&&EyeJoints.At(RigSocket.RightHand)&&EyeJoints.At(RigSocket.LeftHand);
+            world.FollowHands(first?EyeJoints:gait.Joints,gait.spell,first?View.transform.forward:motor.transform.forward);
+        }
         internal bool ShowHands=>orbit.ShowHands;
         internal HumanView.LiveJoints EyeJoints {get;set;}
         public void ReleaseCharge()
@@ -145,7 +149,10 @@ namespace Boxsand.Magic
             var at = Muzzle;
             if(recipe.Scripted){
                 if(!world.CastScript(recipe,at,(aim-at).normalized,aim,power)){nextCast=Time.time;return;}
-            }else world.Cast(recipe, at, (aim - at).normalized, aim);
+            }else{
+                world.Cast(recipe, at, (aim - at).normalized, aim);
+                if(!ThrowsFromHand(recipe))motor.PlaySuggested(null,CastPresentation.ForRunes(recipe));
+            }
             orbit.Recoil();
         }
 

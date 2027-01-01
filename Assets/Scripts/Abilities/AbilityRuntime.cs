@@ -113,9 +113,11 @@ namespace Boxsand.Magic
                 Record("시전   "+recipe.title);
                 CastSound?.Invoke(at);effects.Cast(at,recipe);Signal(Rune.OnCast);
                 cast.eventId=++noticeSerial;cast.eventSlot=EquippedSlot(recipe);
+                if(!auto)pendingPull=cost.presentation.OnPull?cast:null;
                 starting=cast;
                 try{cast.Begin(at,dir,aim,charge);}
                 finally{starting=null;}
+                if(!auto&&!cost.presentation.OnPull&&!cast.metrics.Ran(Op.CastMotion))wizard.PlaySuggested(cast,cost.presentation);
                 Publish(recipe,cast.eventId,cast.eventSlot,at,dir,charge,cast);
                 foreach(var item in initialEffects)Publish(recipe,cast.eventId,cast.eventSlot,item.at,item.direction,charge,cast,item);
                 initialEffects.Clear();
@@ -125,6 +127,9 @@ namespace Boxsand.Magic
                 if(cast!=null)Abort(cast,e);else Inform("Lua 실행 실패");
                 return false;
             }
+        }
+        internal void FollowHands(IRigJoints hands,in MotionFrame pose,Vector3 forward){
+            if(wizard&&hands!=null)rigs.FollowHands(wizard,hands,pose,forward);
         }
         void ClearMagic()
         {
@@ -198,6 +203,7 @@ namespace Boxsand.Magic
         Vector3? IAbilityWorld.Position(LuaCast owner,int id)=>Owned(owner,id)?.Position??OwnedPlacement(owner,id)?.transform.position??rigs.Position(owner,id)??shapes.Position(owner,id);
         void IAbilityWorld.End(LuaCast owner)
         {
+            if(owner==pendingPull)pendingPull=null;
             wizard?.EndCastPose(owner);
             if(beamOwner==owner)StopBeam();
             ReleaseBindings(owner);
@@ -208,11 +214,15 @@ namespace Boxsand.Magic
             if(wizard)wizard.EndMagic(owner);
             foreach(var b in active)if(b.script==owner){b.dead=true;b.script=null;}
         }
-        LuaCast starting;
+        LuaCast starting,pendingPull;
         readonly List<AbilityCommand> initialEffects=new(12);
         void IAbilityWorld.Apply(LuaCast owner,in AbilityCommand c)
         {
             ApplyCommand(owner,c);
+            if(owner==pendingPull&&CastPresentation.PullContact(c)){
+                pendingPull=null;
+                if(!owner.metrics.Ran(Op.CastMotion))wizard.PlaySuggested(owner,owner.recipe.permit.presentation);
+            }
             if(casts.Count<2||owner.Responding||c.op is not (Op.Bolt or Op.Beam or Op.Strike or Op.Blast))return;
             if(starting==owner){
                 if(initialEffects.Count<12)initialEffects.Add(c);

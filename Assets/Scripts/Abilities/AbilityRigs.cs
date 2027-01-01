@@ -101,6 +101,13 @@ namespace Boxsand.Magic
                 view?.Tint(pigment);
             }
             internal int id,anchor;
+            internal bool held;
+            internal bool CanHold=>!placed&&!data.plan.actor&&data.plan.count==0&&data.plan.bounds.size.magnitude<1.6f;
+            internal void ReleaseGrip(){
+                if(!held)return;
+                pivots[0].SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+                pivots[0].localScale=Vector3.one;held=false;
+            }
             internal float age,duration;
             internal Vector3 offset;
             internal void TurnTo(int index,float angle,float seconds){
@@ -184,6 +191,7 @@ namespace Boxsand.Magic
                 rig.ink=ToonEntity.Palette(rig.root);pool.Add(rig);
             }
             rig.ink.pieces.Clear();
+            rig.held=false;
             rig.data=Upload(plan);rig.data.users++;
             rig.placed=placed;rig.owner=placed?null:cast;rig.id=c.id;rig.anchor=int.MinValue;rig.age=0;rig.duration=c.duration;
             rig.root.SetParent(placed?placed.transform:world.transform,false);rig.root.localScale=Vector3.one;
@@ -200,6 +208,7 @@ namespace Boxsand.Magic
                 }
                 var pivot=rig.pivots[i];rig.renderers[i].SetPropertyBlock(null);
                 pivot.SetParent(joint.socket.HasValue?rig.RigSocketAt(joint.socket.Value):i==0?rig.root:rig.pivots[joint.parent],false);
+                if(i==0)pivot.localScale=Vector3.one;
                 rig.Rest(i,joint.socket.HasValue?joint.anchor:i==0?Vector3.zero:joint.pivot-plan.parts[joint.parent].pivot);
                 // Mesh vertices are expressed in the common rest coordinate frame.
                 var filter=rig.filters[i];
@@ -262,6 +271,16 @@ namespace Boxsand.Magic
                     }
                 }
                 r.Tick(dt);
+            }
+        }
+        internal void FollowHands(HumanMotor motor,IRigJoints hands,in MotionFrame pose,Vector3 forward){
+            bool available=pose.clip?.action is MotionId.Drink or MotionId.Eat;
+            foreach(var rig in pool){
+                if(rig.data==null||rig.owner==null)continue;
+                if(available&&rig.anchor==0&&rig.CanHold&&motor.PosingFor(rig.owner)){
+                    CastPresentation.Hold(rig,hands,pose.clip.action,pose.phase,forward);
+                    rig.held=true;available=false;
+                }else rig.ReleaseGrip();
             }
         }
         internal bool Replaces(Construct decoy){

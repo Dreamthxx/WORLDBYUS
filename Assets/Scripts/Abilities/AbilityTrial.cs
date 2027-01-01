@@ -59,6 +59,7 @@ namespace Boxsand.Magic
                 arena.result.steered|=arena.steering>arena.quietSteering+.01f;
             }
             if(arena.result.commands==0)throw new InvalidOperationException("실험에서 동작이 확인되지 않았습니다");
+            arena.result.presentation=CastPresentation.FromTrial(recipe,arena);
             AbilityCost.Price(arena.result,recipe.mode);
             return arena;
         }
@@ -207,6 +208,11 @@ namespace Boxsand.Magic
             }
             if(recording){
                 Record(c,owner.age);
+            }
+            if(c.op==Op.CastMotion){
+                var action=BodyProfile.Human.Clip(c.count).action;
+                r.drinks|=action==MotionId.Drink;
+                r.eats|=action==MotionId.Eat;
             }
             if(ApplyPrimitive(c))return;
             switch(c.op){

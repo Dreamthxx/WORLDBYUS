@@ -158,7 +158,7 @@ namespace Boxsand
         }
         SpellGlyph titleMark;
         static SpellGlyph Glyph(SpellRecipe s){
-            var glyph=new SpellGlyph("spark",Color.white,21);
+            var glyph=new SpellGlyph("spark",Color.white,25);
             glyph.Set(s,Accent(s));return glyph;
         }
         readonly System.Collections.Generic.List<(Button button,SpellRecipe spell,bool sample)> shelfItems=new();

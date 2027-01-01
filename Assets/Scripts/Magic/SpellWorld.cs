@@ -142,6 +142,7 @@ namespace Boxsand.Magic
         public void Cast(SpellRecipe recipe, Vector3 muzzle, Vector3 forward, Vector3 aim)
         {
             if(recipe.Scripted){CastScript(recipe,muzzle,forward,aim,1);return;}
+            pendingPull=null;
             echo = lastSpell;
             if (!recipe.nodes.Exists(n => n.rune == Rune.Echo)) lastSpell = recipe;
             Record("시전  ·  " + recipe.title);

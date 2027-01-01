@@ -7,6 +7,9 @@ namespace Boxsand.Magic
         internal static SpellRecipe Adapt(SpellRecipe source)
         {
             string code=source.lua.Replace("\r",""),description=source.description;
+            // The old hammer companion used Patrol for its moving loop.
+            if(code.Contains("skin('goblin',0)")&&code.Contains("animate(h,'Swing'"))
+                code=code.Replace("animate(h,'Patrol',","animate(h,'Walk',");
             // Pre-v6 callbacks that tested argument four for a negative actor id
             // could never enter that branch. Preserve the projectile argument for all other scripts.
             if(code.Contains("function hook_hit(x,y,z,id)")&&code.Contains("id~=nil and id<0")&&code.Contains("put(1,id)")&&code.Contains("velocity(h,dx/d*speed,0,dz/d*speed)"))

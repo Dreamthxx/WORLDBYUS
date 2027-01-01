@@ -32,6 +32,7 @@ namespace Boxsand
 {
     public sealed partial class SpellWorkshop
     {
+        VisualElement iconSample;
         float stepStart,wrappedHeight;
         int simulatedRequests;
         SpellRecipe beforeFailure;
@@ -80,6 +81,23 @@ namespace Boxsand
                 GetComponent<UIDocument>().panelSettings.targetTexture=board;
                 if(oldPanel!=fullPanel)RenderTexture.ReleaseTemporary(oldPanel);
             }
+            if(t==28){
+                iconSample=Box(root.Q("interface"),"horizontal");
+                iconSample.style.position=Position.Absolute;
+                iconSample.style.backgroundColor=(Color)new Color32(28,43,51,255);
+                iconSample.style.paddingTop=iconSample.style.paddingBottom=14;
+                void Icon(string name,Color32 color){
+                    var cell=new VisualElement();
+                    cell.style.width=cell.style.height=96;
+                    cell.style.marginLeft=cell.style.marginRight=12;
+                    cell.generateVisualContent+=ctx=>new SkillArt(ctx.painter2D,96,color).Paint(name);
+                    iconSample.Add(cell);
+                }
+                Icon("potion",new Color32(94,204,186,255));Icon("tank",new Color32(213,141,76,255));
+                Icon("comet",new Color32(237,125,79,255));Icon("vortex",new Color32(181,145,221,255));
+                Icon("leap",new Color32(113,196,229,255));
+            }
+            if(t==32){SaveBoard("IconSample");iconSample.RemoveFromHierarchy();iconSample=null;}
             if(t==46)ChangeSize(1280,720);
             if(t==50||t==56){
                 Snap(t==50?"Wide":"Classic");
@@ -141,8 +159,13 @@ end",Aspect.Fire);
                 GetComponent<UIDocument>().panelSettings.targetTexture=board;
                 foreach(var original in book.Saved){
                     var s=book.Playable(original);
-                    if(s==original)continue;
+                    if(!s.Scripted||s==original&&Array.IndexOf(System.Environment.GetCommandLineArgs(),"-reviewSkills")<0)continue;
                     var trial=AbilityTrial.Run(s);
+                    var r=trial.result;
+                    string pose=r.Ran(Op.CastMotion)?"explicit":r.presentation.speed>0?r.presentation.Clip.key:
+                        r.throwsOnCast?"throw":r.Ran(Op.ChannelBeam)?"channel":"control";
+                    Debug.Log($"SKILL_REVIEW {s.title} {SpellGlyph.Illustration(s,out _)} {pose}");
+                    if(s==original)continue;
                     AbilityGenerator.VerifyIntent(s.prompt,s,trial.result);
                     Check(original.lua!=s.lua&&original.key==s.key,"legacy playback "+s.title);
                 }
@@ -215,12 +238,13 @@ end
                     if(uv.x<.02f||uv.x>.98f||uv.y<.02f||uv.y>.98f||uv.z<=0)throw new Exception("stage cropping "+point);
                 }
                 Check(modelImage.scaleMode==ScaleMode.ScaleToFit,"cast frame includes moved and resized props");
-                foreach(var sample in new[]{AbilityExamples.Scout(),AbilityExamples.Crawler(),AbilityExamples.Artillery(),AbilityExamples.Mirror()}){
+                foreach(var sample in new[]{AbilityExamples.Scout(),AbilityExamples.Crawler(),AbilityExamples.Artillery(),AbilityExamples.Mirror(),MatterProbe.FrostPotion()}){
                     var trial=AbilityTrial.Run(sample);
                     trial.Approve(sample);
-                    theatre.Select(sample,trial);theatre.Render(modelCamera,2.05f);
+                    bool potion=trial.result.presentation.speed>0&&trial.result.presentation.Clip.action==MotionId.Drink;
+                    theatre.Select(sample,trial);theatre.Render(modelCamera,potion?.45f:2.05f);
                     var overlay=board;board=modelTexture;
-                    try{SaveBoard(sample.lua==AbilityExamples.MirrorCode?"Mirror":sample.lua==AbilityExamples.CrawlerCode?"TankStage":trial.result.skins>0?"ScoutStage":"GunStage");}
+                    try{SaveBoard(potion?"PotionStage":sample.lua==AbilityExamples.MirrorCode?"Mirror":sample.lua==AbilityExamples.CrawlerCode?"TankStage":trial.result.skins>0?"ScoutStage":"GunStage");}
                     finally{board=overlay;}
                 }
                 int total=world.Launched;

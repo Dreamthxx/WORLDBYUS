@@ -11,6 +11,8 @@ namespace Boxsand.Magic
         public bool conceals,deploys,armed,requestsLift;
         public float durability,hidden,pullDistance;
         public int triangles,particles,ribbons,skins;
+        [NonSerialized] internal CastPresentation presentation;
+        [NonSerialized] internal bool drinks,eats;
         [NonSerialized] internal ulong executed;
         [NonSerialized] internal bool linked,manualFire,driven,decoy,spinSelf,spinClone,steered,offAxis;
         [NonSerialized] internal int shots;
@@ -27,6 +29,7 @@ namespace Boxsand.Magic
         public void Merge(AbilityReport x)
         {
             scenarios++;
+            drinks|=x.drinks;eats|=x.eats;
             linked|=x.linked;manualFire|=x.manualFire;driven|=x.driven;
             throwsOnCast|=x.throwsOnCast;
             decoy|=x.decoy;spinSelf|=x.spinSelf;spinClone|=x.spinClone;

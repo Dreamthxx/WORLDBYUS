@@ -20,6 +20,9 @@ namespace Boxsand
         float occlusion,concealed;
         internal void RevealBehind(float amount){occlusion=amount;Fade();}
         internal void Conceal(float amount){concealed=amount;Fade();}
+        internal void HurtTint(float strength){
+            foreach(var paint in paints.Values)paint.SetFloat("_HitTint",strength);
+        }
         void Fade()
         {
             float amount=Mathf.Max(occlusion,.81f*concealed);

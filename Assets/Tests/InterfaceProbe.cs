@@ -86,16 +86,21 @@ namespace Boxsand
                 iconSample.style.position=Position.Absolute;
                 iconSample.style.backgroundColor=(Color)new Color32(28,43,51,255);
                 iconSample.style.paddingTop=iconSample.style.paddingBottom=14;
-                void Icon(string name,Color32 color){
+                void Icon(string name,Color32 color,int size=96){
                     var cell=new VisualElement();
-                    cell.style.width=cell.style.height=96;
+                    cell.style.width=cell.style.height=size;
                     cell.style.marginLeft=cell.style.marginRight=12;
-                    cell.generateVisualContent+=ctx=>new SkillArt(ctx.painter2D,96,color).Paint(name);
+                    cell.generateVisualContent+=ctx=>{
+                        var pen=new SkillArt(ctx.painter2D,size,color);
+                        if(name==null)pen.Paint(VectorMark.Read(AbilityCompatibility.StoneGlyph));
+                        else pen.Paint(name);
+                    };
                     iconSample.Add(cell);
                 }
                 Icon("potion",new Color32(94,204,186,255));Icon("tank",new Color32(213,141,76,255));
                 Icon("comet",new Color32(237,125,79,255));Icon("vortex",new Color32(181,145,221,255));
                 Icon("leap",new Color32(113,196,229,255));
+                foreach(int size in new[]{96,33,25})Icon(null,new Color32(113,196,229,255),size);
             }
             if(t==32){SaveBoard("IconSample");iconSample.RemoveFromHierarchy();iconSample=null;}
             if(t==46)ChangeSize(1280,720);
@@ -162,12 +167,13 @@ end",Aspect.Fire);
                     if(!s.Scripted||s==original&&Array.IndexOf(System.Environment.GetCommandLineArgs(),"-reviewSkills")<0)continue;
                     var trial=AbilityTrial.Run(s);
                     var r=trial.result;
+                    string symbol=VectorMark.Read(s.lua)!=null?"vector":SpellGlyph.Illustration(s,out _);
                     string pose=r.Ran(Op.CastMotion)?"explicit":r.presentation.speed>0?r.presentation.Clip.key:
                         r.throwsOnCast?"throw":r.Ran(Op.ChannelBeam)?"channel":"control";
-                    Debug.Log($"SKILL_REVIEW {s.title} {SpellGlyph.Illustration(s,out _)} {pose}");
+                    Debug.Log($"SKILL_REVIEW {s.title} {symbol} {pose} height={r.liftHeight:F2}");
                     if(s==original)continue;
                     AbilityGenerator.VerifyIntent(s.prompt,s,trial.result);
-                    Check(original.lua!=s.lua&&original.key==s.key,"legacy playback "+s.title);
+                    Check((original.lua!=s.lua||original.description!=s.description)&&original.key==s.key,"legacy playback "+s.title);
                 }
                 gate.ToggleDuel();
             }
@@ -247,6 +253,32 @@ end
                     try{SaveBoard(potion?"PotionStage":sample.lua==AbilityExamples.MirrorCode?"Mirror":sample.lua==AbilityExamples.CrawlerCode?"TankStage":trial.result.skins>0?"ScoutStage":"GunStage");}
                     finally{board=overlay;}
                 }
+                if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-reviewSkills")>=0){
+                    foreach(var item in book.Saved){
+                        if(item.title!="추격 궁수"||!item.lua.Contains("function release_arrow()"))continue;
+                        if(item.lua.Contains("ty+0.8-y")){
+                            var raw=AbilityTrial.Run(item.Clone());
+                            Check(!raw.result.singleTargetContact&&raw.result.passHeight>.6f,
+                                "original aim above hit centre detected "+raw.result.passHeight.ToString("F2")+"m");
+                        }
+                        var fixedSkill=book.Playable(item).Clone();
+                        var trial=AbilityTrial.Run(fixedSkill);
+                        AbilityGenerator.VerifyIntent(fixedSkill.prompt,fixedSkill,trial.result);
+                        Check(trial.result.singleTargetContact&&trial.previewSeconds>10&&
+                            trial.preview.Exists(m=>m.op==Op.Bolt&&m.cmd.speed>0&&m.time>10)&&
+                            trial.preview.Exists(m=>m.op==Op.Remove&&m.cmd.count<0&&m.time>5),"sustained archer hits "+trial.result.projectileHits);
+                        trial.Approve(fixedSkill);theatre.Select(fixedSkill,trial);
+                        var overlay=board;board=modelTexture;
+                        try{
+                            int i=0;
+                            foreach(float age in new[]{.25f,.73f,.91f,2.5f,6f,11f,.73f}){
+                                theatre.Render(modelCamera,age);SaveBoard("ArcherStage"+i++);
+                            }
+                            if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-frames")>=0)
+                                for(int f=0;f<60;f++){theatre.Render(modelCamera,f/20f);SaveBoard("ArcherFrame"+f.ToString("D2"));}
+                        }finally{board=overlay;}
+                    }
+                }
                 int total=world.Launched;
                 foreach(var s in book.Examples){
                     SelectDesign(s);
@@ -273,11 +305,11 @@ end
                 Check(root.Q("abilityDetail").worldBound.Contains(fixOnce.worldBound.center),"draft actions visible");
                 Snap("Draft");
                 failedCode.value=failedCode.value.Replace("0,5,'Wind'","0,3,'Wind'");
-                Generate(false,recover:true);
+                Generate(false,recover:true,paidFix:true);
             }
             if(t==87){
                 if(job!=null)return false;
-                Check(simulatedRequests==1&&failedPrompt==null&&design.Approved&&design.title=="바람 고리","offline edit and validation "+statusLine.text);
+                Check(simulatedRequests==1&&failedPrompt==null&&design.Approved&&design.title=="바람 고리","free validation before paid repair "+statusLine.text);
                 repair.value=true;
                 probeResponse=input=>{
                     simulatedRequests++;

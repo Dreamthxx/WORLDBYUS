@@ -214,6 +214,7 @@ namespace Boxsand
             Entry(AbilityExamples.SustainedBeam(),true);
             Entry(AbilityExamples.Scout(),true);
             Entry(AbilityExamples.Crawler(),true);
+            Entry(AbilityExamples.TimberBolt(),true);
             if(book.Saved.Count>0)Caption(collection,"내 능력");
             foreach(var s in book.Saved)Entry(book.Playable(s));
             Btn(collection,showBasics?"기본 마법 접기":$"기본 마법 펼치기  ({book.Examples.Count})",()=>{
@@ -268,10 +269,10 @@ namespace Boxsand
                 ShowValue(6,r.conceals?$"{r.hidden:0.#}초":null);
                 void Note(string line)=>report.text+=report.text.Length==0?line:"\n"+line;
                 if(r.steered)Note("WASD 이동   /   F 해제");
-                if(r.spinClone)Note("분신 회전");
+                if(r.spinObject)Note("물체 회전");
                 if(r.overlap)Note("같은 크기의 부품이 겹칩니다.");
                 if(r.buried)Note("모형 일부가 기준 지면 아래에 있습니다.");
-                if(r.requestsLift)Note("몬스터와 동물은 수평으로만 밀립니다.");
+                if(r.liftHeight>.05f)Note($"가상 실험 최대 상승 높이 {r.liftHeight:0.0}m");
             }
             Display(report,report.text.Length>0);
             Display(improved,!busy&&(HasOldTurret()||HasOldVeil()));
@@ -369,16 +370,18 @@ namespace Boxsand
             var cancel=job=new CancellationTokenSource();var token=cancel.Token;
             var client=generator=offline?null:new AbilityGenerator(Path.GetFullPath(Path.Combine(Application.dataPath,"../Build/AbilityAI")),cloudModel);
             confirming=false;RefreshDesign();
-            string input=paidFix?FixRequest(prompt,failedCode.value,failureReason.text):
-                revise?"Modify this program.\n"+code+"\nRequest: "+prompt:prompt;
-            int attempts=offline||recover||!repair.value?1:2;
+            string input=revise?"Modify this program.\n"+code+"\nRequest: "+prompt:prompt;
+            // Always try the current draft locally before a paid repair. A corrected
+            // draft or a new validator may already accept it. Send only the latest error.
+            int attempts=paidFix?2:offline||recover||!repair.value?1:2;
             string stage="",previous="";
             int requests=0;
             string Calls()=>requests==0?"":$"API 요청 {requests}회  ·  ";
             try{
                 for(int i=0;i<attempts;i++){
                     string raw=recover?failedCode.value:"";
-                    if(!offline){
+                    bool localCheck=offline||paidFix&&i==0;
+                    if(!localCheck){
                         stage="응답";
                         if(key.Length>0)requests++;
                         statusLine.text=Calls()+provider.text+(i==0&&!paidFix?"   ·   능력을 설계하고 있습니다.":"   ·   검증 오류를 수정하고 있습니다.");
@@ -402,7 +405,7 @@ namespace Boxsand
                                 next.version=source.version+1;next.prompt=source.prompt;
                             }
                         }else{
-                            next=AbilityGenerator.Parse(raw,prompt,local:offline?failedLocal:key.Length==0);
+                            next=AbilityGenerator.Parse(raw,prompt,local:localCheck?failedLocal:key.Length==0);
                             next.version=version;
                         }
                         stage="Lua 실행";
@@ -415,12 +418,12 @@ namespace Boxsand
                     }catch(Exception e)when(!direct&&!token.IsCancellationRequested&&
                         e is InvalidOperationException or MoonSharp.Interpreter.InterpreterException){
                         string error=stage+" · "+(e is MoonSharp.Interpreter.InterpreterException lua?lua.DecoratedMessage??lua.Message:e.Message);
-                        KeepFailure(raw,prompt,previous+error,offline?failedLocal:key.Length==0,version);
+                        KeepFailure(raw,prompt,previous+error,localCheck?failedLocal:key.Length==0,version);
                         if(i+1>=attempts||raw.Length>6500){
                             statusLine.text=Calls()+error;
                             return;
                         }
-                        previous="첫 시도 · "+error+"\n자동 수정 · ";
+                        previous=(paidFix?"무료 재검증 · ":"첫 시도 · ")+error+(paidFix?"\nAI 수정 · ":"\n자동 수정 · ");
                         input=FixRequest(input,raw,error);
                         continue;
                     }

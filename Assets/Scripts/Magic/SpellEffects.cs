@@ -90,6 +90,10 @@ namespace Boxsand.Magic
             Next().Play(point,point,Aspect.Arcane,.7f,false);
         }
 
+        internal void Scorch(){
+            Audio.World.Play(Reaction.Ignite,.42f,0);
+            Audio.Post(SpellAudio.Cue.Rustle,.52f);
+        }
         internal void BodyHit(Vector3 point,Vector3 stroke,float weight)
         {
             bodyHit??=new ImpactBurst(transform,"Body impact");

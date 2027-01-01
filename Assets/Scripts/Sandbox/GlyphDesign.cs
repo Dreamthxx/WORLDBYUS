@@ -7,6 +7,7 @@ namespace Boxsand
     sealed partial class SpellGlyph
     {
         Vector2[][] paths;
+        VectorMark drawing;
         Color accent,shade;
         void Palette(SpellRecipe s,Color fallback){
             string code=s.lua;
@@ -97,11 +98,12 @@ namespace Boxsand
         internal void Set(SpellRecipe recipe,Color tint){
             if(recipe.Scripted&&recipe.lua==lastSource&&recipe.title==lastTitle&&tint==lastTint)return;
             Set(Shape(recipe),tint);
-            art=Illustration(recipe,out detail);
+            if(recipe.Scripted)drawing=VectorMark.Read(recipe.lua);
+            if(drawing==null)art=Illustration(recipe,out detail);
             if(recipe.Scripted){
                 lastSource=recipe.lua;lastTitle=recipe.title;lastTint=tint;
                 Palette(recipe,tint);
-                if(art==null)paths=Design(recipe);
+                if(drawing==null&&art==null)paths=Design(recipe);
             }
             if(art is "tank" or "hammer" or "hook" or "gauntlet")ink=new Color32(211,157,93,255);
             if(art=="potion"&&recipe.title?.Contains("서리")==true)ink=new Color32(102,191,177,255);

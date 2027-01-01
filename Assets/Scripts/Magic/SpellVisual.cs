@@ -10,7 +10,7 @@ namespace Boxsand.Magic
         [SerializeField] TrailRenderer trail;
         static readonly Color[] colors = {
             new(.43f,.74f,.70f), new(.91f,.48f,.29f), new(.52f,.78f,.87f), new(.71f,.59f,.88f),
-            new(.49f,.39f,.62f), new(.92f,.75f,.43f), new(.58f,.79f,.56f), new(.29f,.62f,.77f)
+            new(.49f,.39f,.62f), new(.92f,.75f,.43f), new(.58f,.79f,.56f), new(.29f,.62f,.77f), new(.72f,.70f,.64f)
         };
         public static Color Tint(Aspect a) => colors[(int)a];
         public static Aspect First(SpellRecipe recipe)
@@ -20,7 +20,25 @@ namespace Boxsand.Magic
             return Aspect.Arcane;
         }
 
+        MeshRenderer mantle;
         MaterialPropertyBlock block;
+        void PrepareMantle(){
+            if(!mantle){
+                var child=new GameObject("Spell volume"){layer=gameObject.layer};
+                child.transform.SetParent(transform,false);
+                child.AddComponent<MeshFilter>();
+                mantle=child.AddComponent<MeshRenderer>();
+                mantle.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                mantle.receiveShadows=false;
+            }
+            SpellMantle.Attach(mantle,zone);
+        }
+        float surge;
+        int stored;
+        internal void Stored(int count){
+            if(stored!=count)surge=1;
+            stored=count;
+        }
         bool zone;
         Aspect style;
         float spin;
@@ -63,11 +81,35 @@ namespace Boxsand.Magic
             orbit.widthMultiplier = field ? .035f : .018f;
             Circle(halo, field ? 56 : 18);
             Circle(orbit, field ? 64 : 18, field ? 8 : aspect == Aspect.Storm ? 3 : 0);
+            surge=0;stored=0;
+            bool custom=field?aspect==Aspect.Void:aspect==Aspect.Fire;
+            if(custom){
+                PrepareMantle();
+                halo.enabled=field;orbit.enabled=false;
+                trail.emitting=false;
+            }
+            core.enabled=!custom;
+            if(mantle)mantle.enabled=custom;
             Animate(0, Vector3.forward, radius);
         }
 
         internal void Animate(float age, Vector3 forward, float radius)
         {
+            if(mantle&&mantle.enabled){
+                mantle.transform.rotation=zone||forward.sqrMagnitude<.001f?Quaternion.identity:Quaternion.LookRotation(forward);
+                mantle.transform.localScale=Vector3.one*radius;
+                block.SetFloat("_Phase",age);
+                if(zone){
+                    halo.transform.localRotation=Quaternion.identity;
+                    halo.transform.localScale=Vector3.one*radius;
+                    halo.widthMultiplier=.014f+.021f*surge;
+                    surge=Mathf.MoveTowards(surge,0,Time.deltaTime*3.3f);
+                }
+                block.SetFloat("_Charge",stored/24f);
+                block.SetFloat("_Pulse",surge);
+                mantle.SetPropertyBlock(block);
+                return;
+            }
             float phase = age * (zone ? 58 : 270) + spin;
             float r = zone ? radius * .19f : radius;
             if (!zone && !Mathf.Approximately(trail.startWidth, radius * 1.33f))

@@ -33,6 +33,14 @@ namespace Boxsand.Magic
         Vector3[] history;
         int historyIndex;
         bool executing,inCast;
+        // Only consulted before the first gameplay action. A successful ray can hit a
+        // wall, a board, or the wrong material. Lua decides whether to accept it.
+        bool queriedTarget,startedAction;
+        internal static bool OpeningCue(Op op)=>op is Op.CastMotion or Op.Sound or Op.Emit or Op.Ribbon or Op.Line or Op.Pop;
+        internal bool RejectedOpening=>!startedAction&&stopping&&(queriedTarget||metrics.commands==0);
+        internal bool NoTargetAction=>RejectedOpening||
+            queriedTarget&&timers.Count==0&&(recipe.permit.steered||metrics.commands==0&&!Listening&&!watches&&update.IsNil());
+        void QueryTarget(){if(inCast)queriedTarget=true;}
         internal const float BeamPeriod=.25f;
         internal float beamLimit;
 
@@ -117,7 +125,7 @@ namespace Boxsand.Magic
             executing=true;
             beamLimit=0;
             Watch();
-            inCast=true;
+            queriedTarget=startedAction=false;inCast=true;
             try{Call(vm.Globals.Get("on_cast"));}
             finally{inCast=false;}
             if(beamLimit>0&&(stopping||link!=0||metrics.Ran(Op.Possess)||metrics.Ran(Op.Capture)))
@@ -272,6 +280,7 @@ namespace Boxsand.Magic
                 if(metrics.triangles>12288)throw Fault("시전당 삼각형 12288개 제한");
                 metrics.load+=plan.triangles*.002f+plan.count*.45f;
             }
+            if(inCast&&!OpeningCue(c.op))startedAction=true;
             metrics.executed|=1UL<<(int)c.op;
             if(c.op==Op.Ribbon&&++metrics.ribbons>32)throw Fault("시전당 리본 32개 제한");
             if(c.op==Op.Emit&&(metrics.particles+=c.count)>512)throw Fault("시전당 파편 512개 제한");

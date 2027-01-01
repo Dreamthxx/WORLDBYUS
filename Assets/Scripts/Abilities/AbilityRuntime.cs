@@ -69,7 +69,8 @@ namespace Boxsand.Magic
             cast.Close(error.Message);
             if(toggle==cast.recipe.key)toggle=null;
             Record($"Lua   {cast.recipe.title}   {cast.age:0.00}초   {error.Message}");
-            Inform(error.Message.StartsWith("설치")?error.Message:"능력 중단 · F3에서 사유 확인");
+            int placement=error.Message.IndexOf("설치",StringComparison.Ordinal);
+            Inform(placement>=0?error.Message.Substring(placement):"능력 중단 · F1 개발자 도구에서 사유 확인");
         }
         void Notify(string name)
         {
@@ -77,10 +78,6 @@ namespace Boxsand.Magic
                 var c=casts[i];
                 try{c.Signal(name);}catch(Exception e){Abort(c,e);}
             }
-        }
-        static bool HasMobileEnemy(){
-            foreach(var t in TrainingTarget.All)if(t&&!t.Defeated&&t.Mobile&&t.TryGetComponent<EntityMotor>(out var g)&&g.isActiveAndEnabled)return true;
-            return false;
         }
         internal bool CastScript(SpellRecipe recipe,Vector3 at,Vector3 dir,Vector3 aim,float charge,bool auto=false)
         {
@@ -93,30 +90,28 @@ namespace Boxsand.Magic
             if(Remaining(recipe)>0){if(!auto)Inform("재사용 대기 중");return false;}
             if(casts.Count>=8){Inform("동시 시전 한도");return false;}
             var cost=recipe.permit;
-            if(cost.steered&&!HasMobileEnemy()){
-                if(!auto)Inform("조종할 수 있는 적이 없습니다");return false;
-            }
             if(cost.deploys&&placements.Count==PlacementLimit){
                 bool full=true;foreach(var p in placements)if(!p.gameObject.activeSelf)full=false;
                 if(full){if(!auto)Inform($"설치물 한도 {PlacementLimit}개");return false;}
             }
-            if(!wizard.Vitals.Spend(cost.stamina)){
+            if(wizard.Vitals.Defeated||wizard.Vitals.Stamina<cost.stamina){
                 if(!auto)Inform("기력 부족");
                 if(toggle==recipe.key)toggle=null;
                 return false;
             }
-            ready[recipe.key]=Time.time+cost.cooldown;
             LuaCast cast=null;
             try{
                 cast=Acquire(recipe);cast.serialId=++nextOwner;
-                casts.Add(cast);if(recipe.mode=="toggle")toggle=recipe.key;
-                Record("시전   "+recipe.title);
-                CastSound?.Invoke(at);effects.Cast(at,recipe);Signal(Rune.OnCast);
-                cast.eventId=++noticeSerial;cast.eventSlot=EquippedSlot(recipe);
-                if(!auto)pendingPull=cost.presentation.OnPull?cast:null;
-                starting=cast;
-                try{cast.Begin(at,dir,aim,charge);}
-                finally{starting=null;}
+                starting=cast;committed=invalidTarget=false;manualStart=!auto;
+                try{
+                    cast.Begin(at,dir,aim,charge);
+                    if(invalidTarget||!committed&&!auto&&cast.NoTargetAction){
+                        cast.Close();Prepare(cast);
+                        Inform("대상을 찾을 수 없습니다");
+                        return false;
+                    }
+                    CommitStart(cast);
+                }finally{starting=null;opening.Clear();}
                 if(!auto&&!cost.presentation.OnPull&&!cast.metrics.Ran(Op.CastMotion))wizard.PlaySuggested(cast,cost.presentation);
                 Publish(recipe,cast.eventId,cast.eventSlot,at,dir,charge,cast);
                 foreach(var item in initialEffects)Publish(recipe,cast.eventId,cast.eventSlot,item.at,item.direction,charge,cast,item);
@@ -214,10 +209,44 @@ namespace Boxsand.Magic
             if(wizard)wizard.EndMagic(owner);
             foreach(var b in active)if(b.script==owner){b.dead=true;b.script=null;}
         }
+        internal Func<Vector3,Vector3,Inscription,bool> tryBuild;
         LuaCast starting,pendingPull;
+        // Queries can return early from on_cast. Defer the cost and the visual prelude until
+        // the first real action. Never replay Lua or undo a launched projectile on a miss.
+        readonly List<AbilityCommand> opening=new(4);
+        bool committed,manualStart,invalidTarget;
+        void CommitStart(LuaCast cast){
+            if(committed)return;
+            var recipe=cast.recipe;
+            var cost=recipe.permit;
+            if(!wizard.Vitals.Spend(cost.stamina))throw new InvalidOperationException("기력 부족");
+            committed=true;
+            ready[recipe.key]=Time.time+cost.cooldown;
+            casts.Add(cast);if(recipe.mode=="toggle")toggle=recipe.key;
+            Record("시전   "+recipe.title);
+            CastSound?.Invoke(cast.origin);effects.Cast(cast.origin,recipe);Signal(Rune.OnCast);
+            cast.eventId=++noticeSerial;cast.eventSlot=EquippedSlot(recipe);
+            if(manualStart)pendingPull=cost.presentation.OnPull?cast:null;
+            foreach(var cue in opening)ApplyCommand(cast,cue);
+        }
         readonly List<AbilityCommand> initialEffects=new(12);
         void IAbilityWorld.Apply(LuaCast owner,in AbilityCommand c)
         {
+            if(owner==starting&&!committed){
+                if(invalidTarget)return;
+                if(c.op==Op.Possess&&!ControlTarget(owner,c.id)){invalidTarget=true;return;}
+                if(LuaCast.OpeningCue(c.op)){
+                    opening.Add(c);return;
+                }
+                // Terrain availability can only be decided at the live contact.
+                // Resolution is synchronous and must happen once, before payment.
+                if(c.op is Op.Spawn or Op.Build){
+                    ApplyCommand(owner,c);
+                    CommitStart(owner);
+                    return;
+                }
+                CommitStart(owner);
+            }
             ApplyCommand(owner,c);
             if(owner==pendingPull&&CastPresentation.PullContact(c)){
                 pendingPull=null;
@@ -258,11 +287,11 @@ namespace Boxsand.Magic
                     break;
                 case Op.State:wizard.SetFactor(owner,c.shape,c.power,c.duration);break;
                 case Op.Lift:case Op.Strike:
+                    if(c.op==Op.Strike)motes.Impact(transform,c.at,Vector3.up,c.aspect);
                     foreach(var t in TrainingTarget.All){
                         if(t.Defeated||Vector3.Distance(c.at,t.Point)>c.radius+.35f)continue;
                         if(c.op==Op.Strike)Strike(t,true,c.aspect,t.Point,t.Point-c.at);
                         else if(t.TryGetComponent<ILaunchReaction>(out var lift))lift.Launch(c.power);
-                        else if(t.TryGetComponent<EntityMotor>(out var goblin))goblin.MagicInfluence(c.at,c.power,0);
                     }
                     break;
                 case Op.Bolt:
@@ -271,8 +300,15 @@ namespace Boxsand.Magic
                     if(!b)throw new InvalidOperationException("투사체 한도");
                     b.script=owner;b.handle=c.id;
                     Sounds.Play(SoundEvent.Bolt,c.at,spec,b);break;
-                case Op.Build:case Op.Blast:case Op.Warp:case Op.Beam:case Op.Matter:case Op.Alter:
-                    var kind=c.op switch{Op.Build=>Rune.Build,Op.Blast=>Rune.Blast,Op.Warp=>Rune.Warp,
+                case Op.Build:
+                    var build=c.Spec(Rune.Build);
+                    if(tryBuild==null||!tryBuild(c.at,c.direction,build))
+                        throw new InvalidOperationException("설치할 수 없습니다. 지면과 빈 공간을 확인하세요");
+                    Sounds.Play(SoundEvent.Matter,c.at,build);
+                    effects.Pop(c.at,c.aspect,Mathf.Min(c.radius,1.1f),false);
+                    break;
+                case Op.Blast:case Op.Warp:case Op.Beam:case Op.Matter:case Op.Alter:
+                    var kind=c.op switch{Op.Blast=>Rune.Blast,Op.Warp=>Rune.Warp,
                         Op.Beam=>Rune.Beam,Op.Matter=>Rune.Matter,_=>Rune.Alter};
                     if(c.op==Op.Alter){
                         Contact?.Invoke(c.at,c.direction,c.Spec(kind));

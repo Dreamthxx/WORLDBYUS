@@ -15,11 +15,12 @@ public sealed class PrimitiveProbe:MonoBehaviour
     Keyboard keys;
     Mouse mouse;
     int frame,shots;
+    GameObject trunk;
     Vector3 start;
     Construct body;
     Boxsand.Environment.RangeGate gate;
     Vector3 origin;
-    bool pulled,lifted,expectPull,seenPull;
+    bool pulled,lifted,expectPull,seenPull,reviewArcher;
     Quaternion heading;
     RenderTexture eyeFrame;
     float viewDistance;
@@ -232,7 +233,7 @@ end",Aspect.Wind));start=body.transform.position;
             world.CastSound-=ReadRelease;
         }
         if(t==236){
-            Check(body.Alive&&Mathf.Abs(body.transform.position.y-start.y)<.16f,"mirror lands");
+            Check(body.Alive&&Mathf.Abs(body.transform.position.y-start.y)<.16f,"mirror lands "+(body.transform.position-start)+" caster "+motor.transform.position+" v="+body.dynamics.Travel+" ground="+body.dynamics.grounded);
             world.Clear();
             InputSystem.QueueStateEvent(keys,new KeyboardState(Key.V));
         }
@@ -293,6 +294,131 @@ end",Aspect.Wind));start=body.transform.position;
         }
         if(t==289){
             Check(shots==world.Launched,"no projectile after cancellation");
+            world.Clear();
+            motor.Relocate(new Vector3(-3,.06f,-4));
+            orbit.ResetView(9,90);
+        }
+        if(t==292){
+            var ride=AbilityExamples.Make("조작 검사","WASD","active",@"local h,held
+function design()
+ model(1)
+ hull(2.1,2.85,3.8,2.2)
+ block(0,'stone',0,1,0,1.8,2,3)
+end
+function on_cast()
+ local x,y,z=player()
+ h=spawn(x+3,y,z,'custom',200,10,'Neutral',0,1)
+ follow(0,h,0,2.83,0)
+ capture('move',1)
+end
+function on_tick(dt,t)
+ local x,y,z=basis('view',input('x'),0,input('z'))
+ velocity(h,x*4,0,z*4)
+ angular(h,input('x')*110)
+ local jump=input('jump')>0
+ if jump and not held and stat(h,'grounded')>0 then kick(h,0,10,0) end
+ held=jump
+end
+function on_signal() finish() end",Aspect.Neutral);
+            if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-reviewSkills")>=0){
+                var book=FindFirstObjectByType<SpellBook>();
+                foreach(var item in book.Saved)
+                    if(item.title=="코끼리 타기"&&item.lua.Contains("local elephant=nil"))ride=book.Playable(item).Clone();
+            }
+            AbilityTrial.Run(ride).Approve(ride);
+            motor.Vitals.Refill();
+            var from=motor.transform.position+Vector3.up;
+            Check(world.CastScript(ride,from,Vector3.right,from+Vector3.right*10,1)&&motor.Linked,"mounted facing east "+ride.title);
+            body=world.Placements[0];start=body.transform.position;
+            trunk=new GameObject("trunk obstacle");
+            trunk.transform.position=start+new Vector3(3.5f,1.6f,0);
+            trunk.AddComponent<BoxCollider>().size=new Vector3(.6f,3.2f,.6f);
+            Physics.SyncTransforms();
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W));
+        }
+        if(t==311){
+            var d=body.transform.position-start;
+            Check(d.x>.85f&&d.x<1.5f&&Mathf.Abs(d.z)<.1f&&body.dynamics.blocked,"W stops at trunk "+d);
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W,Key.D));
+        }
+        if(t==324){
+            var d=body.transform.position-start;
+            Check(d.z<-.65f&&d.x<1.6f,"W+D slides past blocked turn "+d+" v="+body.dynamics.velocity+" yaw="+body.transform.eulerAngles.y);
+            start=body.transform.position;
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.S));
+        }
+        if(t==338){
+            var d=body.transform.position-start;
+            Check(d.x<-.8f&&Mathf.Abs(d.z)<.45f,"S backs away from obstruction "+d);
+            start=body.transform.position;
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.A));
+        }
+        if(t==350){
+            Check(body.transform.position.z>start.z+.8f,"A follows camera left");
+            // A 0.6 m ledge should be walkable. The next 1.2 m step requires jumping.
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W));
+            body.transform.rotation=Quaternion.Euler(0,90,0);
+            start=body.transform.position;
+            trunk.transform.position=start+new Vector3(4.45f,.3f,0);
+            trunk.GetComponent<BoxCollider>().size=new Vector3(4,.6f,5);
+            Physics.SyncTransforms();
+        }
+        if(t==363){
+            var delta=body.transform.position-start;
+            Check(delta.x>1&&Mathf.Abs(delta.y-.6f)<.1f&&body.dynamics.grounded,"walk onto 60 cm ledge "+delta);
+            var step=new GameObject("high ledge");
+            step.transform.SetParent(trunk.transform);
+            step.transform.position=start+new Vector3(6,.9f,0);
+            step.AddComponent<BoxCollider>().size=new Vector3(3,1.8f,5);
+            Physics.SyncTransforms();
+        }
+        if(t==377){
+            Check(body.dynamics.blocked&&body.transform.position.y<start.y+.75f,"high step blocks regular walking");
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W,Key.Space));
+        }
+        if(t==387){
+            var delta=body.transform.position-start;
+            Check(delta.y>1.9f&&delta.x>3&&!body.dynamics.grounded,"mounted jump over ledge "+delta);
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Space));
+        }
+        if(t==408){
+            var delta=body.transform.position-start;
+            Check(body.dynamics.grounded&&Mathf.Abs(delta.y-1.8f)<.1f,"land on higher ledge without repeated jump "+delta);
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.F));
+        }
+        if(t==414){
+            Check(!motor.Linked&&!motor.MoveCaptured,"dismount restores control");
+            Destroy(trunk);world.Clear();
+            motor.Relocate(new Vector3(0,.06f,-7));
+            InputSystem.QueueStateEvent(keys,new KeyboardState());
+            gate.ToggleDuel();
+        }
+        if(t==421){
+            var shot=AbilityExamples.Make("independent body","test","active",@"local h
+function on_cast() h=spawn(0,0,-4,'decoy',80,10,'Neutral',1) end
+function on_tick() velocity(h,0,0,0) end",Aspect.Neutral);
+            if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-reviewSkills")>=0)
+                foreach(var item in FindFirstObjectByType<SpellBook>().Saved)
+                    if(item.title=="추격 궁수"&&item.lua.Contains("function release_arrow()"))shot=FindFirstObjectByType<SpellBook>().Playable(item).Clone();
+            shots=world.Launched;
+            reviewArcher=shot.lua.Contains("function release_arrow()");
+            Run(shot);
+        }
+        if(t==455){
+            origin=motor.transform.position;start=body.transform.position;
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Space));
+        }
+        if(t==467){
+            Check(motor.transform.position.y>origin.y+.4f&&body.Alive&&Mathf.Abs(body.transform.position.y-start.y)<.1f,
+                "independent body stays grounded "+(body.transform.position-start)+" caster "+(motor.transform.position-origin));
+            InputSystem.QueueStateEvent(keys,new KeyboardState());
+        }
+        if(t==515){
+            if(reviewArcher){
+                int hits=gate.Opponent.GetComponent<TrainingTarget>().Hits;
+                Check(world.Launched>shots&&hits>0,"archer live shots "+(world.Launched-shots)+" hits "+hits);
+            }
+            world.Clear();gate.ToggleDuel();
             InputSystem.RemoveDevice(keys);InputSystem.RemoveDevice(mouse);
             if(errors==0)Debug.Log("ABILITY_CHECK primitives passed");
             UnityEditor.EditorApplication.Exit(errors==0?0:1);

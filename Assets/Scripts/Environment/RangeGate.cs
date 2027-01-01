@@ -182,11 +182,28 @@ namespace Boxsand.Environment
         }
         void HearCast(Vector3 at)=>Signal(at,13);
         void HearDash()=>Signal(caster.Motor.transform.position,9*caster.Motor.Factor("noise"));
+        bool TryBuild(Vector3 at,Vector3 forward,Inscription node){
+            if(Exploring)return expedition.matter.TryBuild(at,forward,node);
+            if(!Inside){Report("관문 너머 02 구역에서 사용할 수 있습니다");return false;}
+            if(nextReaction!=Time.frameCount){nextReaction=Time.frameCount;allowance=10;}
+            if(allowance<=0)return false;
+            allowance-=3;
+            if(node.origin==Origin.Player){
+                var dir=Vector3.ProjectOnPlane(forward,Vector3.up).normalized;
+                at=caster.Motor.transform.position+dir*(node.radius+1.2f);
+            }
+            Vector3 point=terrain.GroundPoint(at,forward);
+            bool placed=terrain.Construct(node,point,forward,caster.Motor.transform.position);
+            if(placed)terrain.Sound.HitAt(Reaction.Raise,point,.9f);
+            Report(placed?"구조물 생성":"빈 지면을 조준하세요");
+            return placed;
+        }
         void OnContact(Vector3 at,Vector3 forward,Inscription node)
         {
             if(node.aspect==Aspect.Fire)Signal(at,4+(node.rune==Rune.Blast?node.Radius:0),true);
+            if(node.rune==Rune.Build){TryBuild(at,forward,node);return;}
             if(Exploring){expedition.matter.Contact(at,forward,node);return;}
-            bool create=node.rune is Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter;
+            bool create=node.rune is Rune.Flood or Rune.Matter or Rune.Alter;
             if(!Inside)
             {
                 if(create)Report("관문 너머 02 구역에서 사용할 수 있습니다");
@@ -214,11 +231,6 @@ namespace Boxsand.Environment
             if(create || node.aspect==Aspect.Water)
             {
                 allowance-=3;
-                if(node.rune==Rune.Build && node.origin==Origin.Player)
-                {
-                    var dir=Vector3.ProjectOnPlane(forward,Vector3.up).normalized;
-                    at=caster.Motor.transform.position+dir*(node.radius+1.2f);
-                }
                 if(!create)
                 {
                     pools.SplashAt(at,forward,r);
@@ -228,13 +240,6 @@ namespace Boxsand.Environment
                 {
                     if(!pools.WaterOrb(at,forward,node.FloodLitres))Report("물구슬을 만들 공간이 부족합니다");
                     return;
-                }
-                if(node.rune==Rune.Build)
-                {
-                    Vector3 point=terrain.GroundPoint(at,forward);
-                    bool placed=terrain.Construct(node,point,forward,caster.Motor.transform.position);
-                    if(placed)terrain.Sound.HitAt(Reaction.Raise,point,.9f);
-                    Report(placed?"구조물 생성":"빈 지면을 조준하세요");
                 }
                 return;
             }
@@ -279,7 +284,7 @@ namespace Boxsand.Environment
         {
             world.sampleAt=at=>Exploring?expedition.matter.SampleAt(at):Inside?terrain.Surface.SampleAt(at):null;
             world.Sense=Sense;
-            world.Contact+=OnContact;
+            world.Contact+=OnContact;world.tryBuild=TryBuild;
             world.CastSound+=HearCast;
             if(practice!=null)caster.Motor.Dashed+=HearDash;
             world.Exploded+=OnExplosion;
@@ -289,7 +294,7 @@ namespace Boxsand.Environment
         {
             Dismiss();
             world.sampleAt=null;world.Sense=null;
-            world.Contact-=OnContact;
+            world.Contact-=OnContact;world.tryBuild=null;
             world.CastSound-=HearCast;
             if(caster.Motor)caster.Motor.Dashed-=HearDash;
             world.Exploded-=OnExplosion;

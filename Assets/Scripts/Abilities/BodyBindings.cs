@@ -37,6 +37,7 @@ namespace Boxsand.Magic
                 _=>0
             };
         }
+        Quaternion IAbilityWorld.ViewYaw=>Quaternion.Euler(0,controller.MoveYaw,0);
         Quaternion IAbilityWorld.Rotation(LuaCast owner,int id){
             if(id==0)return wizard.transform.rotation;
             if(id<0&&Actor(owner,id) is TrainingTarget actor)return actor.transform.rotation;
@@ -121,7 +122,6 @@ namespace Boxsand.Magic
             if(movementOwner==owner){movementOwner=null;if(wizard)wizard.MoveCaptured=false;}
             foreach(var p in placements)if(p&&p.serial==owner.serialId){
                 p.dynamics.velocity=Vector3.zero;p.dynamics.yawRate=0;p.dynamics.forces=default;p.dynamics.remaining=0;
-                p.dynamics.mirror=false;
             }
             foreach(var t in owner.actors)if(t&&t.TryGetComponent<EntityMotor>(out var g)&&g.MotionOwner==owner){
                 g.ReleaseDrive(owner);
@@ -152,7 +152,6 @@ namespace Boxsand.Magic
                     else p.hp=Mathf.Min(p.maxHp,p.hp+c.power);
                 }else{
                     p.dynamics.Set(c);
-                    if(c.op==Op.Velocity)p.dynamics.mirror=p.form=="decoy";
                 }
             }else if(Owned(owner,c.id) is SpellBody b){
                 if(c.op==Op.Rate){b.rate=c.power;b.rateLeft=c.duration;}
@@ -186,14 +185,37 @@ namespace Boxsand.Magic
             y=at.y+rise-closest;
             return !float.IsInfinity(closest);
         }
+        // A rectangular hull can clear a translation but not a simultaneous turn.
+        // Fit each candidate to the support surface before testing its full volume.
+        bool FitStep(Construct p,Vector3 pos,Vector3 delta,Quaternion rot,bool walk,out Vector3 next,out bool landed){
+            next=pos+delta;
+            float stepHeight=Mathf.Clamp(p.box.size.y*.32f,.36f,.88f);
+            float drop=walk?stepHeight:Mathf.Max(.01f,-delta.y);
+            var flat=new Vector3(next.x,pos.y,next.z);
+            float y=0;
+            landed=delta.y<=0&&Floor(p,flat,rot,walk?stepHeight:.025f,drop,out y)&&(walk||y>=next.y);
+            if(landed)next.y=y;
+            return Free(p,next,rot);
+        }
+        bool SlideStep(Construct p,Vector3 pos,Vector3 delta,Quaternion rot,bool walk,out Vector3 next,out bool landed){
+            // Try the larger component first. Never invent sideways travel on a
+            // head-on collision, and never step through a gap narrower than the hull.
+            var first=delta;var second=delta;
+            if(Mathf.Abs(delta.x)>Mathf.Abs(delta.z)){first.z=0;second.x=0;}
+            else{first.x=0;second.z=0;}
+            if(delta.x!=0&&delta.z!=0&&
+               (FitStep(p,pos,first,rot,walk,out next,out landed)||FitStep(p,pos,second,rot,walk,out next,out landed)))return true;
+            next=pos;landed=walk;return false;
+        }
         void Integrate(Construct p,float dt){
             ref var m=ref p.dynamics;
             dt=m.Tick(dt);
             if(dt<=0||!m.mobile&&m.velocity.sqrMagnitude<.000001f&&m.yawRate==0)return;
             var t=p.transform;var pos=t.position;var rot=t.rotation;
             var velocity=m.velocity;
-            velocity.y=m.VerticalSpeed(dt,wizard.Grounded,wizard.Travel.y);
-            int steps=Mathf.Max(1,Mathf.CeilToInt((velocity.magnitude+.05f*Mathf.Abs(m.yawRate))*dt/.14f));
+            velocity.y=m.VerticalSpeed(dt);
+            float reach=.5f*new Vector2(p.box.size.x,p.box.size.z).magnitude;
+            int steps=Mathf.Max(1,Mathf.CeilToInt((velocity.magnitude+reach*Mathf.Deg2Rad*Mathf.Abs(m.yawRate))*dt/.14f));
             float step=dt/steps;
             var turn=Quaternion.Euler(0,m.yawRate*step,0);
             m.blocked=false;
@@ -202,23 +224,24 @@ namespace Boxsand.Magic
                 if(!m.free){
                     var facing=rot*turn;
                     bool walk=m.grounded&&velocity.y<=0;
-                    float rise=walk?.36f:.025f;
-                    float drop=walk?.28f:Mathf.Max(.01f,pos.y-next.y);
-                    var flat=new Vector3(next.x,pos.y,next.z);
-                    bool land=Floor(p,flat,facing,rise,drop,out float floor)&&
-                        (walk||floor>=next.y&&velocity.y<=0);
-                    if(land)next.y=floor;
-                    if(!Free(p,next,facing)){
-                        // A wall must not cancel an otherwise clear jump or fall.
+                    var delta=velocity*step;
+                    if(!FitStep(p,pos,delta,facing,walk,out next,out bool land)){
                         m.blocked=true;
-                        next=pos+Vector3.up*(velocity.y*step);
-                        land=velocity.y<=0&&Floor(p,pos,rot,.04f,drop,out floor)&&floor>=next.y;
-                        if(land)next.y=floor;
-                        if(!Free(p,next,rot))break;
-                        facing=rot;
+                        bool turning=m.yawRate!=0;
+                        if(turning&&FitStep(p,pos,delta,rot,walk,out next,out land))facing=rot;
+                        else if(!SlideStep(p,pos,delta,facing,walk,out next,out land)){
+                            if(turning&&SlideStep(p,pos,delta,rot,walk,out next,out land))facing=rot;
+                            else if(!FitStep(p,pos,Vector3.up*delta.y,facing,walk,out next,out land)){
+                                if(!turning||!FitStep(p,pos,Vector3.up*delta.y,rot,walk,out next,out land)){
+                                    if(delta.y>0)m.fallSpeed=0;
+                                    break;
+                                }
+                                facing=rot;
+                            }
+                        }
                     }
                     m.grounded=land;
-                    if(land)m.fallSpeed=0;
+                    if(land){m.fallSpeed=0;velocity.y=0;}
                     pos=next;rot=facing;
                     continue;
                 }

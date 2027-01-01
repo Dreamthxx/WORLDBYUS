@@ -78,7 +78,7 @@ namespace Boxsand.Magic
             internal readonly float[] angles=new float[Blueprint.MaxJoints+1];
             struct Slide{
                 internal Vector3 start,end,rest;
-                internal float age,duration,from,to,elapsed,turnTime;
+                internal float age,duration,from,to,elapsed,turnTime,cycles,phase;
             }
             readonly Slide[] slides=new Slide[Blueprint.MaxJoints+1];
             internal void Rest(int index,Vector3 position){
@@ -110,9 +110,9 @@ namespace Boxsand.Magic
             }
             internal float age,duration;
             internal Vector3 offset;
-            internal void TurnTo(int index,float angle,float seconds){
+            internal void TurnTo(int index,float angle,float seconds,float cycles=0,float phase=0){
                 ref var s=ref slides[index];
-                s.from=angles[index];s.to=angle;s.elapsed=0;s.turnTime=seconds;
+                s.from=angles[index];s.to=angle;s.elapsed=0;s.turnTime=seconds;s.cycles=cycles;s.phase=phase*Mathf.Deg2Rad;
                 if(seconds<=0)Pose(index,angle);
             }
             internal void Pose(int index,float angle){
@@ -134,7 +134,9 @@ namespace Boxsand.Magic
                     }
                     if(s.elapsed<s.turnTime){
                         s.elapsed+=dt;
-                        Pose(i,Mathf.SmoothStep(s.from,s.to,s.elapsed/s.turnTime));
+                        float t01=Mathf.Clamp01(s.elapsed/s.turnTime);
+                        float wave=.5f-.5f*Mathf.Cos(s.phase+t01*s.cycles*2*Mathf.PI);
+                        Pose(i,s.cycles>0?Mathf.Lerp(s.from,s.to,wave):Mathf.SmoothStep(s.from,s.to,t01));
                     }
                     if(joint.frequency==0){
                         if(plan.roleParts!=null)Pose(i,angles[i]);
@@ -241,7 +243,7 @@ namespace Boxsand.Magic
             if(c.op==Op.Motion){r.Animate(c);return true;}
             if(c.op==Op.Bone){r.Bend(c);return true;}
             if(c.op==Op.Offset){r.SlideTo(c.count,c.direction,c.duration);return true;}
-            if(c.op==Op.Pose){r.TurnTo(c.count,c.power,c.duration);return true;}
+            if(c.op==Op.Pose){r.TurnTo(c.count,c.power,c.duration,c.speed,c.spin);return true;}
             if(c.op==Op.Shade){r.Tint(c.direction);return true;}
             if(r.placed)return false;
             switch(c.op){

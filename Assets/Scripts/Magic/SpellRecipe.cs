@@ -15,7 +15,7 @@ namespace Boxsand.Magic
     public enum Pattern { Pool, Stream, Rain, Sphere }
     public enum Process { Heat, Cool, Charge, Push, Pull, Invert, Convert, Absorb, Release, Thicken, Ignite, Shock, Thin, Flammable, Fireproof, Halt, Accelerate, Reflect, Launch, Gravity }
     public enum Condition { Touch, Destroy, Fire, Cold, Shock, Absorb, Hot, Freeze }
-    public enum Aspect { Arcane, Fire, Frost, Storm, Void, Sun, Wind, Water }
+    public enum Aspect { Arcane, Fire, Frost, Storm, Void, Sun, Wind, Water, Neutral }
     public enum Structure { StoneWall, TimberWall, Platform, Pillar }
     public enum PathMode { Straight, Seek, Orbit, Ricochet, Pierce, Accelerate, Falling }
     public enum Origin { Here, Aim, Player, Above }
@@ -123,7 +123,7 @@ namespace Boxsand.Magic
                     (uint)n.medium>(uint)Medium.Wood || (uint)n.product>(uint)Medium.Wood ||
                     (uint)n.pattern>(uint)Pattern.Sphere || (uint)n.process>(uint)Process.Gravity ||
                     (uint)n.condition>(uint)Condition.Freeze || n.degrees < -100 || n.degrees>1600 ||
-                    (uint)n.aspect > (uint)Aspect.Water || (uint)n.structure > (uint)Structure.Pillar ||
+                    (uint)n.aspect > (uint)Aspect.Neutral || (uint)n.structure > (uint)Structure.Pillar ||
                     n.thermalOffset < -55 || n.thermalOffset > 25 || !float.IsFinite(n.height) || n.height<0 || n.height>4 ||
                      (uint)n.motion > (uint)PathMode.Falling ||
                     (uint)n.origin > (uint)Origin.Above || !float.IsFinite(n.angle + n.radius + n.speed + n.strength + n.time)

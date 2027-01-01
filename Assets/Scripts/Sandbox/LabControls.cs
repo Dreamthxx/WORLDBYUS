@@ -136,6 +136,7 @@ namespace Boxsand
             caster.Motor.Effects=world.Effects;
             caster.Motor.Dashed += OnDash;
             caster.Motor.Struck += OnHurt;
+            caster.Motor.Scorched += OnBurn;
         }
 
         void OnDash() => world.Effects.Dash(caster.Motor.transform.position + Vector3.up*.25f);
@@ -144,6 +145,10 @@ namespace Boxsand
         {
             orbit.Impact(direct ? 1 : .42f);
             if(direct)HitStop(.034f);
+        }
+        void OnBurn(){
+            workshop.Ink.Burn();
+            world.Effects.Scorch();
         }
         void OnHurt(Vector3 point,Vector3 stroke,float power,Vector3 source)
         {
@@ -166,6 +171,7 @@ namespace Boxsand
             if (caster && caster.Motor){
                 caster.Motor.Dashed -= OnDash;
                 caster.Motor.Struck -= OnHurt;
+                caster.Motor.Scorched -= OnBurn;
             }
         }
 

@@ -202,6 +202,7 @@ namespace Boxsand.Magic
             else if(!target && hit.GetComponentInParent<Boxsand.Environment.VoxelTerrain>() is { } terrain)
                 surface=terrain.ImpactLayer(at,contact.normal);
             Sounds.Play(kind,at,node,body,surface:surface);
+            motes.Impact(transform,at,contact.normal,color);
             Contact?.Invoke(at,forward,node);
             if (target) Strike(target, true, color,at,forward);
             else effects.Pop(at, color, .65f,false);

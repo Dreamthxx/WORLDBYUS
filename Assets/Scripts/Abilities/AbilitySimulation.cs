@@ -6,12 +6,13 @@ namespace Boxsand.Magic
     internal sealed partial class AbilityTrial
     {
         readonly Vector3[] drift=new Vector3[6];
-        readonly float[] hurt=new float[6];
+        readonly float[] hurt=new float[6],rise=new float[6],floor=new float[6];
         readonly int[] order=new int[6];
         readonly System.Collections.Generic.Dictionary<(int,string),(float value,float end)> effects=new();
         Vector3 travel;
         float Factor(int index,string name)=>effects.TryGetValue((index,name),out var e)&&clock<e.end?e.value:1;
         public int Target(LuaCast cast,Vector3 at,float range,int nth,bool mobile=false){
+            queriedEnemy=true;
             int count=0;
             for(int i=0;i<targets;i++){
                 float d=(enemies[i]-at).sqrMagnitude;
@@ -26,12 +27,12 @@ namespace Boxsand.Magic
             if(id==0)return velocity?travel:Player;
             if(id<0){
                 if(-id>targets)return null;
-                return velocity?drift[-id-1]:enemies[-id-1];
+                return velocity?drift[-id-1]+Vector3.up*rise[-id-1]+Vector3.right*strafeSpeed:enemies[-id-1];
             }
             if(bodies[id].left<=0)return null;
-            return velocity?(bodies[id].spec.op==Op.Spawn?bodies[id].motion.velocity:bodies[id].v):bodies[id].spec.at;
+            return velocity?(bodies[id].spec.op==Op.Spawn?bodies[id].motion.Travel:bodies[id].v):bodies[id].spec.at;
         }
-        public bool CanLift(LuaCast cast,int target)=>false;
+        public bool CanLift(LuaCast cast,int target)=>target<0&&-target<=targets;
         public float Measure(LuaCast cast,int id,string key){
             if(id==0)return key switch{
                 "hp"=>Health,"alive"=>1,"stamina"=>stamina,"flight"=>2,
@@ -39,22 +40,43 @@ namespace Boxsand.Magic
                 "ice"=>scenario==7?1:0,"shock"=>scenario==5?1:0,_=>0};
             if(id>0)return key=="hp"?Durability(cast,id):key=="alive"?(bodies[id].left>0?1:0):bodies[id].motion.Read(key);
             if(-id>targets)return 0;
-            return key switch{"hp"=>Mathf.Max(0,100-hurt[-id-1]),"alive"=>1,"grounded"=>enemies[-id-1].y<=1.001f?1:0,
+            return key switch{"hp"=>Mathf.Max(0,100-hurt[-id-1]),"alive"=>1,"grounded"=>enemies[-id-1].y<=floor[-id-1]+.001f?1:0,
                 "sees"=>State("visibility")*Factor(-id-1,"sight")>0?1:0,_=>0};
         }
-        public bool Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal,out int target,out string kind){
-            target=0;kind="world";
+        public bool Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,float radius,out Vector3 hit,out Vector3 normal,out int target,out string kind){
+            sawRay=true;target=0;kind="world";
             normal=Vector3.up;hit=default;bool found=false;
-            if(dir.y<-.0001f&&at.y>=0&&-at.y/dir.y<=range){range=-at.y/dir.y;hit=at+dir*range;found=true;}
+            if(dir.y<-.0001f&&at.y>=radius&&(radius-at.y)/dir.y<=range){range=(radius-at.y)/dir.y;hit=at+dir*range-normal*radius;found=true;}
             for(int i=0;i<targets;i++){
                 var d=enemies[i]-at;float front=Vector3.Dot(d,dir);
-                float det=.25f-(d.sqrMagnitude-front*front);if(det<0)continue;
+                float det=(.5f+radius)*(.5f+radius)-(d.sqrMagnitude-front*front);if(det<0)continue;
                 float t=front-Mathf.Sqrt(det);if(t<0||t>range)continue;
-                target=-i-1;kind="actor";range=t;hit=at+dir*t;normal=(hit-enemies[i]).normalized;found=true;
+                target=-i-1;kind="actor";range=t;hit=at+dir*t;normal=(hit-enemies[i]).normalized;hit-=normal*radius;found=true;
             }
+            // Solid fixtures stand upright at the reticle, sharing
+            // the same cells as sample(), sense(), blast() and alter().
+            for(int i=GroundCells;i<cellCount;i++){
+                ref var cell=ref cells[i];
+                if(cell.gone)continue;
+                var box=new Bounds(cell.at,Vector3.one*(1+radius*2));
+                if(!box.IntersectRay(new Ray(at,dir),out float t)||t<0||t>range)continue;
+                var p=at+dir*t;
+                var delta=p-cell.at;
+                float x=Mathf.Abs(delta.x),y=Mathf.Abs(delta.y),z=Mathf.Abs(delta.z);
+                normal=x>y&&x>z?Vector3.right*Mathf.Sign(delta.x):y>z?Vector3.up*Mathf.Sign(delta.y):Vector3.forward*Mathf.Sign(delta.z);
+                target=0;kind="world";range=t;hit=p-normal*radius;found=true;
+            }
+            if(found&&kind=="world"&&scenario==9&&fixture.medium==Medium.Water)kind="water";
+            if(found){sawActor|=target<0;sawSurface|=target==0;}
             return found;
         }
         public MatterSample? Sample(Vector3 at){
+            readMaterial=true;
+            for(int i=GroundCells;i<cellCount;i++){
+                ref var cell=ref cells[i];
+                if(!cell.gone&&new Bounds(cell.at,Vector3.one*1.001f).Contains(at))
+                    return new MatterSample(cell.kind,cell.temperature,cell.v,cell.chargedUntil>clock,cell.hot);
+            }
             int x=Mathf.RoundToInt(at.x)+5,y=Mathf.RoundToInt(at.y)+1,z=Mathf.RoundToInt(at.z)+5;
             if(x<0||x>=GridWidth||z<0||z>=GridDepth||y<0||y>1)return null;
             var s=cells[x+GridWidth*z+Slice*y];
@@ -68,8 +90,15 @@ namespace Boxsand.Magic
             if(Player.y<0){var foot=Player;foot.y=0;Player=foot;travel.y=Mathf.Max(0,travel.y);}
             for(int i=0;i<targets;i++){
                 float t=dt*Factor(i,"time");
-                Displace(i,drift[i]*t);
-                if(enemies[i].y<1){enemies[i].y=1;drift[i].y=0;}
+                var step=drift[i]*t;
+                if(rise[i]!=0||enemies[i].y>floor[i]&&drift[i].y==0){
+                    step.y+=(rise[i]-9*t)*t;
+                    rise[i]-=18*t;
+                }
+                Displace(i,step);
+                if(enemies[i].y<=floor[i])rise[i]=0;
+                r.liftHeight=Mathf.Max(r.liftHeight,enemies[i].y-floor[i]);
+                if(enemies[i].y<floor[i]){enemies[i].y=floor[i];drift[i].y=0;}
                 drift[i]=Vector3.MoveTowards(drift[i],Vector3.zero,16*t*Factor(i,"grip"));
             }
         }
@@ -91,7 +120,9 @@ namespace Boxsand.Magic
             if(id==0){
                 travel=Vector3.ClampMagnitude(travel+delta,20);r.distance+=delta.sqrMagnitude/40;
             }else if(id<0&&-id<=targets){
-                int i=-id-1;delta.y=0;
+                int i=-id-1;
+                rise[i]=Mathf.Clamp(rise[i]+delta.y*Factor(i,"impact"),-18,18);
+                r.control+=Mathf.Abs(delta.y)*.25f;delta.y=0;
                 drift[i]=Vector3.ClampMagnitude(drift[i]+delta*Factor(i,"impact"),16);r.control+=delta.magnitude*.25f;
             }else if(id>0&&bodies[id].spec.op==Op.Bolt){
                 ref var b=ref bodies[id];b.v=Vector3.ClampMagnitude(b.v+delta/(b.settings.power>0?b.settings.power:1),65);

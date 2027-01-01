@@ -17,9 +17,12 @@ namespace Boxsand.Magic
             kind=collider.gameObject.layer==4?"water":"world";
             return 0;
         }
-        bool IAbilityWorld.Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal,out int target,out string kind){
+        bool IAbilityWorld.Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,float radius,out Vector3 hit,out Vector3 normal,out int target,out string kind){
             target=0;kind=null;
-            if(Physics.Raycast(at,dir,out var impact,range,SpellMask,QueryTriggerInteraction.Ignore)){
+            RaycastHit impact;
+            bool found=radius>0?Physics.SphereCast(at,radius,dir,out impact,range,SpellMask,QueryTriggerInteraction.Ignore):
+                Physics.Raycast(at,dir,out impact,range,SpellMask,QueryTriggerInteraction.Ignore);
+            if(found){
                 target=Identify(cast,impact.collider,out kind);hit=impact.point;normal=impact.normal;return true;
             }
             hit=normal=Vector3.zero;return false;
@@ -29,7 +32,7 @@ namespace Boxsand.Magic
         int IAbilityWorld.Target(LuaCast cast,Vector3 at,float range,int nth,bool mobile){
             int count=0;
             foreach(var candidate in TrainingTarget.All){
-                if(!candidate||candidate.Defeated||mobile&&!candidate.TryGetComponent<EntityMotor>(out _))continue;
+                if(!candidate||candidate.Defeated||mobile&&(!candidate.Mobile||!candidate.TryGetComponent<EntityMotor>(out var actor)||!actor.isActiveAndEnabled||actor.Vitals.Defeated))continue;
                 float d=(candidate.Point-at).sqrMagnitude;
                 if(d>range*range||(candidate.Point-player.position).sqrMagnitude>3600)continue;
                 int k=count;
@@ -50,7 +53,7 @@ namespace Boxsand.Magic
             if(id==0)return velocity?wizard.Travel:player.position;
             if(id>0){
                 if(!velocity)return ((IAbilityWorld)this).Position(cast,id);
-                if(OwnedPlacement(cast,id) is Construct p)return p.dynamics.velocity;
+                if(OwnedPlacement(cast,id) is Construct p)return p.dynamics.Travel;
                 var b=Owned(cast,id);if(b)return b.direction*b.speed;
                 return ((IAbilityWorld)this).Position(cast,id).HasValue?Vector3.zero:null;
             }
@@ -86,7 +89,11 @@ namespace Boxsand.Magic
             if(c.op==Op.Field){
                 if((c.count&1)!=0)wizard.Push(FieldMath.Delta(c,player.position,wizard.Travel));
                 if((c.count&2)!=0)foreach(var t in TrainingTarget.All){
-                    if(!t.Defeated&&t.TryGetComponent<EntityMotor>(out var g))g.Push(FieldMath.Delta(c,t.Point,g.Travel));
+                    if(!t.Defeated&&t.TryGetComponent<EntityMotor>(out var g)){
+                        var delta=FieldMath.Delta(c,t.Point,g.Travel);
+                        g.Push(delta);
+                        if(g is ILaunchReaction reaction)reaction.Launch(delta.y);
+                    }
                 }
                 if((c.count&4)!=0)foreach(var b in active){
                     if(!b.dead&&!b.Field&&(b.Position-c.at).sqrMagnitude<c.radius*c.radius)
@@ -108,7 +115,10 @@ namespace Boxsand.Magic
             if(c.id>0){var b=Owned(cast,c.id);if(b)Propel(b,c.direction);return;}
             var actor=Actor(cast,c.id);
             if(!actor||!actor.TryGetComponent<EntityMotor>(out var goblin))return;
-            if(c.op==Op.Kick)goblin.Push(c.direction);
+            if(c.op==Op.Kick){
+                goblin.Push(c.direction);
+                if(goblin is ILaunchReaction lift)lift.Launch(c.direction.y);
+            }
             else goblin.SetFactor(cast,c.shape,c.power,c.duration);
         }
         static void EndConditions(LuaCast cast){

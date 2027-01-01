@@ -95,6 +95,7 @@ namespace Boxsand.Magic
                     RuneAttack(recipe,n,f,Op.Blast);
                     Sounds.Play(SoundEvent.Blast,f.at,n);
                     effects.Explosion(f.at, n.aspect, n.Radius);
+                    motes.Impact(transform,f.at,Vector3.up,n.aspect);
                     Contact?.Invoke(f.at,f.forward,n);
                     ImpactPlacements(f.at,n.Radius);
                     Exploded?.Invoke(f.at,n.Radius,n.aspect);

@@ -6,20 +6,43 @@ namespace Boxsand.Magic
     internal sealed class AbilityParticles
     {
         const int Limit=256;
+        internal const string Forms="shard flake streak ember chip leaf drop spark needle petal cinder prism";
+        internal const string Paths="cone ring vortex flame inward helix burst fan wave fountain";
+        static readonly Dictionary<string,(string form,string path)> styles=BuildStyles();
+        static Dictionary<string,(string,string)> BuildStyles(){
+            var table=new Dictionary<string,(string,string)>();
+            foreach(var form in Forms.Split(' '))
+                foreach(var path in Paths.Split(' '))table.Add(form+":"+path,(form,path));
+            foreach(var legacy in new[]{"flame","ring","vortex","shard","flake","streak"})
+                table.Add(legacy,(legacy,legacy));
+            return table;
+        }
+        internal static bool Supports(string style)=>style!=null&&styles.ContainsKey(style);
         struct Particle
         {
             internal Vector3 start,axis,radial,side;
             internal float age,life,speed,size,gravity,swirl,angle,spread;
             internal Color first,last;
-            internal string kind;
+            internal string kind,path;
             internal Vector3 Point(float time){
                 float t=time*swirl;
                 var d=radial*Mathf.Cos(t)+side*Mathf.Sin(t);
                 float r=speed*time;
-                if(kind=="flame")return start+d*(r*.31f*(1-time/life))+axis*r+Vector3.up*(gravity*time*time*.5f);
-                if(kind=="vortex")return start+d*(.12f+r*.55f)+axis*(r*.78f)+Vector3.up*(gravity*time*time*.5f);
-                if(kind=="ring")return start+d*r+axis*(spread*r*.06f)+Vector3.up*(gravity*time*time*.5f);
-                return start+(axis*Mathf.Cos(spread)+d*Mathf.Sin(spread))*r+Vector3.up*(gravity*time*time*.5f);
+                float f=time/life;
+                var origin=start+Vector3.up*(gravity*time*time*.5f);
+                return path switch{
+                    "flame"=>origin+d*(r*.31f*(1-f))+axis*r,
+                    "vortex"=>origin+d*(.12f+r*.55f)+axis*(r*.78f),
+                    "ring"=>origin+d*r+axis*(spread*r*.06f),
+                    "inward"=>origin+d*(speed*life*(1-f)*(1-f))+axis*(r*.12f),
+                    "helix"=>origin+d*(speed*life*.18f)+axis*r,
+                    "burst"=>origin+(axis*Mathf.Cos(angle)+d*Mathf.Sin(angle))*r*(2-f),
+                    "fan"=>origin+(axis*Mathf.Cos(spread)+
+                        (radial*Mathf.Cos(angle)-side*Mathf.Sin(angle))*Mathf.Sign(Mathf.Sin(angle))*Mathf.Sin(spread))*r,
+                    "wave"=>origin+d*r+axis*(.15f*speed*life*Mathf.Sin(f*6.283185f)),
+                    "fountain"=>origin+d*(r*.5f)+axis*(r*(1-f)*1.7f),
+                    _=>origin+(axis*Mathf.Cos(spread)+d*Mathf.Sin(spread))*r
+                };
             }
         }
         struct Arc
@@ -79,6 +102,34 @@ namespace Boxsand.Magic
             paint=new Material(Resources.Load<Shader>("EntityCel"));paint.SetFloat("_Palette",1);
             renderer.sharedMaterial=paint;
         }
+        internal void Impact(Transform root,Vector3 at,Vector3 normal,Aspect aspect){
+            if(Count>=Limit)return;
+            var tint=SpellVisual.Tint(aspect);
+            string style=aspect switch{
+                Aspect.Fire=>"ember:fountain",Aspect.Frost=>"prism:cone",Aspect.Void=>"cinder:inward",
+                Aspect.Storm=>"needle:burst",Aspect.Wind=>"leaf:helix",Aspect.Water=>"drop:fountain",
+                Aspect.Sun=>"spark:ring",Aspect.Neutral=>"chip:cone",_=>"petal:wave"
+            };
+            // Separate the direction of the impact from the slower falling debris.
+            // Reserve capacity for scripted emit() calls in multi-hit situations.
+            if(Count<Limit/2){
+                string remnant=aspect switch{
+                    Aspect.Fire=>"cinder:flame",Aspect.Frost=>"flake:fountain",Aspect.Void=>"spark:vortex",
+                    Aspect.Storm=>"spark:cone",Aspect.Wind=>"petal:wave",Aspect.Water=>"flake:wave",
+                    Aspect.Sun=>"ember:helix",Aspect.Neutral=>"shard:fountain",_=>"prism:inward"
+                };
+                Burst(root,new AbilityCommand{op=Op.Emit,at=at,direction=Vector3.up,shape=remnant,count=9,
+                    radius=aspect==Aspect.Storm?.055f:.035f,duration=.68f,speed=aspect==Aspect.Storm?4.8f:1.85f,
+                    power=74,spin=aspect is Aspect.Wind or Aspect.Sun?420:96,
+                    size=Vector3.down*(aspect is Aspect.Fire or Aspect.Wind?0:4),
+                    startColor=Color.Lerp(tint,Color.white,.65f).linear,endColor=tint.linear*.74f});
+            }
+            Burst(root,new AbilityCommand{op=Op.Emit,at=at,direction=normal,shape=style,count=12,
+                radius=aspect==Aspect.Storm?.07f:.056f,duration=.46f,speed=4.3f,power=68,spin=aspect==Aspect.Wind?620:85,
+                size=Vector3.down*(aspect==Aspect.Void?0:3),
+                startColor=Color.Lerp(tint,aspect==Aspect.Fire?new Color(1,.82f,.47f):Color.white,.38f).linear,
+                endColor=tint.linear*.57f});
+        }
         internal void Burst(Transform root,in AbilityCommand c){
             if(!mesh)Create(root);
             var axis=c.direction;
@@ -88,15 +139,18 @@ namespace Boxsand.Magic
                 if(arcCount<arcs.Length)arcs[arcCount++]=new Arc{c=c,u=u,v=v};
                 return;
             }
+            if(!styles.TryGetValue(c.shape,out var style))return;
             for(int i=0;i<c.count&&Count<Limit;i++){
                 float theta=2*Mathf.PI*(i+.25f)/c.count;
                 float seed=Mathf.Repeat((i+1)*.618034f,1);
-                bool circle=c.shape=="ring";
+                bool circle=style.path is "ring" or "wave";
                 items[Count++]=new Particle{start=c.at,axis=axis,radial=u*Mathf.Cos(theta)+v*Mathf.Sin(theta),
                     side=v*Mathf.Cos(theta)-u*Mathf.Sin(theta),life=c.duration*(circle?1:.76f+.24f*seed),
                     speed=c.speed*(circle?1:.62f+.38f*seed),size=c.radius*(.65f+.35f*seed),
-                    first=c.startColor,last=c.endColor,kind=c.shape,swirl=c.spin*Mathf.Deg2Rad,
-                    spread=c.power*Mathf.Deg2Rad*Mathf.Sqrt(seed),angle=theta,gravity=c.size.y};
+                    first=c.startColor,last=c.endColor,kind=style.form,path=style.path,swirl=c.spin*Mathf.Deg2Rad,
+                    // Independent polar and azimuth angles keep bursts on both sides of the impact.
+                    spread=c.power*Mathf.Deg2Rad*Mathf.Sqrt(seed),
+                    angle=style.path=="burst"?Mathf.Acos(1-2*seed):theta,gravity=c.size.y};
             }
         }
         void Tri(Vector3 a,Vector3 b,Vector3 c,Color color){
@@ -134,6 +188,17 @@ namespace Boxsand.Magic
                 var tip=center+tangent*s*(p.kind=="shard"?3:p.kind=="flame"?2.3f:1);
                 var tail=p.kind is "streak" or "vortex"?back-tangent*s:center-tangent*s;
                 if(p.kind=="flake"){tip=center+lift;tail=center-lift;lift*=.08f;lift+=tangent*(.18f*s);}
+                switch(p.kind){
+                    case "ember":tail=back-tangent*s*.6f;lift*=.5f;width*=.63f;break;
+                    case "chip":tip+=width*.7f;tail-=lift*.5f;width*=1.3f;lift*=.45f;break;
+                    case "leaf":tip+=tangent*s;tail-=tangent*s*1.5f;tip+=lift*Mathf.Sin(t*7);lift*=.24f;break;
+                    case "drop":tail-=tangent*s*2;tip=center+tangent*s*.6f;break;
+                    case "spark":width*=.32f;lift*=.32f;tail=back-tangent*s*2;break;
+                    case "needle":tip+=tangent*s*3;tail-=tangent*s*3;width*=.4f;lift*=.4f;break;
+                    case "petal":width*=1.45f;tail-=tangent*s;tip+=lift;lift*=.3f;break;
+                    case "cinder":tip+=width*.45f;tail+=lift*.35f;width*=.8f;break;
+                    case "prism":tip+=tangent*s*1.5f;tail-=tangent*s*1.5f;lift*=1.4f;break;
+                }
                 var b=center-width;var d=center+width;
                 // Closed facets give fine fragments a legible silhouette from any angle.
                 var ridge=center+lift*.85f;

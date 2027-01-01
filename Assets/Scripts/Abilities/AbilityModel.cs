@@ -13,9 +13,12 @@ namespace Boxsand.Magic
         public int triangles,particles,ribbons,skins;
         [NonSerialized] internal CastPresentation presentation;
         [NonSerialized] internal bool drinks,eats;
+        [NonSerialized] internal float liftHeight;
         [NonSerialized] internal ulong executed;
-        [NonSerialized] internal bool linked,manualFire,driven,decoy,spinSelf,spinClone,steered,offAxis;
-        [NonSerialized] internal int shots;
+        [NonSerialized] internal bool linked,manualFire,driven,spinSelf,spinObject,steered,offAxis,worldLocked;
+        [NonSerialized] internal int shots,projectileHits;
+        [NonSerialized] internal bool singleTargetShots,singleTargetContact;
+        [NonSerialized] internal float closestPass=float.PositiveInfinity,passHeight;
         [NonSerialized] internal bool throwsOnCast;
         [NonSerialized] internal int modelMask;
         [NonSerialized] internal bool buried,overlap;
@@ -29,11 +32,13 @@ namespace Boxsand.Magic
         public void Merge(AbilityReport x)
         {
             scenarios++;
+            projectileHits=Math.Max(projectileHits,x.projectileHits);
             drinks|=x.drinks;eats|=x.eats;
             linked|=x.linked;manualFire|=x.manualFire;driven|=x.driven;
             throwsOnCast|=x.throwsOnCast;
-            decoy|=x.decoy;spinSelf|=x.spinSelf;spinClone|=x.spinClone;
+            spinSelf|=x.spinSelf;spinObject|=x.spinObject;
             steered|=x.steered;offAxis|=x.offAxis;shots=Math.Max(shots,x.shots);buried|=x.buried;overlap|=x.overlap;modelMask|=x.modelMask;executed|=x.executed;ribbons=Math.Max(ribbons,x.ribbons);
+            liftHeight=Math.Max(liftHeight,x.liftHeight);
             pullDistance=Math.Max(pullDistance,x.pullDistance);
             skins=Math.Max(skins,x.skins);
             triangles=Math.Max(triangles,x.triangles);particles=Math.Max(particles,x.particles);
@@ -115,6 +120,7 @@ namespace Boxsand.Magic
         bool FindShot(Vector3 at,float range,out ShotView view);
         bool CanLift(LuaCast cast,int target);
         float Axis(string key);
+        Quaternion ViewYaw {get;}
         Quaternion Rotation(LuaCast owner,int id);
         Vector3 Player {get;}
         Vector3 Aim {get;}
@@ -126,7 +132,7 @@ namespace Boxsand.Magic
         int Target(LuaCast cast,Vector3 at,float range,int nth,bool mobile=false);
         Vector3? Location(LuaCast cast,int id,bool velocity);
         float Measure(LuaCast cast,int id,string key);
-        bool Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal,out int target,out string kind);
+        bool Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,float radius,out Vector3 hit,out Vector3 normal,out int target,out string kind);
         MatterSample? Sample(Vector3 at);
         Vector3? Nearest(Vector3 at,float radius);
         bool Sense(Vector3 at,float radius,Medium medium,Condition condition,int degrees);

@@ -21,7 +21,7 @@ namespace Boxsand
         public void Set(string shape, Color tint)
         {
             art=detail=lastSource=lastTitle=null;
-            paths = null;
+            paths = null;drawing=null;
             key = shape;
             ink = tint;
             MarkDirtyRepaint();
@@ -75,6 +75,7 @@ namespace Boxsand
             float u = contentRect.width/40;
             if (u <= 0) return;
             var p = ctx.painter2D;
+            if(drawing!=null){new SkillArt(p,contentRect.width,ink).Paint(drawing);return;}
             if(art!=null){new SkillArt(p,contentRect.width,ink).Paint(art,detail);return;}
             if(paths!=null){PaintMark(p,contentRect.width);return;}
             p.strokeColor = p.fillColor = ink;

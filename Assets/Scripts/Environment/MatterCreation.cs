@@ -20,6 +20,8 @@ namespace Boxsand.Environment
                 Vector3Int q=Vector3Int.FloorToInt((p-TerrainVolume.Origin)/Size);
                 if(q.x<1||q.z<1||q.x>=Width-1||q.z>=Width-1)continue;
                 int y=Mathf.Clamp(q.y+1,2,Top-1);
+                int limit=Mathf.Min(y+6,Top-1);
+                while(y<limit&&terrain.cells[Index(q.x,y,q.z)].Solid)y++;
                 if(terrain.cells[Index(q.x,y,q.z)].Solid)continue;
                 while(y>2&&!terrain.cells[Index(q.x,y-1,q.z)].Solid)y--;
                 p.y=(y-Floor)*Size;

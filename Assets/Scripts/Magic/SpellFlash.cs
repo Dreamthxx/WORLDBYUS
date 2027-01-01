@@ -8,7 +8,8 @@ namespace Boxsand.Magic
         [SerializeField] ParticleSystem sparks;
         Color tint;
         float age, width, span;
-        bool beam, strike;
+        bool beam, strike,discharge;
+        StormArc arc;
 
         // Reserved, disabled component for a continuous beam. No flash lifetime or emitter restart.
         internal void Sustain(Vector3 from,Vector3 to,Aspect style,float width)
@@ -32,10 +33,16 @@ namespace Boxsand.Magic
             beam = laser;
             strike = false;
             width = size;
-            span = laser ? .24f : .39f;
+            discharge=laser&&style==Aspect.Storm&&(end-at).sqrMagnitude>.0025f;
+            line.enabled=!discharge;
+            if(discharge){
+                arc??=new StormArc(transform);
+                arc.Show(end-at,size);
+            }else arc?.Hide();
+            span=discharge?.34f:laser?.24f:.39f;
             line.startColor = line.endColor = tint;
             line.transform.localScale = Vector3.one;
-            if (laser)
+            if (laser&&!discharge)
             {
                 line.transform.rotation = Quaternion.identity;
                 line.loop = false;
@@ -43,11 +50,10 @@ namespace Boxsand.Magic
                 for (int i = 0; i < 10; i++)
                 {
                     Vector3 p = (end-at) * (i / 9f);
-                    if (style == Aspect.Storm && i > 0 && i < 9) p += Random.insideUnitSphere * .32f;
                     line.SetPosition(i, p);
                 }
             }
-            else
+            else if(!laser)
             {
                 line.transform.rotation = Quaternion.Euler(Random.Range(-19,19),0,Random.Range(-22,22));
                 SpellVisual.Circle(line, 40);
@@ -87,6 +93,7 @@ namespace Boxsand.Magic
             if(!enabled&&dt>0)sparks.Simulate(dt,true,false,false);
             age += dt;
             float t = Mathf.Clamp01(age / span);
+            if(discharge)arc.Tick(t);
             if (strike)
             {
                 var c = Color.Lerp(Color.white, tint, Mathf.Clamp01(t*4));

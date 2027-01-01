@@ -39,6 +39,7 @@ namespace Boxsand.Magic
         Vector3 OriginOffset => transform.localPosition - Vector3.up* motor.Drop;
         public Vector3 AimDirection => (aim - actor.TransformPoint(OriginOffset)).normalized;
         public HumanMotor Motor => motor;
+        internal float MoveYaw=>orbit.MoveYaw;
         public Camera View => view;
 
         void Awake()

@@ -72,6 +72,50 @@ public sealed class AbilityPlayProbe : MonoBehaviour
         Require(reloaded.Remove(other.key)&&reloaded.Equip(original)&&reloaded.Current==original,"delete and re-equip");
         Destroy(reloaded.gameObject);
     }
+    void CheckPlacement(){
+        var motor=caster.Motor;
+        var spell=AbilityExamples.Make("기둥","경사면","active",
+            "function on_cast() cast_motion('GroundCast') local x,y,z=origin() spawn(x,y,z,'pillar',35,8,'Neutral',1) end",Aspect.Neutral);
+        AbilityTrial.Run(spell).Approve(spell);
+        motor.Vitals.Refill();
+        var at=motor.transform.position+Vector3.right*3;
+        var ramp=new GameObject("placement slope");
+        ramp.transform.SetPositionAndRotation(at+Vector3.up*.4f,Quaternion.Euler(0,0,32));
+        var box=ramp.AddComponent<BoxCollider>();box.size=new Vector3(3,.3f,3);
+        var obstruction=new GameObject("placement blocker");
+        obstruction.transform.position=at+Vector3.up*1.55f;
+        obstruction.AddComponent<BoxCollider>().size=new Vector3(.9f,1.2f,.9f);
+        Physics.SyncTransforms();
+        float before=motor.Vitals.Stamina;
+        bool Cast()=>world.CastScript(spell,at,Vector3.forward,at,1);
+        Require(!Cast()&&world.Remaining(spell)==0&&motor.Vitals.Stamina==before,"blocked pillar costs nothing");
+        obstruction.SetActive(false);
+        Physics.SyncTransforms();
+        Require(Cast()&&world.Remaining(spell)>0&&motor.Vitals.Stamina<before,"immediate retry on slope");
+        var pillar=world.Placements[0];
+        Require(pillar.Alive&&pillar.transform.position.y>at.y+.7f,"pillar clears uphill corner");
+        world.Clear();Destroy(obstruction);Destroy(ramp);
+    }
+    void CheckWorldBuild(){
+        var motor=caster.Motor;
+        var store=gate.expedition.store;
+        var cell=store.At(motor.transform.position)+new Vector3Int(10,7,0);
+        var at=store.Local(cell);
+        var spell=AbilityExamples.Make("지형 기둥","경사면","active",
+            "function on_cast() local x,y,z=origin() build(x,y,z,'Pillar',1,2) end",Aspect.Neutral);
+        AbilityTrial.Run(spell).Approve(spell);
+        motor.Vitals.Refill();
+        float before=motor.Vitals.Stamina;
+        bool Cast()=>world.CastScript(spell,at,Vector3.forward,at,1);
+        for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)for(int y=-2;y<=6;y++)
+            store.Put(cell+new Vector3Int(x,y,z),Boxsand.Frontier.Voxel.Stone(Medium.Rock,false));
+        Require(!Cast()&&world.Remaining(spell)==0&&motor.Vitals.Stamina==before,"buried terrain build costs nothing");
+        for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)for(int y=x+1;y<=6;y++)
+            store.Put(cell+new Vector3Int(x,y,z),default);
+        Require(Cast()&&world.Remaining(spell)>0&&motor.Vitals.Stamina<before,"uneven terrain build and payment");
+        Require(store.Get(cell+Vector3Int.left).built&&store.Get(cell+Vector3Int.up).built&&
+            store.Get(cell+Vector3Int.right+Vector3Int.up*2).built,"three stepped foundations");
+    }
     void Run(int t)
     {
         if(t==5){
@@ -99,7 +143,7 @@ public sealed class AbilityPlayProbe : MonoBehaviour
             Require(root.Q<Label>("abilityStatus").text.Contains("검증 완료"),root.Q<Label>("abilityStatus").text);
             var shelf=root.Q<ScrollView>("abilityShelf");
             Require(shelf.Q<Button>("toggleBasics")!=null&&shelf.Query<Label>(className:"entryName").ToList().Count==
-                3+FindFirstObjectByType<SpellBook>().Saved.Count,"three examples, saved spells and collapsed basics");
+                4+FindFirstObjectByType<SpellBook>().Saved.Count,"four examples, saved spells and collapsed basics");
             void ToggleBasics(){
                 var button=shelf.Q<Button>("toggleBasics");
                 using var submit=NavigationSubmitEvent.GetPooled();
@@ -120,6 +164,7 @@ public sealed class AbilityPlayProbe : MonoBehaviour
             doc.panelSettings.targetTexture=null;RenderTexture.ReleaseTemporary(board);
             controls.Edit(false);
             FindFirstObjectByType<SpellBook>().EndPreview();
+            CheckPlacement();
             var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
             foreach(string name in new[]{"deck","targets"})((GameObject)typeof(RangeGate).GetField(name,flags).GetValue(gate)).SetActive(false);
             gate.Ground.gameObject.SetActive(true);
@@ -164,6 +209,7 @@ public sealed class AbilityPlayProbe : MonoBehaviour
             Require(world.CastScript(freeze,caster.Motor.transform.position,Vector3.forward,point,1),"world cast");
             Require(store.Get(river).kind==Medium.Ice,"world frozen");
             Require(((IAbilityWorld)world).Sample(point)?.kind==Medium.Ice,"updated river sample");
+            CheckWorldBuild();
             gate.LeaveWorld();
         }
         if(t==190){

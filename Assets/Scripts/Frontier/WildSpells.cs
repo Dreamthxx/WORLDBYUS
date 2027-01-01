@@ -76,24 +76,47 @@ namespace Boxsand.Frontier
             for(int k=0;k<90&&!db.Get(p+Vector3Int.down).Solid;k++)p+=Vector3Int.down;
             return p;
         }
-        void Build(Vector3Int p,Vector3 forward,Inscription node)
+        internal bool TryBuild(Vector3 point,Vector3 forward,Inscription node)
+        {
+            if(requests!=Time.frameCount){requests=Time.frameCount;used=0;}
+            return ++used<=18&&Build(db.At(point),forward,node);
+        }
+        bool Build(Vector3Int p,Vector3 forward,Inscription node)
         {
             var lateral=Mathf.Abs(forward.z)>Mathf.Abs(forward.x)?Vector3Int.right:Vector3Int.forward;
             if(node.origin==Origin.Player)p=observer+Vector3Int.RoundToInt(Vector3.ProjectOnPlane(forward,Vector3.up).normalized*(node.radius*Units+3));
-            p=Ground(p,forward);
+            // Stay on the requested column. A shallow uphill hit often lies one
+            // cell inside the terrain. Walking backwards can miss the ledge entirely.
+            for(int i=0;i<6&&db.Get(p).Solid;i++)p+=Vector3Int.up;
+            if(db.Get(p).Solid)return false;
+            for(int i=0;i<90&&!db.Get(p+Vector3Int.down).Solid;i++)p+=Vector3Int.down;
+            if(!db.Get(p+Vector3Int.down).Solid)return false;
             bool floor=node.structure==Structure.Platform;
             if(floor && node.origin!=Origin.Player)p.y+=Mathf.RoundToInt(node.height*Units);
             int half=node.structure==Structure.Pillar?1:Mathf.RoundToInt(node.radius*Units);
             int depth=floor?half:node.structure==Structure.Pillar?1:0;
             int height=floor?1:Mathf.Max(1,Mathf.RoundToInt(node.height*Units));
             var material=node.structure==Structure.TimberWall?Medium.Wood:Medium.Rock;
-            for(int x=-half;x<=half;x++)for(int z=-depth;z<=depth;z++)for(int y=0;y<height;y++)
+            int made=0;
+            for(int x=-half;x<=half;x++)for(int z=-depth;z<=depth;z++)
             {
-                var q=p+lateral*x+(lateral==Vector3Int.right?Vector3Int.forward:Vector3Int.right)*z+Vector3Int.up*y;
-                var v=db.Get(q);
-                if(!v.Solid&&!v.Fluid&&!Occupied(q))db.Put(q,Voxel.Stone(material));
+                var column=p+lateral*x+(lateral==Vector3Int.right?Vector3Int.forward:Vector3Int.right)*z;
+                int bottom=0;
+                if(!floor){
+                    while(bottom>-3&&!db.Get(column+Vector3Int.up*(bottom-1)).Solid)bottom--;
+                    while(bottom<height&&db.Get(column+Vector3Int.up*bottom).Solid)bottom++;
+                    if(!db.Get(column+Vector3Int.up*(bottom-1)).Solid)continue;
+                }
+                for(int y=bottom;y<height;y++){
+                    var q=column+Vector3Int.up*y;
+                    var v=db.Get(q);
+                    if(v.Solid||v.Fluid||Occupied(q))break;
+                    db.Put(q,Voxel.Stone(material));made++;
+                }
             }
+            if(made==0)return false;
             audio.HitAt(Reaction.Raise,db.Local(p));
+            return true;
         }
         bool Occupied(Vector3Int p)
         {

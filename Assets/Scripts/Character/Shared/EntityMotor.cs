@@ -4,8 +4,30 @@ using Cue=Boxsand.Magic.SpellAudio.Cue;
 
 namespace Boxsand
 {
-    internal abstract class EnemyMotor : EntityMotor
+    internal abstract class EnemyMotor : EntityMotor, ILaunchReaction
     {
+        protected bool launched;
+        float launchAge,flightSeconds;
+        protected abstract void VerticalImpulse(float speed);
+        public void Launch(float impulse){
+            if(Vitals.Defeated||!isActiveAndEnabled)return;
+            float speed=Mathf.Clamp(impulse*Factor("impact"),-18,18);
+            if(Mathf.Abs(speed)<.001f)return;
+            if(speed>0){
+                launched=true;launchAge=0;
+                flightSeconds=Mathf.Max(.24f,speed/9);
+            }
+            VerticalImpulse(speed);
+        }
+        protected MotionFrame FlightPose(float dt,float vertical){
+            launchAge+=dt;
+            Profile.TryMotion("Launch",out var index);
+            var clip=Profile.Clip(index);
+            float phase=Mathf.Min(.74f,.08f+.66f*launchAge/flightSeconds);
+            var f=CharacterView.Frame(clip,phase*clip.frames/30,dt,Travel,0,Vector3.back,false);
+            f.up=vertical;f.grounded=Grounded;
+            return f;
+        }
         internal int Health=>Mathf.RoundToInt(Vitals.Health);
         internal int MaxHealth=>Mathf.RoundToInt(Vitals.Stats.maxHealth);
         internal abstract Vector3 BarAnchor {get;}

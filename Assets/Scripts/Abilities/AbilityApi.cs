@@ -38,6 +38,7 @@ namespace Boxsand.Magic
                     radius=Num(a,0,.03f,1),aspect=Kind<Aspect>(a,1),duration=beamLimit});
             });
             Bind("mobile_target",a=>{
+                QueryTarget();
                 work+=5;
                 int h=world.Target(this,Point(a),Num(a,3,.1f,60),a.Count>4?Index(a,4,1,16):1,true);
                 return h==0?DynValue.Nil:N(h);
@@ -80,9 +81,10 @@ namespace Boxsand.Magic
             Bind("sin",a=>N(Mathf.Sin(Num(a,0))));Bind("cos",a=>N(Mathf.Cos(Num(a,0))));
             Bind("abs",a=>N(Mathf.Abs(Num(a,0))));Bind("sqrt",a=>N(Mathf.Sqrt(Num(a,0,0))));
             Bind("min",a=>N(Mathf.Min(Num(a,0),Num(a,1))));Bind("max",a=>N(Mathf.Max(Num(a,0),Num(a,1))));
-            Bind("nearest",a=>world.Nearest(world.Player,Num(a,0,.1f,60)) is Vector3 p?Triple(p-offset):DynValue.Nil);
+            Bind("nearest",a=>{QueryTarget();return world.Nearest(world.Player,Num(a,0,.1f,60)) is Vector3 p?Triple(p-offset):DynValue.Nil;});
             Bind("position",a=>world.Position(this,(int)Num(a,0,1,24)) is Vector3 p?Triple(p-offset):DynValue.Nil);
             Bind("sense",a=>{
+                QueryTarget();
                 work+=18;
                 return DynValue.NewBoolean(world.Sense(Point(a),Num(a,3,.1f,3),Kind<Medium>(a,4),
                     Kind<Condition>(a,5),(int)Num(a,6,-80,1200,0)));

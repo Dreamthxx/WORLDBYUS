@@ -50,7 +50,10 @@ function on_tick()
  rotate(v,0,atan2(a,c)*57.29578,0)
  local x,y,z=player()
  local i,j,k=locate(h)
- if i then velocity(h,(x+c*2-i)*6,0,(z-a*2-k)*6) end
+ if not i then finish() return end
+ local vx,vy,vz=motion(0)
+ if stat(0,'grounded')>0 then vy=min(0,(y-j)*20) else vy=vy+(y-j)*6 end
+ velocity(h,(x+c*2-i)*6,clamp(vy,-12,12),(z-a*2-k)*6)
 end
 function on_effect(slot,serial)
  if count>=12 then return end

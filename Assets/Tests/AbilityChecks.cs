@@ -268,7 +268,7 @@ function on_cast()
  local x,y,z,nx,ny,nz,h,k=ray(0,1,0,0,0,1,20)
  if contact() or event_info() then heal(999) end
  if k=='actor' then
-  if not h or h>=0 or object_type(h)~='actor' or can_lift(h) then heal(999) end
+  if not h or h>=0 or object_type(h)~='actor' or not can_lift(h) then heal(999) end
   put(1,h)
   shot=bolt(0,1,0,0,0,1,20,0.2,1,'Wind')
  end
@@ -363,9 +363,70 @@ end");
         var combo=AbilityGenerator.Parse("\uFEFF-- 바람의 장막 | 분신과 함께 회전하며 적을 띄웁니다 | Active | Wind\n"+AbilityExamples.Veil().lua,"분신과 함께 회전");
         var combined=AbilityTrial.Run(combo).result;
         AbilityGenerator.VerifyIntent(combo.prompt,combo,combined);
-        if(!combined.conceals||!combined.spinSelf||!combined.spinClone||!combined.requestsLift)
+        if(!combined.conceals||!combined.spinSelf||!combined.spinObject||!combined.requestsLift)
             throw new Exception("combo actions");
         Debug.Log("ABILITY_CHECK clone, spin, conceal and lift contract passed");
+        // Same link and movement controls, two different programs for the jump key.
+        var linked=AbilityExamples.Make("연결","입력 검사","active",@"local h
+function on_cast()
+ h=spawn(3,0,0,'crystal',30,4,'Neutral',0)
+ follow(0,h,0,0,0)
+ capture('move',1)
+end
+function on_tick(dt,t)
+ velocity(h,input('x'),0,input('z'))
+ if t>2 then finish() end
+end",Aspect.Neutral);
+        var flat=AbilityTrial.Run(linked);
+        if(!flat.result.driven||flat.path.Exists(p=>p.y>.05f))throw new Exception("link alone supplied a jump");
+        linked.lua=linked.lua.Replace(" if t>2", " if input('jump')>0 and stat(h,'grounded')>0 then kick(h,0,10,0) end\n if t>2");
+        var launched=AbilityTrial.Run(linked);
+        if(!launched.path.Exists(p=>p.y>1)||launched.path[^1].y>.05f)throw new Exception("explicit impulse and landing");
+        Debug.Log("ABILITY_CHECK body link independent of jump behavior passed");
+        var archer=AbilityExamples.Make("궁수 소환","전방에 궁수를 12초간 소환하여 25m 안의 적을 활로 자동 공격합니다.","active",
+            @"function on_cast()
+ local h=spawn(0,0,3,'crystal',40,12,'Neutral',1)
+ every(0.5,4,function()
+  local x,y,z=locate(h)
+  local a,b,c=nearest(25)
+  if x and a then bolt(x,y+1,z,a-x,b-y-1,c-z,22,0.1,2,'Neutral') end
+ end)
+end",Aspect.Neutral);
+        const string direct=@"function on_cast()
+ local h=mobile_target(0,0,0,25)
+ if not h then return end
+ local x,y,z=locate(h)
+ bolt(0,1,0,x,y-1,z,38,.07,.66,'Neutral')
+end";
+        const string example=LuaCast.DirectShot+@"
+function on_cast()
+ local x,y,z=player()
+ local h=mobile_target(x,y,z,25)
+ if not h then finish() return end
+ release(0,h)
+end";
+        Expect("적을 향해 화살 쏘기",example,true);
+        if(!AbilityGenerator.CloudGuide.Contains(LuaCast.DirectShot)||!AbilityGenerator.LocalGuide("궁수").Contains(LuaCast.DirectShot))
+            throw new Exception("direct shot missing from model instructions");
+        var high=direct.Replace("y-1","y+.8-1");
+        Expect("적을 향해 화살 쏘기",direct,true);
+        Expect("적을 향해 화살 쏘기",high,false);
+        var miss=AbilityTrial.Run(AbilityExamples.Make("test","test","active",high,Aspect.Neutral));
+        if(miss.result.passHeight<.7f||miss.result.passHeight>.81f)throw new Exception("missing aim error evidence");
+        Expect("적을 향해 화살 쏘기",high.Replace(" bolt("," strike(x,y,z,1,'Neutral') bolt("),false);
+        Expect("적을 향해 머리 위로 경고 사격",high,true);
+        Expect("화염구 발사",high,true);
+        Expect("분신 생성","function on_cast() spawn(0,0,3,'crystal',40,2,'Neutral',1) end",true);
+        var take=AbilityTrial.Run(AbilityExamples.Make("test","test","active",
+            archer.lua.Replace("0.5,4","1.5,5")+"\nfunction on_signal() finish() end",Aspect.Neutral));
+        if(take.previewSeconds<7||!take.preview.Exists(m=>m.op==Op.Bolt&&m.cmd.speed>0&&m.time>=7))
+            throw new Exception("interruption selected over complete take");
+        var volley=AbilityTrial.Run(archer).result;
+        if(!volley.offAxis||volley.shots<2)throw new Exception("independent targeting not exercised");
+        AbilityGenerator.VerifyIntent("적을 활로 공격하는 궁수 생성",archer,volley);
+        AbilityGenerator.VerifyIntent("전방에 궁수를 소환해 적에게 화살 발사",archer,volley);
+        AbilityGenerator.VerifyIntent("전방의 적에게 활을 쏘는 궁수 생성",archer,volley);
+        Debug.Log("ABILITY_CHECK independent targeting and forward placement passed");
         foreach(bool live in new[]{true,false}){
             string api=live?"forward":"initial_forward";
             Expect("전방 연속 발사","function on_cast() every(0.5,4,function() local x,y,z=muzzle() local a,b,c="+api+"() bolt(x,y,z,a,b,c,22,0.2,2,'Fire') end) end",live);
@@ -421,6 +482,60 @@ end",Aspect.Storm);
                 if(Boxsand.SpellGlyph.ReadMark(copy.lua)!=null||Boxsand.SpellGlyph.Design(copy)==null)
                     throw new Exception("icon fallback "+bad);
             }
+            var vector=AbilityGenerator.Parse("-- 조각 | 예시 | active | Neutral\n" + AbilityCompatibility.StoneGlyph + "\nfunction on_cast() heal(1) end","예시");
+            if(Boxsand.VectorMark.Read(vector.Clone().lua)?.layers.Count!=9||
+                Boxsand.VectorMark.Read("-- glyph: light 1,1 20,25 42,2")!=null||
+                Boxsand.VectorMark.Read("-- glyph: body 1,2 Q2,2")!=null)
+                throw new Exception("vector shape or bounds");
+            var lightning=AbilityExamples.TimberBolt();
+            lightning.prompt="나무를 파괴하는 번개";
+            var wood=AbilityTrial.Run(lightning);
+            if(!wood.result.Ran(Op.Line)||wood.result.destroyed==0||!wood.preview.Exists(m=>m.op==Op.Blast))
+                throw new Exception("standing timber did not trigger storm");
+            AbilityGenerator.VerifyIntent(lightning.prompt,lightning,wood.result);
+            Debug.Log("ABILITY_CHECK standing timber material, lightning and destruction passed");
+            foreach(var pair in new[]{("Glass","world"),("Water","water"),("Ice","world"),("Metal","world")}){
+                var conditional=lightning.Clone();
+                conditional.lua=conditional.lua.Replace("'Wood'","'"+pair.Item1+"'").Replace("'world'","'"+pair.Item2+"'");
+                var proof=AbilityTrial.Run(conditional);
+                if(!proof.result.Ran(Op.Blast)||proof.result.scenarios<=9)throw new Exception("missing fixture "+pair.Item1);
+            }
+            var charged=AbilityExamples.Make("감지","대전","active",
+                "function on_cast() if sense(0,0,0,1,'Metal','Shock',0) then heal(1) end end",Aspect.Neutral);
+            if(!AbilityTrial.Run(charged).result.Ran(Op.Heal))throw new Exception("charged fixture");
+            foreach(var trigger in new[]{"'Wood','Fire',0","'Rock','Cold',-45","'Metal','Hot',950"}){
+                var probe=charged.Clone();
+                probe.lua=probe.lua.Replace("'Metal','Shock',0",trigger);
+                if(!AbilityTrial.Run(probe).result.Ran(Op.Heal))throw new Exception("missing trigger "+trigger);
+            }
+            var prelude=lightning.Clone();
+            prelude.lua=prelude.lua.Replace("function on_cast()","function on_cast() cast_motion('Fire')").Replace("'Wood'","'Glass'");
+            var replay=AbilityTrial.Run(prelude);
+            if(!replay.preview.Exists(m=>m.op==Op.Blast)||replay.result.scenarios<=9)throw new Exception("rejected prelude masked trigger");
+            var impossible=prelude.Clone();impossible.lua=impossible.lua.Replace("'Glass'","'NotAMedium'");
+            bool badSurfaceRejected=false;
+            try{AbilityTrial.Run(impossible);}catch(InvalidOperationException ex){badSurfaceRejected=ex.Message.Contains("지형은 ID");}
+            if(!badSurfaceRejected)throw new Exception("unreachable effect must fail");
+            Debug.Log("ABILITY_CHECK additional material and charged fixtures, unreachable rejected");
+            var mechanics=AbilityExamples.Make("검사","기본 동작","active",
+                @"function design()
+ model(1)
+ joint(1,0,0,0.3,0,1,0,0,-45,45,0,0)
+ block(0,'stone',0,0.2,0,0.3,0.3,0.3)
+ block(1,'steel',0,0.6,0,0.1,0.4,0.1)
+end
+function on_cast()
+ local h=figure(0,1,2,1,2,0)
+ pose(h,1,40,1,3,0)
+ emit(0,1,2,0,1,0,'chip:fountain','steel','mist',8,3,0.04,0.5,45,-4,25)
+ local x,y,z=approach(0,0,0,0,0,8,2)
+ if z~=2 then heal(999) end
+ local a,b,c=ray(0,2,0,0,-1,0,5,0.3)
+ if not b or abs(b)>0.01 then heal(999) end
+end",Aspect.Neutral);
+            var composed=AbilityTrial.Run(mechanics).result;
+            if(!composed.Ran(Op.Pose)||composed.particles!=8)throw new Exception("missing pose or particles");
+            Debug.Log("ABILITY_CHECK vector, approach, sweep and joint cycles passed");
             var patrol=AbilityExamples.Scout();
             patrol.lua=patrol.lua.Replace("'Walk'","'Patrol'");
             var compatible=AbilityCompatibility.Adapt(patrol);

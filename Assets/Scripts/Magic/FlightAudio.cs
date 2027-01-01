@@ -40,7 +40,7 @@ namespace Boxsand.Magic
                 Vector3 offset=body.Position-center;
                 if(offset.sqrMagnitude>48*48)continue;
                 bool field=body.Field;
-                int slot=(int)body.ColorKey+(field?Elements:0);
+                int slot=(body.ColorKey==Aspect.Neutral?0:(int)body.ColorKey)+(field?Elements:0);
                 ref var g=ref groups[slot];
                 float d=offset.magnitude;
                 Vector3 radial=offset/Mathf.Max(1,d);

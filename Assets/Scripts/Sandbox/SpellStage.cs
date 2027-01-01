@@ -10,8 +10,40 @@ namespace Boxsand
         const int Layer=31;
         readonly SpellWorld world;
         readonly Transform stage,actor,target,still;
+        Transform timber;
+        Mesh treeMesh;
+        void SetFixture(){
+            bool tree=trial?.previewWood!=null;
+            target.gameObject.SetActive(!tree);
+            if(tree){
+                if(!timber){
+                    var m=new ConstructMesh();
+                    var bark=new Color32(128,97,70,255);
+                    m.Band(Vector3.zero,Up*3.6f,.53f,.29f,9,bark);
+                    for(int i=0;i<5;i++){
+                        var side=Quaternion.Euler(0,i*137,0)*Vector3.forward;
+                        m.Band(Up*.54f,side*.72f,.28f,.11f,6,bark);
+                        m.Band(Up*(1.8f+i*.22f),side*.85f+Up*(2.8f+i*.2f),.16f,.06f,6,bark);
+                    }
+                    m.Band(Up*2.42f,Up*3.48f,1.5f,1.23f,9,new Color32(76,108,90,255));
+                    m.Band(Up*3.46f,Up*4.83f,1.24f,.17f,9,new Color32(107,135,99,255));
+                    treeMesh=m.Bake("Timber sample");
+                    timber=Part(stage,treeMesh,stone);
+                }
+                timber.localPosition=trial.previewWood.Value;
+            }
+            if(timber)timber.gameObject.SetActive(tree);
+        }
         CharacterView caster;
-        ToonEntity casterInk;
+        // Preview objects are active only inside Render, so Unity's Start may
+        // never run. Dress each cached actor once, including scripted figures.
+        readonly HashSet<ToonEntity> stageInk=new();
+        void Dress(CharacterView view){
+            if(view==null||!view.root.TryGetComponent<ToonEntity>(out var ink)||!stageInk.Add(ink))return;
+            ink.enabled=false;
+            ink.Dress();
+            ToonEntity.Visible.Remove(ink);
+        }
         float poseEnd,poseStart;
         MotionId poseAction;
         bool explicitPose;
@@ -44,7 +76,7 @@ namespace Boxsand
         readonly Bounds[] extents=new Bounds[65];
         readonly Vector3[] positions=new Vector3[65];
         readonly Bounds[] travel=new Bounds[65],unscaled=new Bounds[65];
-        readonly bool[] tracked=new bool[65],rotates=new bool[65];
+        readonly bool[] tracked=new bool[65],rotates=new bool[65],yawBound=new bool[65];
         Bounds framing;
         Quaternion view;
         static readonly Vector3 Up=Vector3.up;
@@ -72,6 +104,7 @@ namespace Boxsand
             }
             System.Array.Clear(tracked,0,tracked.Length);
             System.Array.Clear(rotates,0,rotates.Length);
+            System.Array.Clear(yawBound,0,yawBound.Length);
             System.Array.Clear(unscaled,0,unscaled.Length);
             System.Array.Clear(extents,0,extents.Length);
             System.Array.Clear(positions,0,positions.Length);
@@ -92,6 +125,7 @@ namespace Boxsand
                 switch(c.op){
                     case Op.Figure:case Op.Spawn:
                         var box=c.model>0?spell.blueprints[c.model].bounds:new Bounds(Up*.9f,new Vector3(2,1.8f,2));
+                        yawBound[id]=true;
                         float width=new Vector2(Mathf.Abs(box.center.x)+box.extents.x,Mathf.Abs(box.center.z)+box.extents.z).magnitude;
                         unscaled[id]=extents[id]=new Bounds(Up*box.center.y,new Vector3(width*2,box.size.y,width*2));
                         ObjectAt(id,at);break;
@@ -107,9 +141,12 @@ namespace Boxsand
                     case Op.Offset:
                         Include(positions[id]+extents[id].center,extents[id].extents+Vector3.one*c.direction.magnitude);
                         break;
+                    // The original horizontal bound already includes every yaw.
+                    case Op.Rotate when (c.direction.x==0&&c.direction.z==0&&yawBound[id]):break;
                     case Op.Rotate:case Op.Resize:
                         var b=unscaled[id];
                         if(c.op==Op.Resize){
+                            yawBound[id]=false;
                             b.center=Vector3.Scale(b.center,c.size);
                             b.size=Vector3.Scale(b.size,c.size);
                         }else{
@@ -224,7 +261,7 @@ namespace Boxsand
             mesh.SetVertices(vertices);mesh.SetColors(colors);mesh.SetTriangles(indices,0);mesh.RecalculateNormals();return mesh;
         }
         internal void Select(SpellRecipe recipe,AbilityTrial run){
-            Reset();spell=recipe;trial=run;timeline.Clear();
+            Reset();spell=recipe;trial=run;SetFixture();timeline.Clear();
             if(run!=null)timeline.AddRange(run.preview);
             else if(recipe!=null&&!recipe.Scripted)Runes(recipe);
             var plan=run!=null?run.result.presentation:
@@ -240,10 +277,17 @@ namespace Boxsand
             float duration=0;
             foreach(var mark in timeline){
                 var c=mark.cmd;
-                float stay=c.op is Op.CastMotion or Op.ChannelBeam or Op.Figure or Op.Emit or Op.Spin or Op.Ribbon or Op.State or Op.Possess or Op.Pose or Op.Offset?c.duration:0;
+                float stay=c.op is Op.Shape or Op.Spawn or Op.CastMotion or Op.ChannelBeam or Op.Figure or Op.Emit or Op.Spin or Op.Ribbon or Op.State or Op.Possess or Op.Pose or Op.Offset?c.duration:0;
                 duration=Mathf.Max(duration,mark.time+stay);
             }
-            loop=Mathf.Clamp(duration+1.15f,2.25f,16);
+            if(run!=null){
+                // A cancellation or explicit remove may end a long-lived model
+                // before its advertised lifetime. Keep a short impact tail.
+                float end=Mathf.Max(run.previewSeconds,timeline.Count>0?timeline[^1].time:0);
+                duration=Mathf.Min(duration,end+.25f);
+                if(run.path.Count>1&&run.result.distance>.05f)duration=Mathf.Max(duration,end);
+            }
+            loop=Mathf.Clamp(duration+(duration>3?.38f:.85f),2.25f,16);
         }
         void Reset(){
             foreach(var item in items)Retire(item);
@@ -286,6 +330,7 @@ namespace Boxsand
                 body.Display.Begin(c.aspect,c.shape=="zone",c.radius);
             }else if(c.model>0){
                 var r=models.Add(world,null,c,null,spell.blueprints[c.model]);
+                Dress(r.view);
                 item.rig=r;item.root=r.root;r.root.SetParent(stage,true);Isolate(r.root);
                 if(c.op==Op.Spawn)item.root.rotation=Quaternion.identity;
             }else{
@@ -311,11 +356,7 @@ namespace Boxsand
                 still.gameObject.SetActive(false);
                 if(caster==null){
                     caster=BodyProfile.Human.CreateView(null,actor);
-                    // Stage toggles every render. Keep its materials until the stage is disposed.
-                    casterInk=caster.root.GetComponent<ToonEntity>();
-                    casterInk.enabled=false;
-                    casterInk.Dress();
-                    ToonEntity.Visible.Remove(casterInk);
+                    Dress(caster);
                 }
                 caster.Begin(false,false,actor.position);
             }
@@ -333,7 +374,7 @@ namespace Boxsand
                 case Op.Motion:item.rig?.Animate(c);break;
                 case Op.Bone:item.rig?.Bend(c);break;
                 case Op.Offset:item.rig?.SlideTo(c.count,c.direction,c.duration);break;
-                case Op.Pose:item.rig?.TurnTo(c.count,c.power,c.duration);break;
+                case Op.Pose:item.rig?.TurnTo(c.count,c.power,c.duration,c.speed,c.spin);break;
                 case Op.Follow when c.id==0:break;
                 case Op.Follow:
                     item.anchor=c.count;item.offset=c.direction;
@@ -346,7 +387,7 @@ namespace Boxsand
                 case Op.Shade:if(item.rig!=null)item.rig.Tint(c.direction);else shapes.Change(null,c);break;
                 case Op.Shape:shapes.Add(null,c,stage);break;
                 case Op.Remove:
-                    if(c.power>0)Flash(c.at,c.at,c.aspect,.85f);
+                    if(c.power>0){particles.Impact(stage,c.at,Vector3.up,c.aspect);Flash(c.at,c.at,c.aspect,.85f);}
                     if(item.root)Retire(item);else shapes.Change(null,c);break;
                 case Op.Spin:item.start=last;item.stop=last+c.duration;item.rate=c.spin;break;
                 case Op.Ribbon:case Op.Emit:particles.Burst(stage,c);break;
@@ -373,15 +414,22 @@ namespace Boxsand
                     EnvironmentEffect(c);break;
                 case Op.Strike:case Op.Blast:case Op.Pop:case Op.Field:case Op.Draw:case Op.Force:
                 case Op.Heal:case Op.Guard:case Op.Dash:case Op.Reflect:case Op.Stop:case Op.Time:
+                    if(c.op is Op.Strike or Op.Blast)particles.Impact(stage,c.at,Vector3.up,c.aspect);
                     Flash(c.at,c.at,c.aspect,Mathf.Clamp(c.radius,.65f,4));break;
             }
+        }
+        static Vector3 SamplePath(List<Vector3> path,float time){
+            float frame=time/LuaCast.Step;
+            int a=Mathf.Min(path.Count-1,Mathf.FloorToInt(frame));
+            return Vector3.Lerp(path[a],path[Mathf.Min(path.Count-1,a+1)],frame-a);
         }
         float controlEnd;
         void Step(float dt){
             last+=dt;
-            if(trial!=null&&trial.path.Count>0)actor.position=trial.path[Mathf.Min(trial.path.Count-1,Mathf.RoundToInt(last/LuaCast.Step))];
+            if(timber)timber.gameObject.SetActive(trial?.previewWood!=null&&last<trial.timberBrokenAt);
+            if(trial!=null&&trial.path.Count>0)actor.position=SamplePath(trial.path,last);
             if(trial!=null&&trial.targetPath.Count>0)
-                target.position=trial.targetPath[Mathf.Min(trial.targetPath.Count-1,Mathf.RoundToInt(last/LuaCast.Step))]-Up;
+                target.position=SamplePath(trial.targetPath,last)-Up;
             if(last<controlEnd)target.position=new Vector3(1.4f*Mathf.Sin(last*2),0,7+Mathf.Cos(last*2));
             actor.gameObject.SetActive(last>=hidden);
             if(caster!=null&&caster.root.gameObject.activeSelf){
@@ -416,6 +464,7 @@ namespace Boxsand
                             i.root.position=c.at+new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*1.7f;
                         }else i.root.position+=dt*c.direction*c.speed;
                     }
+                    if(c.shape=="zone"&&spell.key=="starter-vault")i.shot.Display.Stored(last>=.7f&&last<2.35f?1:0);
                     i.shot.Display.Animate(last-i.born,c.direction,c.radius);
                 }
                 if(i.rig==null)continue;
@@ -449,8 +498,10 @@ namespace Boxsand
             }finally{stage.gameObject.SetActive(false);Random.state=rng;}
         }
         internal void Dispose(){
-            if(casterInk)casterInk.Release();
+            foreach(var ink in stageInk)if(ink)ink.Release();
+            stageInk.Clear();
             caster?.Dispose();models.Dispose();particles.Dispose();shapes.Dispose();
+            if(treeMesh)Object.Destroy(treeMesh);
             Object.Destroy(stone);Object.Destroy(floor);if(stage)Object.Destroy(stage.gameObject);
         }
         void EnvironmentEffect(AbilityCommand c){
@@ -494,7 +545,7 @@ namespace Boxsand
                     default:
                         Shot(0,start,mid,.7f,Aspect.Fire);
                         float delay=recipe.key=="starter-time"?3:recipe.key=="starter-vault"?1.65f:0;
-                        if(delay>0)Shot(.7f,mid,mid,delay,Aspect.Fire);
+                        if(delay>0&&recipe.key!="starter-vault")Shot(.7f,mid,mid,delay,Aspect.Fire);
                         Shot(.7f+delay,mid,Goal,.7f,Aspect.Fire);
                         if(recipe.key=="starter-mirror"){
                             foreach(int side in new[]{-1,1})Shot(.7f,mid,Goal+Vector3.right*side*2,.7f,Aspect.Sun);

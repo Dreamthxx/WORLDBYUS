@@ -92,6 +92,7 @@ namespace Boxsand.Magic
             if (!Field) Travel(world, dt);
             if (dead) return;
             if(sensor && (!Field || before==0 || (int)(before*10)!=(int)(age*10)))world.Observe(this,Position);
+            if(Field)visual.Stored(memory.Count);
             visual.Animate(age, direction, radius);
             bool nearby = false;
             foreach (var n in recipe.nodes)

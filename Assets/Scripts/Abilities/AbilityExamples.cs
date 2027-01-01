@@ -2,6 +2,24 @@ namespace Boxsand.Magic
 {
     internal static partial class AbilityExamples
     {
+        internal static SpellRecipe TimberBolt()=>Make("벌목 번개","58m 안의 나무나 목재를 조준합니다. 번개가 떨어지면 충돌점 주변도 함께 파괴됩니다.","active",
+@"-- emblem: bolt
+function on_cast()
+ local x,y,z=muzzle()
+ local a,b,c=aim_from(x,y,z)
+ local i,j,k,nx,ny,nz,h,kind,material=ray(x,y,z,a,b,c,58)
+ if kind~='world' or material~='Wood' then finish() return end
+ cast_motion('Fire')
+ local u,v,w=player()
+ local top=min(8, max(0,59-distance(u,v,w,i,j,k)))
+ emit(i,j,k,0,1,0,'spark:inward','violet','white',24,6,0.09,0.32,40,0,210)
+ after(0.32,function()
+  line(i,j+top,k,i,j,k,0.15,'Storm')
+  blast(i,j,k,1.35,'Storm')
+  emit(i,j,k,0,1,0,'chip:fountain','wood','ink',26,6,0.115,0.72,45,-5,80)
+  emit(i,j,k,nx,ny,nz,'needle:burst','white','violet',18,6,0.09,0.38,65,-3,100)
+ end)
+end",Aspect.Storm);
         internal static SpellRecipe SustainedBeam()=>Make("빛줄기","좌클릭을 누르는 동안 조준점을 따라 빛줄기를 유지합니다. 최대 8초.","active",
             "function on_cast() channel_beam(0.19,'Sun',8) end",Aspect.Sun);
         internal const string Seed=@"function on_cast()

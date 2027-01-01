@@ -158,6 +158,23 @@ namespace Boxsand
             Start(7,35);L(33,8);Stroke(Gold,2.5f);
             Start(24,8);L(37,3);L(33,16);Fill(light);
         }
+        internal void Paint(VectorMark drawing){
+            foreach(var layer in drawing.layers){
+                Color tone=layer.paint switch{
+                    "dark"=>shadow,"edge"=>Edge,"light"=>light,"gold"=>Gold,
+                    "stone"=>new Color32(156,158,150,255),"metal"=>new Color32(129,146,155,255),
+                    "glow"=>Color.Lerp(light,Color.white,.32f),_=>body};
+                for(int i=0;i<=(layer.mirror?1:0);i++){
+                    p.BeginPath();
+                    for(int k=0;k<layer.points.Length;k++){
+                        var point=layer.points[k];
+                        var v=V(i==0?point.x:40-point.x,point.y);
+                        if(k==0)p.MoveTo(v);else p.LineTo(v);
+                    }
+                    Fill(tone);
+                }
+            }
+        }
         internal void Paint(string kind,string detail=null){
             switch(kind){
                 case "potion":Potion();break;

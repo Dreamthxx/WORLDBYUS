@@ -9,20 +9,23 @@ Label { padding:0; margin:0; color:#e9ece8; }
 .horizontal { flex-direction:row; align-items:center; }
 .spacer { flex-grow:1; }
 .divider { width:1px; height:16px; margin:0 12px; background-color:#69757c; }
-Button { background-color:rgba(210,235,233,.11); border-width:1px; border-color:rgba(235,250,248,.28); border-radius:8px; padding:4px 13px; margin:3px; min-height:32px; font-size:14px; color:#ebeeea; white-space:nowrap; transition-property:background-color,color,scale; transition-duration:140ms,130ms,95ms; transition-timing-function:ease-out; }
-Button:hover,Button:focus { background-color:#4b5d69; color:#eef5f1; }
+/* One soft reflection per glass surface. Keep lists and segmented controls flat inside it. */
+Button,.modeChoices { background-image:url("Reflection.png"); background-size:100% 100%; }
+Button { background-color:rgba(192,226,224,.12); border-width:0; border-radius:8px; padding:4px 13px; margin:3px; min-height:32px; font-size:14px; color:#ebeeea; white-space:nowrap; transition-property:background-color,color,scale; transition-duration:140ms,130ms,95ms; transition-timing-function:ease-out; }
+Button:hover,Button:focus { background-color:rgba(169,213,214,.26); color:#fff; }
 Button.selected { background-color:rgba(117,190,174,.29); color:#eef5f1; -unity-font-style:bold; }
-Button.selected:hover { background-color:#527270; }
-Button.primary,Button.save { background-color:#b5dccf; border-color:#eef5f1; color:#1a242b; -unity-font-style:bold; }
-Button.primary:hover,Button.save:hover { background-color:#d4eee4; color:#18222b; }
-Button.danger { color:#f1ab98; background-color:#44393c; }
-Button:focus { border-color:#d7fff5; }
+Button.selected:hover,Button.selected:focus { background-color:rgba(112,197,179,.48); }
+Button.primary,Button.save { background-color:rgba(182,226,210,.88); color:#142b2a; -unity-font-style:bold; }
+Button.primary:hover,Button.primary:focus,Button.save:hover,Button.save:focus { background-color:#d4eee4; color:#18222b; }
+Button.danger { color:#fff1ec; background-color:rgba(145,79,73,.94); }
+Button.danger:hover,Button.danger:focus { color:#fff; background-color:rgba(174,85,73,.98); }
 Button:active { scale:.98; }
 Button:disabled { opacity:.43; }
-/* Frosted panes share one light rim. Keep text and icons fully opaque. */
+/* A quiet reflection separates glass from scenery without outlining it. */
 #forge,#sheet,#deathActions,.worldBook,.worldDialog,.atlasPanel,.developerTools,.menuPane {
-    background-color:rgba(18,32,39,.85);
-    border-width:1px; border-color:rgba(246,255,253,.43); border-top-color:rgba(255,255,255,.65);
+    background-color:rgba(16,30,38,.89);
+    background-image:url("Reflection.png"); background-size:100% 100%;
+    -unity-background-image-tint-color:rgba(255,255,255,.32);
     border-radius:14px;
 }
 #deathScreen { display:none; position:absolute; top:0; bottom:0; left:0; right:0; background-color:rgba(18,28,40,.56); align-items:center; }
@@ -55,7 +58,7 @@ Slider { margin:4px 5px; min-height:19px; }
 #sheet { width:958px; max-width:92%; padding:26px 26px 29px; border-radius:13px; }
 #openTools { margin-top:16px; height:37px; }
 .developerTools { position:absolute; left:18px; top:20px; width:298px; padding:13px 14px 15px; border-radius:10px; }
-.developerTools.folded { padding:5px 10px; width:246px; border-width:1px; border-color:rgba(229,245,247,.42); }
+.developerTools.folded { padding:5px 10px; width:246px; }
 .developerTools Button { font-size:13px; min-height:29px; padding:3px 8px; margin:2px; }
 .developerTools .toolGrip { flex-grow:1; font-size:15px; -unity-font-style:bold; color:#c6e4dc; padding:7px 4px; }
 .toolBody { margin-top:5px; }
@@ -87,7 +90,10 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 #sheet .title { margin-left:8px; }
 
 #hud { flex-grow:1; align-items:center; justify-content:flex-end; }
-#monitor,#guide,#manual,#movement,#notice,#chain { position:absolute; background-color:rgba(18,33,40,.69); border-width:1px; border-color:rgba(250,255,255,.45); border-radius:8px; padding:6px 12px; font-size:13px; }
+#monitor,#guide,#manual,#movement,#chain { position:absolute; }
+#monitor,#guide,#manual,#movement,#notice,#chain,.mapCaption,.fpsReadout,.coordsReadout {
+    background-color:rgba(16,32,40,.81); background-image:url("Reflection.png"); background-size:100% 100%;
+    -unity-background-image-tint-color:rgba(255,255,255,.42); border-radius:8px; padding:6px 12px; font-size:13px; }
 #monitor { left:22px; top:22px; width:456px; padding:13px 17px; }
 #stats { white-space:normal; margin:9px 0 2px; flex-shrink:0; }
 #monitor .minor { color:#d4dfde; }
@@ -101,7 +107,10 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 #chainBar { height:3px; background-color:#60e4cd; margin-top:4px; }
 #guide { top:22px; right:24px; padding-left:0; }
 .key { background-color:rgba(128,147,146,.21); padding:2px 6px; border-radius:4px; font-size:13px; margin:0 6px 0 12px; color:#c6e4dc; }
-#notice { top:86px; min-width:285px; font-size:16px; max-width:42%; white-space:normal; -unity-text-align:middle-center; }
+/* Constrain the row first so wrapped text sets the surface height. */
+#noticeArea,#slotArea { position:absolute; align-items:center; }
+#noticeArea { top:86px; left:25%; right:25%; }
+#notice { max-width:100%; flex-shrink:0; padding:9px 17px; font-size:16px; white-space:normal; -unity-text-align:middle-center; }
 #movement { bottom:96px; left:24px; }
 #vitals,#slotCard {
     background-color:rgba(250,250,247,.38);
@@ -132,14 +141,14 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 #dashBar { height:3px; background-color:#a5e3d1; }
 #manual { bottom:28px; right:24px; padding-left:0; }
 #slots { justify-content:center; height:62px; margin-bottom:21px; }
-#slotCard { position:absolute; bottom:97px; max-width:46%; align-items:center; padding:7px 16px 9px; background-color:rgba(248,252,250,.44); }
-#equippedName { color:#0c2025; font-size:14px; -unity-font-style:bold; -unity-text-align:middle-center; }
-#equippedText { margin-top:3px; font-size:13px; color:#10252a; white-space:normal; -unity-text-align:middle-center; max-width:100%; }
+#slotArea { bottom:97px; left:27%; right:27%; }
+#slotCard { max-width:100%; flex-shrink:0; padding:7px 16px 9px; background-color:rgba(248,252,250,.44); }
+#equippedName { white-space:normal; flex-shrink:0; color:#0c2025; font-size:14px; -unity-font-style:bold; -unity-text-align:middle-center; }
+#equippedText { flex-shrink:0; margin-top:3px; font-size:13px; color:#10252a; white-space:normal; -unity-text-align:middle-center; max-width:100%; }
 .slot { width:55px; height:55px; margin:0 3px; align-items:center; justify-content:center; transition-property:translate; transition-duration:150ms; transition-timing-function:ease-out; }
 .slot.active { translate:0 -4px; }
-.slot,.placeBar Button { background-color:rgba(16,31,39,.62); border-radius:10px; border-width:1px; border-color:rgba(255,255,255,.44); }
-.slot.active,.placeBar Button.selected { background-color:rgba(37,72,74,.80); border-color:#c9f4e5; border-width:2px; }
-.placeBar Button:hover,.placeBar Button:focus { background-color:rgba(101,152,145,.54); border-color:white; }
+.slot { background-color:rgba(16,31,39,.62); border-radius:10px; border-width:1px; border-color:rgba(255,255,255,.44); }
+.slot.active { background-color:rgba(37,72,74,.80); border-color:#c9f4e5; border-width:2px; }
 .number { position:absolute; top:5px; left:7px; color:#eef5f1; font-size:10px; }
 .cooldown { position:absolute; bottom:8px; left:12px; right:12px; height:2px; background-color:rgba(229,245,247,.42); }
 .progress { height:2px; opacity:.65; }
@@ -150,7 +159,7 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 .compass { position:absolute; right:28px; top:24px; align-items:center; }
 .roundMap { width:148px; height:148px; border-radius:74px; border-width:2px; border-color:rgba(229,245,247,.42); background-color:#1d3036; }
 .north { position:absolute; top:7px; align-self:center; color:#eef5f1; -unity-font-style:bold; -unity-text-outline-color:#142327; -unity-text-outline-width:1px; }
-.mapCaption { background-color:rgba(22,32,41,.68); border-radius:8px; border-width:1px; border-color:rgba(245,255,250,.42); padding:4px 13px; margin-top:6px; color:#eef5f1; font-size:13px; }
+.mapCaption { padding:4px 13px; margin-top:6px; color:#eef5f1; font-size:13px; }
 .atlasPanel { position:absolute; top:6%; bottom:6%; left:6%; right:6%; border-radius:13px; padding:6px; }
 .atlasHeader { height:65px; padding:0 20px; }
 .mapBody { flex-direction:row; flex-grow:1; flex-basis:0; min-height:0; margin:0 15px; overflow:hidden; border-radius:8px; }
@@ -164,7 +173,7 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 .atlasFooter { height:43px; padding:0 21px; }
 .mapHelp { color:#d4dedd; font-size:13px; white-space:nowrap; }
 .mapReadout { font-size:13px; color:#afc5c7; }
-.fpsReadout,.coordsReadout { position:absolute; right:24px; background-color:rgba(13,24,24,.66); color:#eef5f1; border-width:1px; border-color:rgba(245,255,250,.42); border-radius:8px; font-size:14px; padding:3px 9px; }
+.fpsReadout,.coordsReadout { position:absolute; right:24px; color:#eef5f1; font-size:14px; padding:3px 9px; }
 .fpsReadout { top:12px; }
 .coordsReadout { top:12px; }
 .coordsReadout.withTiming { top:39px; }
@@ -173,18 +182,18 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 #guide.withReadouts { top:71px; }
 .worldShade { position:absolute; top:0; left:0; bottom:0; right:0; align-items:center; justify-content:center; background-color:rgba(15,23,32,.18); }
 .worldBook,.worldDialog { border-radius:13px; overflow:hidden; }
-.worldBook { width:80%; max-width:1140px; height:79%; max-height:735px; padding:6px; }
-.worldDialog { width:482px; padding:32px; }
+.worldBook { width:80%; max-width:1140px; height:79%; max-height:735px; }
+.worldDialog { width:482px; max-width:90%; padding:32px; }
 .worldDialog .horizontal { margin-top:25px; }
 .worldDialog .heading { white-space:normal; color:#eef5f1; font-size:20px; }
-.worldVista { height:22%; justify-content:flex-end; background-size:cover; background-position:center; }
+.worldVista { height:22%; border-radius:13px 13px 0 0; justify-content:flex-end; background-size:cover; background-position:center; }
 .worldHeader { height:60px; background-color:rgba(19,30,39,.80); padding:0 23px; }
 .worldColumns { flex-direction:row; flex-grow:1; flex-basis:0; min-height:0; }
 .worldLibrary,.worldForm { padding:23px 25px; }
 .worldLibrary { flex-grow:1; flex-basis:0; min-width:0; }
 .worldList { margin-top:21px; flex-grow:1; flex-basis:0; }
 .worldEmpty { margin-top:76px; align-items:center; }
-.worldForm { width:38%; background-color:rgba(86,117,126,.13); }
+.worldForm { width:38%; border-bottom-right-radius:13px; background-color:rgba(86,117,126,.13); }
 .worldForm .section { margin:15px 0 6px; font-size:14px; }
 .worldForm TextField { flex-grow:0; height:37px; margin:1px 0; }
 .worldForm .horizontal TextField { flex-grow:1; flex-basis:0; min-width:0; margin-right:6px; }
@@ -196,33 +205,36 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 .worldInfo { flex-grow:1; flex-basis:0; min-width:0; margin:0 12px 0 17px; }
 .worldLabel { font-size:16px; -unity-font-style:bold; margin-bottom:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .worldError,.seedHint.invalid { font-size:15px; color:#f1a989; }
-.worldError { padding-left:24px; margin-bottom:6px; }
+.worldError { margin-top:8px; white-space:normal; }
 #forge { width:88%; height:87%; max-width:1360px; max-height:826px; border-radius:13px; padding:6px; }
-.forgeHead { height:65px; padding:0 20px; border-bottom-width:1px; border-color:rgba(221,245,239,.17); }
+.forgeHead { height:65px; padding:0 20px; border-bottom-width:1px; border-color:rgba(221,245,239,.10); }
 .forgeHead .title { font-size:22px; margin-left:9px; }
 .slotIndex { font-size:11px; color:#c6e4dc; margin-right:3px; }
-.placeBar { margin-left:4px; }
-.placeBar Button { width:53px; height:36px; padding:0 8px; margin:0 2px; flex-direction:row; justify-content:space-between; align-items:center; }
+.placeBar { margin-left:8px; padding:5px 2px; border-radius:12px; background-color:rgba(6,17,24,.67); }
+.placeBar Button { width:53px; height:36px; padding:0 8px; margin:0 3px; background-color:rgba(68,90,101,.92); flex-direction:row; justify-content:space-between; align-items:center; }
+.placeBar Button.selected { background-color:rgba(70,143,129,.98); }
+.placeBar Button:hover,.placeBar Button:focus { background-color:#587887; }
+.placeBar Button.selected:hover,.placeBar Button.selected:focus { background-color:#529989; }
 .forgeMain { flex-grow:1; flex-basis:0; min-height:0; align-items:stretch; }
 #abilityShelf { width:224px; padding:0 10px 9px 15px; }
 .captionRule { flex-direction:row; align-items:center; margin:17px 3px 8px; }
 .captionRule .section { color:#c6e4dc; font-size:14px; letter-spacing:.45px; }
-#abilityShelf Button { height:35px; min-height:35px; padding:0 9px; margin:1px 0; flex-direction:row; align-items:center; justify-content:flex-start; background-color:rgba(0,0,0,0); border-width:0; border-radius:7px; }
+#abilityShelf Button { background-image:none; height:35px; min-height:35px; padding:0 9px; margin:1px 0; flex-direction:row; align-items:center; justify-content:flex-start; background-color:rgba(0,0,0,0); border-width:0; border-radius:7px; }
 #abilityShelf Button:hover,#abilityShelf Button:focus { background-color:rgba(113,152,148,.16); }
 #abilityShelf Button.selected { background-color:rgba(93,148,132,.39); }
 .entryName { font-size:14px; margin-left:10px; flex-shrink:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .selected .entryName { color:#eef5f1; -unity-font-style:bold; }
-#abilityWork { flex-grow:1; flex-basis:0; min-width:0; padding:17px 22px 16px; background-color:rgba(8,20,27,.10); border-width:0 1px; border-color:rgba(221,245,239,.17); }
+#abilityWork { flex-grow:1; flex-basis:0; min-width:0; padding:17px 22px 16px; background-color:rgba(8,20,27,.10); border-width:0 1px; border-color:rgba(221,245,239,.10); }
 .designTitle { min-height:30px; }
 .selectionMark { position:absolute; top:0; left:0; height:21px; width:3px; border-radius:2px; background-color:#b5dccf; transition-property:translate; transition-duration:165ms; transition-timing-function:ease-out; }
 .designTitle .heading { margin-left:9px; font-size:20px; flex-shrink:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .price { color:#c6e4dc; font-size:14px; flex-shrink:0; }
-.description { font-size:14px; white-space:normal; margin:5px 0 14px; color:#d5dfdc; }
+.description { flex-shrink:0; font-size:14px; white-space:normal; margin:5px 0 14px; color:#d5dfdc; }
 #playhead { position:absolute; bottom:0; left:0; height:2px; background-color:#b5dccf; }
 #abilityChart { flex-grow:1; flex-basis:0; min-height:90px; background-color:#26313b; overflow:hidden; border-radius:9px; }
 .playback { height:43px; }
-.playback Button { background-color:rgba(0,0,0,0); min-height:27px; font-size:13px; padding:2px 7px; margin:0 1px; color:#c6e4dc; border-width:0; }
-.playback Button:hover { background-color:#364651; }
+.playback Button { background-image:none; background-color:rgba(0,0,0,0); min-height:27px; font-size:13px; padding:2px 7px; margin:0 1px; color:#c6e4dc; border-width:0; }
+.playback Button:hover,.playback Button:focus { background-color:#364651; }
 .composer { padding:3px 7px 6px; border-radius:11px; background-color:rgba(9,20,28,.41); border-width:1px; border-color:#475456; }
 .composer.writing { border-color:#b5dccf; }
 #abilityPrompt { height:59px; margin:0; font-size:15px; white-space:normal; }
@@ -245,47 +257,45 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 .modelPicker Button { padding:3px 10px; min-height:29px; margin:1px 2px; font-size:13px; border-radius:5px; }
 #abilityDetail .modelPicker { margin:0 0 6px; }
 #abilityDetail .modelPicker Button { flex-grow:1; flex-basis:0; min-width:0; padding:3px 1px; }
-.modelPicker Button.selected, #abilityDetail .modelPicker Button.selected { border-color:#b5dccf; background-color:#375d56; color:#eef5f1; }
 #abilityDetail Button.save { height:37px; font-size:15px; }
 #abilityDetail .danger { margin-top:18px; }
 .slotSummary { font-size:14px; margin:3px 4px 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #abilityKey { margin:8px 0; height:32px; }
 #failedLua { height:150px; white-space:normal; font-size:13px; }
 #abilityLua { height:246px; white-space:normal; font-size:13px; }
-#abilityStatus { min-height:35px; margin:0; padding:8px 20px; border-top-width:1px; border-color:rgba(221,245,239,.17); color:#bdceca; }
+#abilityStatus { min-height:35px; margin:0; padding:8px 20px; border-top-width:1px; border-color:rgba(221,245,239,.10); color:#bdceca; }
 .constructHP { position:absolute; left:0; top:0; width:68px; height:24px; justify-content:flex-end; }
 .constructTrack { height:6px; background-color:rgba(30,27,25,.58); overflow:hidden; }
 .constructValue { -unity-text-align:middle-center; font-size:12px; color:#f2e7d1; background-color:rgba(20,25,24,.78); }
 
-/* The landscape is prefiltered. Only menus use the full-screen backdrop. */
+/* Only menus use the full-screen backdrop. */
 #landscape,.pausePage,.dusk { position:absolute; top:0; right:0; bottom:0; left:0; }
 #landscape,.pausePage { display:none; align-items:center; justify-content:center; }
 #landscape { background-color:#34454a; background-size:cover; background-position:center; }
-.dusk { background-color:rgba(12,26,33,.35); }
+.dusk { background-color:rgba(12,26,33,.43); }
 .titlePage { align-items:center; }
-.wordmark { font-size:60px; letter-spacing:7px; -unity-text-align:middle-center; margin:0 0 36px; color:#f5f6ee; text-shadow:0 3px 9px rgba(6,24,32,.74); }
+.wordmark { font-size:56px; letter-spacing:2px; -unity-text-align:middle-center; margin:0 0 36px; color:#f5f6ee; text-shadow:0 3px 9px rgba(6,24,32,.74); }
 .modes { width:414px; }
 #continueGame {
     flex-direction:row; align-items:center; justify-content:space-between;
     height:58px; margin:0 0 14px; padding:0 18px;
-    background-color:rgba(191,228,215,.94); border-radius:10px; border-color:rgba(246,255,252,.8);
+    background-color:rgba(190,230,216,.88); border-radius:10px;
 }
-#continueGame:hover,#continueGame:focus { background-color:#d8f4e8; border-color:white; }
+#continueGame:hover,#continueGame:focus { background-color:#d8f4e8; }
 .resumeText { flex-grow:1; min-width:0; margin:0 18px; }
 .resumeArrow { position:absolute; right:18px; top:19px; }
 .resumeLabel { -unity-text-align:middle-center; color:#16332f; font-size:16px; -unity-font-style:bold; letter-spacing:.5px; }
 .continueHint { -unity-text-align:middle-center; -unity-font-style:normal; color:#365450; font-size:13px; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .modeChoices {
     flex-direction:row; align-items:center; padding:4px; border-radius:12px;
-    background-color:rgba(14,30,37,.74); border-width:1px;
-    border-color:rgba(238,255,249,.35); border-top-color:rgba(245,255,252,.56);
+    background-color:rgba(12,29,36,.77);
 }
 .modeChoices Button {
     flex-grow:1; flex-basis:0; align-items:center; justify-content:center;
     margin:0; height:94px; padding:0 0 9px; border-radius:8px;
-    border-color:transparent; background-color:transparent;
+    background-image:none; background-color:transparent;
 }
-.modeChoices Button:hover,.modeChoices Button:focus { background-color:rgba(177,228,210,.16); border-color:rgba(206,245,235,.42); }
+.modeChoices Button:hover,.modeChoices Button:focus { background-color:rgba(177,228,210,.24); }
 .modeChoices Button:disabled { opacity:.65; }
 .modeRule { width:1px; height:46px; background-color:rgba(223,246,240,.21); }
 .modeLabel { font-size:14px; margin-top:5px; letter-spacing:.3px; color:#f1f6f4; }
@@ -294,10 +304,10 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 .titleUtilities Button {
     width:124px; height:40px; margin:0 7px; padding:0; border-radius:9px;
     -unity-text-align:middle-center; font-size:14px; letter-spacing:.5px;
-    background-color:rgba(14,30,37,.47); border-color:rgba(244,255,251,.32); color:#f4f7f3;
+    background-color:rgba(12,29,36,.72); color:#f4f7f3;
     text-shadow:0 1px 3px rgba(5,18,24,.65);
 }
-.titleUtilities Button:hover,.titleUtilities Button:focus { background-color:rgba(22,49,54,.74); border-color:rgba(244,255,251,.68); }
+.titleUtilities Button:hover,.titleUtilities Button:focus { background-color:rgba(54,102,99,.88); }
 .menuPane Button { margin:5px 0; min-height:49px; font-size:18px; border-radius:10px; letter-spacing:1px; }
 .pausePage { background-color:rgba(13,25,31,.26); }
 .menuPane { width:390px; padding:26px 32px 29px; }

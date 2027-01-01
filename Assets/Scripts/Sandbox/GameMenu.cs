@@ -73,6 +73,11 @@ namespace Boxsand
             titleEmblem=new SpellGlyph("mirror",new Color32(222,242,232,255),46);
             titlePage.Add(titleEmblem);
             wordmark=Text(titlePage,"WORLDBYUS","wordmark");
+            var titleFont=Resources.Load<Font>("Merienda");
+            if(titleFont){
+                wordmark.style.unityFontDefinition=FontDefinition.FromFont(titleFont);
+                wordmark.style.unityFont=titleFont;
+            }
             modes=Box(titlePage,"modes");
             titlePage.RegisterCallback<GeometryChangedEvent>(_=>{
                 if(introTime<IntroDuration)ApplyTitleIntro();

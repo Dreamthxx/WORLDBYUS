@@ -32,7 +32,7 @@ namespace Boxsand
 {
     public sealed partial class SpellWorkshop
     {
-        float stepStart;
+        float stepStart,wrappedHeight;
         int simulatedRequests;
         SpellRecipe beforeFailure;
         Vector3 startPilot,startBody;
@@ -41,6 +41,7 @@ namespace Boxsand
         Keyboard simulated;
         Mouse wheel;
         int initialSlot;
+        bool loadingCaptured;
         RenderTexture fullPanel;
         WorldLibrary savedWorlds;
         internal bool CheckInterface(int t){
@@ -59,7 +60,19 @@ namespace Boxsand
                 GL.Clear(true,true,Color.clear);RenderTexture.active=prev;
             }
             void Snap(string name)=>SaveBoard(name,true);
-            if(t is 49 or 55 or 64 or 79 or 88 or 97 or 101 or 106 or 109 or 117 or 126 or 129)ClearFrame();
+            void RenderBackdrop(){
+                var view=caster.View;
+                var previous=view.targetTexture;
+                view.targetTexture=board;
+                try{view.Render();}finally{view.targetTexture=previous;}
+            }
+            void CheckWrap(Label label){
+                var area=label.contentRect;
+                var measured=label.MeasureTextSize(label.text,area.width,VisualElement.MeasureMode.Exactly,0,VisualElement.MeasureMode.Undefined);
+                Check(area.height+1>=measured.y&&area.height>label.resolvedStyle.fontSize*1.8f,
+                      $"wrapped {label.name} fits {area} measured {measured}");
+            }
+            if(t is 49 or 55 or 64 or 79 or 88 or 97 or 101 or 106 or 109 or 117 or 126 or 133)ClearFrame();
             void ChangeSize(int w,int h){
                 var oldPanel=board;
                 fullPanel??=board;
@@ -318,25 +331,59 @@ end
                 Check(monitor.resolvedStyle.display==DisplayStyle.Flex&&history.resolvedStyle.display==DisplayStyle.Flex&&
                     stats.text.Contains("시드")&&resourceDetails.text.Contains("기력")&&fps.text.EndsWith(" FPS")&&
                     stats.worldBound.yMin>=resourceDetails.worldBound.yMax,"diagnostics include resources, world, history and FPS");
-                controls.Diagnostics=false;controls.ToggleReadouts();}
-            if(t==124){
-                // UI Toolkit paints later this frame. Let it blend once over the scene in linear space.
-                var view=caster.View;
-                var previous=view.targetTexture;
-                view.targetTexture=board;
-                try{view.Render();}
-                finally{view.targetTexture=previous;}
+                controls.Diagnostics=false;controls.ToggleReadouts();
+                notice.style.maxWidth=slotCard.style.maxWidth=285;
+                world.Inform(AbilityExamples.Crawler().description);
+                equippedText.text=AbilityExamples.Crawler().description;
             }
+            if(t==121)RenderBackdrop();
+            if(t==122){
+                SaveBoard("GlassNarrowHint");
+                CheckWrap(notice);CheckWrap(equippedText);
+                Check(notice.contentRect.height>55&&slotCard.worldBound.Contains(equippedText.worldBound.max),
+                      "narrow vehicle hint and skill card expand");
+                notice.style.maxWidth=slotCard.style.maxWidth=StyleKeyword.Null;
+                SelectSlot();
+                world.Inform(AbilityExamples.Crawler().description+" 주변 지형을 확인한 뒤 이동하세요. 전차에서 내리면 원래 시점으로 돌아옵니다.");
+            }
+            if(t==124)RenderBackdrop();
             if(t==125){
+                var vitalsStyle=root.Q("vitals").resolvedStyle;
+                Check(vitalsStyle.borderTopWidth>0&&vitalsStyle.borderTopWidth==slotCard.resolvedStyle.borderTopWidth&&
+                      Mathf.Abs(vitalsStyle.borderTopColor.a-.65f)<.01f&&Mathf.Abs(vitalsStyle.backgroundColor.a-.38f)<.01f,
+                      $"white resource glass keeps its rim ({vitalsStyle.borderTopWidth}px)");
                 Check(Mathf.Abs(slotCard.resolvedStyle.backgroundColor.a-.44f)<.01f&&
                       equippedText.resolvedStyle.color.a>.99f,"translucent skill background and opaque text");
                 SaveBoard("PlayerVitals");
+                wrappedHeight=notice.contentRect.height;
+                CheckWrap(notice);
+                Check(notice.worldBound.yMax<hud.worldBound.center.y,"control hint clears reticle");
+                world.Inform("F  하차");
             }
             if(t==127){Snap("PlayUI");
+                Check(notice.contentRect.height<wrappedHeight&&notice.contentRect.height>0,"short hint shrinks again");
                 Check(coords.text.Contains("°C")&&coords.resolvedStyle.display==DisplayStyle.Flex&&
                     monitor.resolvedStyle.display==DisplayStyle.None&&fps.resolvedStyle.display==DisplayStyle.None,
                     "F3 shows only coordinates and environment");
-                controls.ToggleReadouts();controls.Map(true);}
+                controls.ToggleReadouts();
+                controls.Edit(true);
+                var crawler=AbilityExamples.Crawler();
+                foreach(var saved in book.Saved)
+                    if(saved.lua==crawler.lua){crawler=book.Playable(saved);break;}
+                SelectDesign(crawler);
+            }
+            if(t==128){
+                if(job!=null||editor.resolvedStyle.opacity<1)return false;
+                chartStart=Time.unscaledTime-2.05f;RenderPage();
+            }
+            if(t==130)RenderBackdrop();
+            if(t==131){
+                SaveBoard("GlassFieldForge");
+                Check(places.childCount==5&&places[0].worldBound.xMax+4<places[1].worldBound.xMin&&
+                      forge.resolvedStyle.borderTopWidth==0&&deleteAbility.resolvedStyle.borderTopWidth==0&&
+                      (!deleteAbility.visible||deleteAbility.resolvedStyle.display==DisplayStyle.None||deleteAbility.resolvedStyle.backgroundColor.a>.9f),"borderless workshop and separated slots");
+                controls.Edit(false);controls.Map(true);
+            }
             if(t==139){
                 Snap("Cartography");controls.Map(false);gate.LeaveWorld();
                 controls.CameraRig.FreeAim=false;
@@ -483,6 +530,14 @@ end
                           "utility button size and hit area "+action.name);
             }
             if(t==244){
+                var logoFont=wordmark.resolvedStyle.unityFont;
+                Check(logoFont&&logoFont.name=="Merienda"&&continueHint.resolvedStyle.unityFont!=logoFont,
+                      "Merienda only on the wordmark");
+                foreach(var button in new[]{continueGame,freeWorld,root.Q<Button>("titleSettings"),root.Q<Button>("resume"),createWorld}){
+                    var style=button.resolvedStyle;
+                    Check(style.borderLeftWidth+style.borderRightWidth+style.borderTopWidth+style.borderBottomWidth==0,
+                          "borderless button "+button.name);
+                }
                 Check(controls.ScreenMenu==LabControls.Menu.Title&&recent!=null&&
                       titlePage.resolvedStyle.display==DisplayStyle.Flex,"title shows latest saved world");
                 Check(continueHint.text==recent.name&&continueGame.worldBound.Contains(continueHint.worldBound.center)&&
@@ -499,6 +554,14 @@ end
             if(t==259)PressTool("freeWorld");
             if(t==267){
                 Check(controls.ChoosingWorld&&Time.timeScale==0,"title opens world browser");
+                var vista=worldBook.Q(className:"worldVista");
+                var form=worldBook.Q(className:"worldForm");
+                var bounds=worldBook.contentRect;
+                Check(Vector2.Distance(vista.layout.min,bounds.min)<1.5f&&
+                      Mathf.Abs(vista.layout.xMax-bounds.xMax)<1.5f&&
+                      Vector2.Distance(worldBook.WorldToLocal(form.worldBound.max),bounds.max)<1.5f&&
+                      vista.resolvedStyle.borderTopLeftRadius>0&&vista.resolvedStyle.borderTopRightRadius>0&&
+                      form.resolvedStyle.borderBottomRightRadius>0,"world cover and form follow window corners");
                 SaveBoard("GlassWorlds");
                 CancelWorlds();
                 ChangeSize(1632,788);
@@ -511,7 +574,12 @@ end
                 PressTool("continueGame");
                 ChangeSize(0,0);
             }
-            if(t==275&&controls.ChoosingWorld)return false;
+            if(t==275&&controls.ChoosingWorld){
+                if(!loadingCaptured&&worldLoading.worldBound.width>0&&worldPanel.resolvedStyle.opacity>.99f){
+                    SaveBoard("GlassLoading");loadingCaptured=true;
+                }
+                return false;
+            }
             if(t==277){
                 Check(CanMap&&!controls.InMenu&&controls.CameraRig.enabled&&!motor.Suspended,"continue loads and resumes");
                 controls.Navigate(LabControls.Menu.Pause);
@@ -545,12 +613,7 @@ end
                 Check(trialView!=null,"beam preview ready");
                 chartStart=Time.unscaledTime-.72f;RenderPage();
             }
-            if(t==305||t==315){
-                var view=caster.View;
-                var previous=view.targetTexture;
-                view.targetTexture=board;
-                try{view.Render();}finally{view.targetTexture=previous;}
-            }
+            if(t==305||t==315)RenderBackdrop();
             if(t==306){
                 SaveBoard("GlassForge");
                 controls.Edit(false);

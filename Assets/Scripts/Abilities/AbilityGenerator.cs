@@ -22,12 +22,16 @@ namespace Boxsand.Magic
             for(int i=0;i<Models.Length;i++)if(Models[i].id==id)return i;
             return 0;
         }
-        const string IconGuide=@"After the header, draw a distinct small icon for this ability in one Lua comment. Example format -- icon: 27 81 d7 8d 27 / 86 89
-Each point is two hexadecimal digits xy (0..f, origin top left). Use 1-4 strokes separated by /, 4-32 total points. Use the whole square and a simple recognizable outline. Last stroke is gold. Do not copy the example.
+        const string IconGuide=@"After header match the actual silhouette. If a good fit use -- emblem: SHAPE [DETAIL]. Shapes: potion tank comet vortex leap beam hammer hook gauntlet shield mirror tower wave eye time crystal bolt orbit paw heal. Optional detail: frost ember echo wind.
+For new objects design a unique filled vector emblem, never substitute a vaguely related preset. One line -- glyph: paint x,y x,y Qcx,cy x,y ... / paint ... . 1..39 integer coordinates, top left origin, closed layers back to front. Q control before curved endpoint. Paint body light dark edge gold stone metal glow. Suffix * duplicates a layer across x=20. 12 layers max, 96 pairs, 480 chars. Use broad shapes, small highlights. Example syntax: -- glyph: dark 4,12 20,3 36,12 Q34,30 20,38 Q6,30 4,12 / light 10,14 19,9 19,30
 ";
-        const string Instructions=@"Return ONLY runnable MoonSharp Lua. First line -- Korean title | short Korean description with controls | active | Frost
-Choose mode active, charge, toggle or passive and an appropriate Aspect. Stamina and cooldown are automatic. Keep the full Lua body under 5000 characters.
-Review the motion catalog and choreograph the caster and any generated characters using supported actions. Use cast_motion for the player, animate for figures. For a single continuous held player ray use channel_beam once, never a volley.
+        const string Instructions=@"Return ONLY runnable MoonSharp Lua. First line -- Korean title | short Korean description with controls | active | Neutral
+Keep the requested target, controls, mechanics and restrictions. Default to Neutral and natural materials. No unrequested element, status, ornamental name or lore. For an explicit theme or free invention choose an appropriate aspect. Never infer behavior from a category. Design the silhouette, target selection, approach, recovery and timing independently. Check reach and loss of target. Compose input, linking, movement and actions separately. Respect requested controls. Do not give an object jump, fire or steering just because of its name or a player link. A moving creation needs visible articulation. Use loops and symmetry. Search for mandatory targets first and use finish() return if missing. Place a required spawn or build before other gameplay actions. Separate placement direction from shooting direction. For autonomous attacks locate a live target each shot and aim from the actual firing point. Independently triggered, stationary and mobile designs are all valid when they meet the request.
+Choose mode active, charge, toggle or passive and the requested Aspect. Stamina and cooldown are automatic. Keep the full Lua body under 5000 characters.
+Review the motion catalog and choreograph the caster and any generated characters using supported actions. Use cast_motion for the player, animate for figures. For a healing potion, for example, use cast_motion('Drink',2.6) with a small bottle figure following player 0 and heal at 0.45s. Preserve requested effects and timing. Use Eat for food, Block for guarding, GroundCast for placement, Burst for radial effects, Gather then Fire for charged releases. Match contact to effect timing. Never restart a pose per tick. For a single continuous held player ray use channel_beam once, never a volley.
+For hand-fired bolt or beam read muzzle() at release and aim from that point. Use channel_beam for a held player ray. Keep deliberate remote origins. A projectile already leaves its chosen wake in world space. Avoid moving a second luminous body, repeated pops or a trail-shaped mesh in lockstep with it.
+Before returning code, check every spatial variable: handle vs position vs direction vs velocity, world vs local, foot vs hit centre vs release point. Trace one real use from acquisition to contact and expiry. Check lost targets, moving actors and unequal terrain. Do not print this review. Honor intended misses and deliberate offsets.
+Plan the visual beats along with the behavior. For new visible magic choose vfx tokens fitting the requested material, geometry and motion before release. Give the dominant action one silhouette and a quieter secondary accent. For buildup use a short oriented aura or inward emit. For support, movement or terrain use aura, ribbon or emit at the correct position. For a moving mark pass its handle as aura's last argument. For a tether set a ray token before line. Vary shapes with intent: a converging effect can combine fold with curl:inward, a shock front ripple with scale:wave, a rising effect crown with quill:curtain. Choose your own combination from the catalog. Omit repeated accents already supplied by automatic contact. Use a distinct release or impact only when it occurs. Place impact accents in on_hit using actual contact xyz. For repeated actions prefer the built-in wake, never emit every tick. Match colors across stages. Skip extra decoration when requested or for plain physical objects. Keep visuals separate from gameplay and preserve the rest on edits.
 Implement behavior by reading state, computing in Lua and writing changes. Lifecycles, movement laws, input conditions, firing and cooldowns belong in Lua. Combine the independent primitives below. Do not invent a special API per skill. Show only effects that really occur. No markdown. If impossible reply ERROR plus a precise Korean explanation. Design a distinct silhouette in design() for requested objects. Always emit complete functions.
 "+LuaCast.Manual;
         internal const string ControlExample=@"local h
@@ -46,16 +50,16 @@ function on_signal() finish() end";
         // The cloud model always receives the full API. No keyword-based example
         // selection or local model formatting constraints enter this request.
         internal const string CloudGuide=Instructions+@"
-Before output check every argument range, timer end and cumulative count including both caster and spawned objects. Use only the listed globals (no math.* or pairs). Keep lines below 512 characters. Use only the icon comment, no requires list. The name and description are checked against actions actually run; mention only implemented actions. On a repair return the complete corrected program preserving working code.
+Before output check every argument range, timer end and cumulative count including both caster and spawned objects. Use only the listed globals (no math.* or pairs). Keep lines below 512 characters. Use only the emblem or glyph comment, no requires list. The name and description are checked against actions actually run; mention only implemented actions. On a repair return the complete corrected program preserving working code.
 Write a unique program for the user's requested behavior. Use a Korean name (1-32 characters) and description (up to 120 characters). Keep user-requested controls, release conditions, materials and spatial relationships. When revising, preserve unrelated behavior.
 Use the available observations, transforms, timers, inputs and state changes to implement the mechanic. Separate visual motion from collision, input, aim and damage. Resolve current positions and aim at the time of each action. Describe any unsupported behavior honestly. Use skin('player',1) for the player's own appearance and current pose, and on_effect with replay for mirrored attacks. Never substitute a click for a successful cast or silently claim a full spell replay. Use the game's character skeleton for requested goblins with skin, attach distinctive equipment by socket, and time animate, bone and hit events together. For new species sculpt joined volumes and animate linked joints with readable anticipation, contact and recovery. Use form, oval and bevel for the main silhouette, material changes where parts join and fine details around the focal point. A machine should visibly articulate and its firing direction must agree with its barrel. Honor requested scale and colors.
 "+IconGuide;
 
-        const string FormExample=@"-- 얼음 깃대 | 3초 동안 떠 있다가 파편이 날립니다 | active | Frost
+        const string FormExample=@"-- 깃대 | 3초 동안 떠 있다가 파편이 날립니다 | active | Neutral
 function design()
  model(1)
  post('iron',1,0.05)
- rail('ice',0.46,0.85,0.18,0.18)
+ rail('steel',0.46,0.85,0.18,0.18)
  caps('steel',0.46,0.85,0.18,0.18,0.05)
 end
 function on_cast()
@@ -64,7 +68,7 @@ function on_cast()
  x=x+dx*2 z=z+dz*2 y=y+1.3
  figure(x,y,z,1,3,0)
  after(3,function()
-  emit(x,y,z,0,1,0,'shard','ice','mist',16,4,0.04,0.6,60,-5,30)
+  emit(x,y,z,0,1,0,'shard','steel','mist',16,4,0.04,0.6,60,-5,30)
  end)
 end
 Adapt colors, dimensions, material and timing. No extra callbacks.";
@@ -74,17 +78,15 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
             string example="";
             if(Need("빔|광선|레이저|beam|laser")&&Need("누르|누른|꾹|지속|유지|hold|held|continuous"))
                 example="\nHeld ray example, active mode. Adapt width, aspect and limit.\n"+AbilityExamples.SustainedBeam().lua;
-            else if(Need("탑승|운전|조종석|탈것|차량|전차|탱크|rideable|drive a |vehicle"))
-                example="\nLua composition example. Adapt the program, not just the title.\n-- 황동 전차 | W/S 이동 A/D 회전 좌클릭 사격 F 해제 | active | Fire\n"+AbilityExamples.CrawlerCode;
             else if(Need("조종|빙의|possess|remote control"))
-                example="\nIndependent input and camera example, world X and Z axes. Adapt the controls.\n-- 시야 이동 | WASD 이동, F 해제 | active | Void\n"+ControlExample;
-            else if(Need("포탑|터렛|turret"))
-                example="\nAutonomous stationary defense example. arm handles all tracking and shooting after the program ends. For persistent auto fire use duration 0 and only on_cast, no on_tick.\n-- 수호 | 가까운 적을 추적합니다 | active | Frost\n"+AbilityExamples.Sentry().lua;
+                example="\nIndependent input and camera example, world X and Z axes. Adapt the controls.\n-- 시야 이동 | WASD 이동, F 해제 | active | Neutral\n"+ControlExample;
+            else if(Need("자동.*(사격|공격|발사)|auto.*(attack|fire)"))
+                example="\nChoose the target rule and firing cadence independently of the shape. For simple autonomous fire arm is optional.";
             else if(Need("물체|모형|모양|외형|손잡이|디자인|설계|figure|model|design")){
                 example="\nWorked example for decorative art only. Preserve all requested interactions.\n"+FormExample;
             }
-            else if(Need("치유|회복|heal"))example="\nHealth is 체력, stamina is 기력. The game already charges stamina. Example of a delayed health change, adapt amounts and times.\n-- 활력 | 체력을 두 번 회복합니다 | active | Sun\nfunction on_cast()\n delta(0,'hp',4)\n after(2,function() delta(0,'hp',3) end)\nend";
-            return Instructions+example+"\nStart with -- Korean title | Korean description | active | Aspect then write function on_cast() ... end. Output a single complete Lua program. Never assign to a function call.";
+            else if(Need("치유|회복|heal"))example="\nHealth is 체력, stamina is 기력. The game already charges stamina. Example of a delayed health change, adapt amounts and times.\n-- 활력 | 체력을 두 번 회복합니다 | active | Neutral\nfunction on_cast()\n delta(0,'hp',4)\n after(2,function() delta(0,'hp',3) end)\nend";
+            return Instructions+IconGuide+example+"\nStart with -- Korean title | Korean description | active | Aspect then the emblem or glyph comment and function on_cast() ... end. Output a single complete Lua program. Never assign to a function call.";
         }
         [Serializable] sealed class Reasoning {public string effort="low";}
         [Serializable] sealed class Cloud
@@ -199,6 +201,12 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
         }
         internal static void VerifyIntent(string prompt,SpellRecipe skill,AbilityReport report)
         {
+            if(skill.mode!="passive"&&CastPresentation.Consumable(skill,out bool drink)&&
+               (drink?!report.drinks:!report.eats)&&
+               (report.presentation.speed<=0||report.presentation.Clip.action!=(drink?MotionId.Drink:MotionId.Eat)))
+                throw new InvalidOperationException(drink?"마시는 동작에 cast_motion('Drink')를 사용하세요.":"먹는 동작에 cast_motion('Eat')를 사용하세요.");
+            if(skill.lua.Contains("-- glyph:")&&VectorMark.Read(skill.lua)==null)
+                throw new InvalidOperationException("glyph 도형 좌표와 면적, 레이어 한도를 확인하세요.");
             // Ignore explicit removal requests before checking for promised mechanics.
             string text=System.Text.RegularExpressions.Regex.Replace(
                 (prompt+" "+skill.description+" "+skill.title).ToLowerInvariant(),
@@ -210,20 +218,40 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
             if(Match(@"(?:적|상대|고블린|몬스터).{0,20}그랩|그랩.{0,20}(?:적을|상대|고블린|몬스터)|맞[은춘] 적.{0,10}끌어|hook.{0,12}pull.{0,10}enem")&&!Match("그랩 없이|그랩 제외|장식만|이펙트만")&&report.pullDistance<.1f)
                 throw new InvalidOperationException("적이 가까워지지 않았습니다. 충돌 함수의 5번째 인수로 피격 대상을 읽고 velocity 또는 kick으로 당기세요.");
             bool attached=Match("탑승|올라타|타고|rideable|ride a |drive a |board a ");
+            if(report.worldLocked&&Match("wasd|전후진|전진|운전|주행|drive|forward")&&!Match("월드 좌표|절대 방향|동서남북|world axes|cardinal"))
+                throw new InvalidOperationException("시점과 생성 방향을 90도 돌린 뒤 W 진행 방향이 어긋납니다. basis('view',x,0,z)나 basis(h,0,0,1)로 실제 축을 매 틱 읽으세요.");
             if(attached&&!report.linked)
                 throw new InvalidOperationException("연결된 신체가 없습니다. 실제 spawn 객체에 follow(0,id,0,0,0)를 사용하세요.");
-            if(attached&&Match("운전|주행|전차|탱크|차량|drive|tank")&&!report.driven)
+            if(attached&&Match("운전|직접 주행|직접 이동|wasd|drive|steer")&&!report.driven)
                 throw new InvalidOperationException("이동 입력에 따른 변위가 없습니다. capture('move',1), input('z'), velocity를 조합하세요.");
             if((attached||Match("직접 조준|직접 발사|수동 사격|manual fire"))&&Match("공격|사격|발사|shoot|fire|attack")&&!Match("자동|automatic")&&!report.manualFire&&!report.Ran(Op.ChannelBeam))
                 throw new InvalidOperationException("입력에 따른 사격이 없습니다. capture('primary',1) 후 on_tick에서 input('primary')로 발사하세요.");
             bool clone=Match("분신|복제체|decoy|clone");
-            if(clone&&!report.decoy)
-                throw new InvalidOperationException("분신에는 spawn(...,'decoy',...)로 생성한 실제 대상이 필요합니다.");
+            if(clone&&!report.Ran(Op.Spawn)&&!report.Ran(Op.Figure))
+                throw new InvalidOperationException("요청한 개체가 나타나지 않았습니다. 외형과 필요한 물리 동작을 확인하세요.");
             if(Match("회전|돌려치|빙글|spin")&&!Match("회전축|궤적만|이펙트만|회전하지|주변을|주위를|궤도|orbit")){
-                if(clone&&!report.spinClone)throw new InvalidOperationException("분신 몸체를 spin(clone,720,1.5)으로 회전하세요.");
+                if(clone&&!report.spinObject)throw new InvalidOperationException("회전할 물체의 실제 ID를 spin에 전달하세요.");
                 if(Match("본체|시전자|내 몸|자신이|caster")&&!report.spinSelf)throw new InvalidOperationException("본체 회전은 spin(0,720,1.5)이 필요합니다.");
             }
-            if(Match("전방|정면|조준 방향|straight ahead|forward")&&report.offAxis&&!Match("유도|부채꼴|산탄|방사|나선|고정|spread|fan|homing"))
+            // Only the user's directional firing request binds shots to the reticle.
+            // "전방에 궁수를 소환" describes placement, even if the archer fires later.
+            string request=(prompt??"").ToLowerInvariant();
+            // Require evidence of a hit only for attacks promising direct target contact.
+            bool Requested(string pattern)=>System.Text.RegularExpressions.Regex.IsMatch(request,pattern);
+            bool targetedShot=Requested(@"적을|적에게|적에\s*명중|적군|적의|적한테|적\s*(?:향해|조준|추적)|몬스터|고블린|상대(?:를|에게)|\b(?:enemy|enemies|target)\b")&&
+                Requested(@"화살|활로|사격|쏘|쏴|맞히|명중|발사|shoot|arrow|\bhit\b|\bfire\b");
+            bool contact=report.singleTargetShots?report.singleTargetContact:report.projectileHits>0;
+            if(targetedShot&&report.shots>0&&!contact&&
+               !Requested(@"경고|견제|빗나|머리\s*위|폭발|지면|회피|범위|막아|차단|반사|warning|miss deliberately|ground|area")){
+                string detail=float.IsInfinity(report.closestPass)?"":Mathf.Abs(report.passHeight)>.05f?
+                    $" 가장 가까이 지나갈 때 피격 중심보다 {Mathf.Abs(report.passHeight):0.00}m {(report.passHeight>0?"위":"아래")}였습니다.":
+                    $" 가장 가까이 지나갈 때 피격 중심과 {report.closestPass:0.00}m 떨어졌습니다.";
+                throw new InvalidOperationException("표적 실험에서 발사체의 직접 명중이 확인되지 않았습니다."+detail+
+                    " locate(enemy)는 이미 피격 중심입니다. 발사 순간 muzzle에서 피격 중심까지의 차이, 표적 이동과 사거리를 확인하세요.");
+            }
+            bool aimShots=System.Text.RegularExpressions.Regex.IsMatch(request,
+                @"(?:전방|정면|조준\s*방향)(?:(?!소환|배치|설치|생성|이동|돌진|적을|적에게|[.\n]).){0,22}(?:발사|사격|연사|쏘|날려|날리)|(?:shoot|fire|launch)(?:(?!summon|place|spawn|[.\n]).){0,28}(?:forward|straight ahead|where i aim)|(?:forward|straight ahead)\s+(?:shots?|fire|volley)");
+            if(aimShots&&report.offAxis&&!Match("유도|부채꼴|산탄|방사|나선|고정|spread|fan|homing"))
                 throw new InvalidOperationException("조준을 바꾸면 발사 방향이 어긋납니다. 매 발마다 muzzle()과 forward()를 다시 읽으세요.");
             bool heldBeam=Match("빔|광선|레이저|beam|laser")&&Match("누르는 동안|누르고 있|누른 채|꾹|지속형|지속[ ]?(빔|광선|레이저)|(빔|광선|레이저).{0,8}유지|continuous|while held|hold to")&&
                 !Match("빔 없이|빔 제외|beam off|충전 후|놓으면 발사|release to fire|연사로 발사");
@@ -231,6 +259,8 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
                 throw new InvalidOperationException("지속 빔은 active의 on_cast에서 channel_beam(0.19,'Sun',8)을 한 번 호출하세요.");
             if(!report.Ran(Op.ChannelBeam)&&Match("연속 발사|연사|연속으로 발사|volley")&&report.shots<2&&!report.armed&&!report.Ran(Op.Beam))
                 throw new InvalidOperationException("반복 발사가 확인되지 않았습니다. every 안에서 bolt를 호출하세요.");
+            if(Requested(@"(?:지상|지표).{0,16}(?:포탈|포털)|(?:포탈|포털).{0,16}(?:지상|지표)|portal.{0,18}surface")&&!report.surfaceReached)
+                throw new InvalidOperationException("지하 실험에서 지표 도착이 확인되지 않았습니다. datum() 기준 위쪽에서 column으로 지면을 찾고 space_free로 확인하세요. 입구는 전방 1~3m를 걸어 통과하는 조건도 시험합니다.");
             if(Match("순간.?이동|텔레포트|teleport")&&!report.Ran(Op.Warp))
                 throw new InvalidOperationException("순간 이동에는 warp가 필요합니다.");
             if(Match("체력.{0,6}회복|치유|heal hp")&&report.healing<=0&&!report.Ran(Op.Heal)&&!report.Ran(Op.Repair))
@@ -256,10 +286,11 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
             }
             if((Has("은신")||Has("투명화")||Has("stealth")||Has("invisible")||Has("invisibility"))&&!report.conceals)
                 throw new InvalidOperationException("은신에 state('visibility',0,seconds)가 필요합니다. 잔상으로 대체할 수 없습니다.");
-            if((Has("포탑")||Has("터렛")||Has("turret"))&&!report.armed&&!report.manualFire&&!(report.deploys&&report.shots>0))
-                throw new InvalidOperationException("공격 포탑은 spawn의 'turret' 또는 'custom' 형태로 체력을 지정하고 arm으로 무장하세요.");
-            if((Has("띄우")||Has("띄워")||Has("knockup"))&&(Has("적")||Has("고블린")||Has("띄우기"))&&!report.requestsLift)
-                throw new InvalidOperationException("적 띄우기에는 lift 명령이 필요합니다. 고블린은 현재 밀림만 지원합니다.");
+            if(Match(@"(?:포탑|터렛|turret).{0,18}(?:공격하는|사격|발사|shoot|attack)|(?:공격하는|사격하는|발사하는|attacking|shooting)\s*(?:포탑|터렛|turret)")&&
+               !report.armed&&!report.manualFire&&!(report.deploys&&(report.shots>0||report.Ran(Op.Strike)||report.Ran(Op.Blast))))
+                throw new InvalidOperationException("요청한 설치물의 공격이 관측되지 않았습니다. 공격 위치와 대상, 실행 시점을 확인하세요.");
+            if((Has("띄우")||Has("띄워")||Has("knockup"))&&(Has("적")||Has("고블린")||Has("띄우기"))&&report.liftHeight<.05f)
+                throw new InvalidOperationException("가상 실험에서 적이 뜨지 않았습니다. 실제 적 위치와 범위, 위쪽 충격과 이동량을 확인하세요.");
         }
         internal static SpellRecipe Parse(string raw,string prompt,bool local=false)
         {
@@ -272,13 +303,13 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
             if(end>0&&end<=198&&!text.StartsWith("--")&&text.Substring(0,end).Split('|').Length==4){
                 text="--"+text;end+=2;
             }
-            if(!text.StartsWith("--")||end<0||end>200)throw new InvalidOperationException("첫 행 -- 이름 | 설명 | active | Frost 필요");
+            if(!text.StartsWith("--")||end<0||end>200)throw new InvalidOperationException("첫 행 -- 이름 | 설명 | active | Neutral 필요");
             string[] fields=text.Substring(2,end-2).Split('|');
             if(fields.Length!=4)throw new InvalidOperationException("첫 행 형식 오류");
             for(int i=0;i<fields.Length;i++)fields[i]=fields[i].Trim();
             fields[2]=fields[2].ToLowerInvariant();
             // The header controls icon tint only. Non-elemental local responses often say None.
-            if(local&&fields[3].Equals("None",StringComparison.OrdinalIgnoreCase))fields[3]="Arcane";
+            if(local&&fields[3].Equals("None",StringComparison.OrdinalIgnoreCase))fields[3]="Neutral";
             // Small models sometimes repeat the entire request in the title field.
             // Shorten that display label only. Always validate the original Lua and intent.
             if(local&&fields[0].Length>32){
@@ -291,7 +322,7 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
             if(fields[2] is not ("active" or "charge" or "toggle" or "passive"))
                 throw new InvalidOperationException("발동 방식은 active, charge, toggle, passive 중 하나입니다.");
             if(!Enum.TryParse(fields[3],true,out Aspect aspect)||!Enum.IsDefined(typeof(Aspect),aspect))
-                throw new InvalidOperationException("속성은 Arcane, Fire, Frost, Storm, Void, Sun, Wind, Water 중 하나입니다.");
+                throw new InvalidOperationException("속성은 Neutral, Arcane, Fire, Frost, Storm, Void, Sun, Wind, Water 중 하나입니다.");
             var s=AbilityExamples.Make(fields[0],fields[1],fields[2],text.Substring(end+1).Trim(),aspect);
             s.prompt=prompt;
             return s;

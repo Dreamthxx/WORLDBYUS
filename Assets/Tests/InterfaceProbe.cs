@@ -32,7 +32,8 @@ namespace Boxsand
 {
     public sealed partial class SpellWorkshop
     {
-        float stepStart;
+        VisualElement iconSample;
+        float stepStart,wrappedHeight,toolYaw;
         int simulatedRequests;
         SpellRecipe beforeFailure;
         Vector3 startPilot,startBody;
@@ -41,7 +42,9 @@ namespace Boxsand
         Keyboard simulated;
         Mouse wheel;
         int initialSlot;
+        bool loadingCaptured;
         RenderTexture fullPanel;
+        WorldLibrary savedWorlds;
         internal bool CheckInterface(int t){
             void Check(bool ok,string msg){
                 if(!ok)throw new Exception("ABILITY_CHECK failed "+msg);
@@ -58,7 +61,19 @@ namespace Boxsand
                 GL.Clear(true,true,Color.clear);RenderTexture.active=prev;
             }
             void Snap(string name)=>SaveBoard(name,true);
-            if(t is 49 or 55 or 64 or 79 or 88 or 97 or 101 or 106 or 109 or 117 or 126 or 129)ClearFrame();
+            void RenderBackdrop(){
+                var view=caster.View;
+                var previous=view.targetTexture;
+                view.targetTexture=board;
+                try{view.Render();}finally{view.targetTexture=previous;}
+            }
+            void CheckWrap(Label label){
+                var area=label.contentRect;
+                var measured=label.MeasureTextSize(label.text,area.width,VisualElement.MeasureMode.Exactly,0,VisualElement.MeasureMode.Undefined);
+                Check(area.height+1>=measured.y&&area.height>label.resolvedStyle.fontSize*1.8f,
+                      $"wrapped {label.name} fits {area} measured {measured}");
+            }
+            if(t is 49 or 55 or 64 or 79 or 88 or 97 or 101 or 106 or 109 or 117 or 126 or 133)ClearFrame();
             void ChangeSize(int w,int h){
                 var oldPanel=board;
                 fullPanel??=board;
@@ -66,6 +81,28 @@ namespace Boxsand
                 GetComponent<UIDocument>().panelSettings.targetTexture=board;
                 if(oldPanel!=fullPanel)RenderTexture.ReleaseTemporary(oldPanel);
             }
+            if(t==28){
+                iconSample=Box(root.Q("interface"),"horizontal");
+                iconSample.style.position=Position.Absolute;
+                iconSample.style.backgroundColor=(Color)new Color32(28,43,51,255);
+                iconSample.style.paddingTop=iconSample.style.paddingBottom=14;
+                void Icon(string name,Color32 color,int size=96){
+                    var cell=new VisualElement();
+                    cell.style.width=cell.style.height=size;
+                    cell.style.marginLeft=cell.style.marginRight=12;
+                    cell.generateVisualContent+=ctx=>{
+                        var pen=new SkillArt(ctx.painter2D,size,color);
+                        if(name==null)pen.Paint(VectorMark.Read(AbilityCompatibility.StoneGlyph));
+                        else pen.Paint(name);
+                    };
+                    iconSample.Add(cell);
+                }
+                Icon("potion",new Color32(94,204,186,255));Icon("tank",new Color32(213,141,76,255));
+                Icon("comet",new Color32(237,125,79,255));Icon("vortex",new Color32(181,145,221,255));
+                Icon("leap",new Color32(113,196,229,255));
+                foreach(int size in new[]{96,33,25})Icon(null,new Color32(113,196,229,255),size);
+            }
+            if(t==32){SaveBoard("IconSample");iconSample.RemoveFromHierarchy();iconSample=null;}
             if(t==46)ChangeSize(1280,720);
             if(t==50||t==56){
                 Snap(t==50?"Wide":"Classic");
@@ -127,10 +164,16 @@ end",Aspect.Fire);
                 GetComponent<UIDocument>().panelSettings.targetTexture=board;
                 foreach(var original in book.Saved){
                     var s=book.Playable(original);
-                    if(s==original)continue;
+                    if(!s.Scripted||s==original&&Array.IndexOf(System.Environment.GetCommandLineArgs(),"-reviewSkills")<0)continue;
                     var trial=AbilityTrial.Run(s);
+                    var r=trial.result;
+                    string symbol=VectorMark.Read(s.lua)!=null?"vector":SpellGlyph.Illustration(s,out _);
+                    string pose=r.Ran(Op.CastMotion)?"explicit":r.presentation.speed>0?r.presentation.Clip.key:
+                        r.throwsOnCast?"throw":r.Ran(Op.ChannelBeam)?"channel":"control";
+                    Debug.Log($"SKILL_REVIEW {s.title} {symbol} {pose} height={r.liftHeight:F2}");
+                    if(s==original)continue;
                     AbilityGenerator.VerifyIntent(s.prompt,s,trial.result);
-                    Check(original.lua!=s.lua&&original.key==s.key,"legacy playback "+s.title);
+                    Check((original.lua!=s.lua||original.description!=s.description)&&original.key==s.key,"legacy playback "+s.title);
                 }
                 gate.ToggleDuel();
             }
@@ -201,13 +244,40 @@ end
                     if(uv.x<.02f||uv.x>.98f||uv.y<.02f||uv.y>.98f||uv.z<=0)throw new Exception("stage cropping "+point);
                 }
                 Check(modelImage.scaleMode==ScaleMode.ScaleToFit,"cast frame includes moved and resized props");
-                foreach(var sample in new[]{AbilityExamples.Scout(),AbilityExamples.Crawler(),AbilityExamples.Artillery(),AbilityExamples.Mirror()}){
+                foreach(var sample in new[]{AbilityExamples.Scout(),AbilityExamples.Crawler(),AbilityExamples.Artillery(),AbilityExamples.Mirror(),MatterProbe.FrostPotion()}){
                     var trial=AbilityTrial.Run(sample);
                     trial.Approve(sample);
-                    theatre.Select(sample,trial);theatre.Render(modelCamera,2.05f);
+                    bool potion=trial.result.presentation.speed>0&&trial.result.presentation.Clip.action==MotionId.Drink;
+                    theatre.Select(sample,trial);theatre.Render(modelCamera,potion?.45f:2.05f);
                     var overlay=board;board=modelTexture;
-                    try{SaveBoard(sample.lua==AbilityExamples.MirrorCode?"Mirror":sample.lua==AbilityExamples.CrawlerCode?"TankStage":trial.result.skins>0?"ScoutStage":"GunStage");}
+                    try{SaveBoard(potion?"PotionStage":sample.lua==AbilityExamples.MirrorCode?"Mirror":sample.lua==AbilityExamples.CrawlerCode?"TankStage":trial.result.skins>0?"ScoutStage":"GunStage");}
                     finally{board=overlay;}
+                }
+                if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-reviewSkills")>=0){
+                    foreach(var item in book.Saved){
+                        if(item.title!="추격 궁수"||!item.lua.Contains("function release_arrow()"))continue;
+                        if(item.lua.Contains("ty+0.8-y")){
+                            var raw=AbilityTrial.Run(item.Clone());
+                            Check(!raw.result.singleTargetContact&&raw.result.passHeight>.6f,
+                                "original aim above hit centre detected "+raw.result.passHeight.ToString("F2")+"m");
+                        }
+                        var fixedSkill=book.Playable(item).Clone();
+                        var trial=AbilityTrial.Run(fixedSkill);
+                        AbilityGenerator.VerifyIntent(fixedSkill.prompt,fixedSkill,trial.result);
+                        Check(trial.result.singleTargetContact&&trial.previewSeconds>10&&
+                            trial.preview.Exists(m=>m.op==Op.Bolt&&m.cmd.speed>0&&m.time>10)&&
+                            trial.preview.Exists(m=>m.op==Op.Remove&&m.cmd.count<0&&m.time>5),"sustained archer hits "+trial.result.projectileHits);
+                        trial.Approve(fixedSkill);theatre.Select(fixedSkill,trial);
+                        var overlay=board;board=modelTexture;
+                        try{
+                            int i=0;
+                            foreach(float age in new[]{.25f,.73f,.91f,2.5f,6f,11f,.73f}){
+                                theatre.Render(modelCamera,age);SaveBoard("ArcherStage"+i++);
+                            }
+                            if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-frames")>=0)
+                                for(int f=0;f<60;f++){theatre.Render(modelCamera,f/20f);SaveBoard("ArcherFrame"+f.ToString("D2"));}
+                        }finally{board=overlay;}
+                    }
                 }
                 int total=world.Launched;
                 foreach(var s in book.Examples){
@@ -235,11 +305,11 @@ end
                 Check(root.Q("abilityDetail").worldBound.Contains(fixOnce.worldBound.center),"draft actions visible");
                 Snap("Draft");
                 failedCode.value=failedCode.value.Replace("0,5,'Wind'","0,3,'Wind'");
-                Generate(false,recover:true);
+                Generate(false,recover:true,paidFix:true);
             }
             if(t==87){
                 if(job!=null)return false;
-                Check(simulatedRequests==1&&failedPrompt==null&&design.Approved&&design.title=="바람 고리","offline edit and validation "+statusLine.text);
+                Check(simulatedRequests==1&&failedPrompt==null&&design.Approved&&design.title=="바람 고리","free validation before paid repair "+statusLine.text);
                 repair.value=true;
                 probeResponse=input=>{
                     simulatedRequests++;
@@ -276,6 +346,12 @@ end
                 PressTool("displayTab");
             }
             if(t==104){
+                var before=motor.transform.position;
+                travelInput.value="0 NaN 1";PressTool("goPosition");
+                Check(motor.transform.position==before,"reject invalid developer coordinates");
+                travelInput.value="X 1 Y 1 Z -4";PressTool("goPosition");
+                Check((motor.transform.position-new Vector3(1,1,-4)).magnitude<.01f,"developer coordinate teleport");
+                motor.Relocate(before);
                 PressTool("diagnostics");
                 Check(controls.Diagnostics&&!controls.Readouts,"diagnostics independent from F3");
                 bool oldOutline=controls.Outlines;
@@ -286,11 +362,22 @@ end
                 Check(!toolsOpen&&!controls.CameraRig.ToolsOpen,"close floating panel");
                 library=new WorldLibrary(Path.GetFullPath("Logs/UI-"+Guid.NewGuid().ToString("N")));
                 library.Create("강 너머의 초원",1957);library.Create("안개 숲",27183);
-                controls.WorldKey();seedField.value="1957";
+                controls.Worlds(true);seedField.value="1957";
             }
             if(t==107){Snap("Realms");LoadWorld(library.Scan(out _)[0]);}
             if(t==108&&(controls.ChoosingWorld||!motor.Grounded||!gate.expedition.survey.SweepComplete)){
                 System.Threading.Thread.Sleep(4);return false;
+            }
+            if(t==108){
+                SetTools(true);ShowSquads(false);
+                var feet=motor.transform.position;
+                var p=feet+WorldOffset;
+                travelInput.value=FormattableString.Invariant($"{p.x}, {p.y+4}, {p.z}");
+                TravelTo(false);
+                Check(Mathf.Abs(motor.transform.position.y-feet.y-4)<.02f,"world coordinate input");
+                TravelTo(true);
+                Check(Mathf.Abs(motor.transform.position.y-feet.y)<1&&travelHint.text.Contains("이동 완료"),"developer surface lookup");
+                SetTools(false);
             }
             if(t==111){
                 initialSlot=book.Slot;
@@ -317,21 +404,59 @@ end
                 Check(monitor.resolvedStyle.display==DisplayStyle.Flex&&history.resolvedStyle.display==DisplayStyle.Flex&&
                     stats.text.Contains("시드")&&resourceDetails.text.Contains("기력")&&fps.text.EndsWith(" FPS")&&
                     stats.worldBound.yMin>=resourceDetails.worldBound.yMax,"diagnostics include resources, world, history and FPS");
-                controls.Diagnostics=false;controls.ToggleReadouts();}
-            if(t==124){
-                // UI Toolkit paints later this frame. Let it blend once over the scene in linear space.
-                var view=caster.View;
-                var previous=view.targetTexture;
-                view.targetTexture=board;
-                try{view.Render();}
-                finally{view.targetTexture=previous;}
+                controls.Diagnostics=false;controls.ToggleReadouts();
+                notice.style.maxWidth=slotCard.style.maxWidth=285;
+                world.Inform(AbilityExamples.Crawler().description);
+                equippedText.text=AbilityExamples.Crawler().description;
             }
-            if(t==125)SaveBoard("PlayerVitals");
+            if(t==121)RenderBackdrop();
+            if(t==122){
+                SaveBoard("GlassNarrowHint");
+                CheckWrap(notice);CheckWrap(equippedText);
+                Check(notice.contentRect.height>55&&slotCard.worldBound.Contains(equippedText.worldBound.max),
+                      "narrow vehicle hint and skill card expand");
+                notice.style.maxWidth=slotCard.style.maxWidth=StyleKeyword.Null;
+                SelectSlot();
+                world.Inform(AbilityExamples.Crawler().description+" 주변 지형을 확인한 뒤 이동하세요. 전차에서 내리면 원래 시점으로 돌아옵니다.");
+            }
+            if(t==124)RenderBackdrop();
+            if(t==125){
+                var vitalsStyle=root.Q("vitals").resolvedStyle;
+                Check(vitalsStyle.borderTopWidth>0&&vitalsStyle.borderTopWidth==slotCard.resolvedStyle.borderTopWidth&&
+                      Mathf.Abs(vitalsStyle.borderTopColor.a-.65f)<.01f&&Mathf.Abs(vitalsStyle.backgroundColor.a-.38f)<.01f,
+                      $"white resource glass keeps its rim ({vitalsStyle.borderTopWidth}px)");
+                Check(Mathf.Abs(slotCard.resolvedStyle.backgroundColor.a-.44f)<.01f&&
+                      equippedText.resolvedStyle.color.a>.99f,"translucent skill background and opaque text");
+                SaveBoard("PlayerVitals");
+                wrappedHeight=notice.contentRect.height;
+                CheckWrap(notice);
+                Check(notice.worldBound.yMax<hud.worldBound.center.y,"control hint clears reticle");
+                world.Inform("F  하차");
+            }
             if(t==127){Snap("PlayUI");
+                Check(notice.contentRect.height<wrappedHeight&&notice.contentRect.height>0,"short hint shrinks again");
                 Check(coords.text.Contains("°C")&&coords.resolvedStyle.display==DisplayStyle.Flex&&
                     monitor.resolvedStyle.display==DisplayStyle.None&&fps.resolvedStyle.display==DisplayStyle.None,
                     "F3 shows only coordinates and environment");
-                controls.ToggleReadouts();controls.Map(true);}
+                controls.ToggleReadouts();
+                controls.Edit(true);
+                var crawler=AbilityExamples.Crawler();
+                foreach(var saved in book.Saved)
+                    if(saved.lua==crawler.lua){crawler=book.Playable(saved);break;}
+                SelectDesign(crawler);
+            }
+            if(t==128){
+                if(job!=null||editor.resolvedStyle.opacity<1)return false;
+                chartStart=Time.unscaledTime-2.05f;RenderPage();
+            }
+            if(t==130)RenderBackdrop();
+            if(t==131){
+                SaveBoard("GlassFieldForge");
+                Check(places.childCount==5&&places[0].worldBound.xMax+4<places[1].worldBound.xMin&&
+                      forge.resolvedStyle.borderTopWidth==0&&deleteAbility.resolvedStyle.borderTopWidth==0&&
+                      (!deleteAbility.visible||deleteAbility.resolvedStyle.display==DisplayStyle.None||deleteAbility.resolvedStyle.backgroundColor.a>.9f),"borderless workshop and separated slots");
+                controls.Edit(false);controls.Map(true);
+            }
             if(t==139){
                 Snap("Cartography");controls.Map(false);gate.LeaveWorld();
                 controls.CameraRig.FreeAim=false;
@@ -340,6 +465,25 @@ end
             }
             if(t==142)controls.Help(true);
             if(t==149)PressTool("openTools");
+            if(t==151){
+                simulated=InputSystem.AddDevice<Keyboard>();
+                InputSystem.EnableDevice(simulated);
+                initialSlot=book.Slot;
+                travelInput.Focus();
+            }
+            if(t==152){
+                Check(EnteringPosition,"coordinate input focused");
+                InputSystem.QueueStateEvent(simulated,new KeyboardState(initialSlot==0?Key.Digit2:Key.Digit1,Key.Space));
+            }
+            if(t==154){
+                Check(motor.InputDriver.Typing&&!motor.InputDriver.JumpHeld&&!motor.InputDriver.Read().jump&&
+                    book.Slot==initialSlot,"typing coordinates suppresses jump and slot changes");
+                InputSystem.QueueStateEvent(simulated,new KeyboardState());
+            }
+            if(t==155){
+                InputSystem.RemoveDevice(simulated);
+                EndPositionInput();CopyPosition();
+            }
             if(t==156){
                 Check(tools.worldBound.width>200&&tools.worldBound.height>200&&tools.enabledInHierarchy,"tools expanded on reopen");
                 ClearFrame();
@@ -430,6 +574,28 @@ end
             }
             if(t==210){
                 Check(!world.PointerBlocked,"world input restored after release");
+                toolYaw=controls.CameraRig.MoveYaw;
+                InputSystem.QueueStateEvent(wheel,new MouseState().WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Right));
+            }
+            if(t==211)InputSystem.QueueStateEvent(wheel,new MouseState{delta=Vector2.right*50}.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Right));
+            if(t==213){
+                Check(controls.CameraRig.LookingWithTools&&Mathf.Abs(controls.CameraRig.MoveYaw-toolYaw)>1,"drag rotates camera outside developer panel");
+                InputSystem.QueueStateEvent(wheel,new MouseState());
+            }
+            if(t==215){
+                Check(!controls.CameraRig.LookingWithTools,"release returns tool cursor");
+                PressTool("toolLook");
+                toolYaw=controls.CameraRig.MoveYaw;
+                InputSystem.QueueStateEvent(wheel,new MouseState{delta=Vector2.left*50});
+            }
+            if(t==217){
+                Check(controls.CameraRig.ToolLook&&Mathf.Abs(controls.CameraRig.MoveYaw-toolYaw)>1,"developer mouse look while simulation paused");
+                simulated=InputSystem.AddDevice<Keyboard>();InputSystem.EnableDevice(simulated);
+                InputSystem.QueueStateEvent(simulated,new KeyboardState(Key.Escape));
+            }
+            if(t==219){
+                Check(!controls.CameraRig.LookingWithTools&&toolsOpen&&!controls.InMenu,"Escape returns to tools");
+                InputSystem.RemoveDevice(simulated);
                 InputSystem.RemoveDevice(wheel);
             }
             if(t==212)PressTool("pauseSimulation");
@@ -443,8 +609,189 @@ end
                     $"exactly one simulation step {Time.time-stepStart}");
             if(t==235)PressTool("pauseSimulation");
             if(t==238){
+#if UNITY_EDITOR_WIN
+                var parent=Path.GetFullPath("Logs/Storage-"+Guid.NewGuid().ToString("N"));
+                var current=Path.Combine(parent,"WORLDBYUS");
+                Check(GameStorage.Resolve(current)==current,"fresh product data path");
+                var legacy=Directory.CreateDirectory(Path.Combine(parent,"boxsand")).FullName;
+                Check(GameStorage.Resolve(current)==legacy,"legacy data path retained");
+#endif
                 Check(!controls.Paused&&Time.timeScale==.25f&&controls.CameraRig.enabled,"resumed at selected speed");
                 PressTool("rate0");PressTool("closeTools");
+                simulated=InputSystem.AddDevice<Keyboard>();
+                InputSystem.EnableDevice(simulated);
+                InputSystem.QueueStateEvent(simulated,new KeyboardState(Key.Escape));
+            }
+            if(t==240){
+                InputSystem.QueueStateEvent(simulated,new KeyboardState());
+                Check(controls.ScreenMenu==LabControls.Menu.Pause&&Time.timeScale==0&&motor.Suspended&&
+                      !controls.CameraRig.enabled&&hud.resolvedStyle.display==DisplayStyle.None,"Esc pauses and hides HUD");
+                PressTool("returnTitle");
+            }
+            if(t is 244 or 274 or 286 or 330 or 340 or 350){
+                var settings=root.Q<Button>("titleSettings");
+                var quit=root.Q<Button>("quitGame");
+                float center=root.worldBound.center.x;
+                bool Centered(VisualElement element)=>Mathf.Abs(element.worldBound.center.x-center)<1.5f;
+                Check(Centered(titlePage.Q(className:"wordmark"))&&Centered(root.Q<Button>("practiceRange"))&&
+                      (recent==null||Centered(continueGame)&&Centered(continueHint))&&
+                      Mathf.Abs((settings.worldBound.center.x+quit.worldBound.center.x)*.5f-center)<1.5f,
+                      $"title alignment {board.width}x{board.height}");
+                foreach(var action in new[]{settings,quit})
+                    Check(action.worldBound.width>=120&&action.worldBound.height>=38&&
+                          action.resolvedStyle.fontSize==root.Q<Button>("resume").resolvedStyle.fontSize&&
+                          root.panel.Pick(action.worldBound.center)==action,
+                          "utility button size and hit area "+action.name);
+            }
+            if(t==244){
+                var logoFont=wordmark.resolvedStyle.unityFont;
+                Check(logoFont&&logoFont.name=="Merienda"&&continueHint.resolvedStyle.unityFont!=logoFont,
+                      "Merienda only on the wordmark");
+                foreach(var button in new[]{continueGame,freeWorld,root.Q<Button>("titleSettings"),root.Q<Button>("resume"),createWorld}){
+                    var style=button.resolvedStyle;
+                    Check(style.borderLeftWidth+style.borderRightWidth+style.borderTopWidth+style.borderBottomWidth==0,
+                          "borderless button "+button.name);
+                }
+                Check(controls.ScreenMenu==LabControls.Menu.Title&&recent!=null&&
+                      titlePage.resolvedStyle.display==DisplayStyle.Flex,"title shows latest saved world");
+                Check(continueHint.text==recent.name&&continueGame.worldBound.Contains(continueHint.worldBound.center)&&
+                      root.panel.Pick(continueHint.worldBound.center)==continueGame,"world name belongs to continue button");
+                Check(continueGame.worldBound.yMax<freeWorld.worldBound.yMin,"continue separated from modes");
+                SaveBoard("TitleResume");
+                PressTool("titleSettings");
+            }
+            if(t==252){
+                Check(controls.HelpOpen&&!openTools.enabledSelf&&!controls.CameraRig.enabled,"title settings without gameplay");
+                SaveBoard("GlassSettings");
+                PressTool("resume");
+            }
+            if(t==259)PressTool("freeWorld");
+            if(t==267){
+                Check(controls.ChoosingWorld&&Time.timeScale==0,"title opens world browser");
+                var vista=worldBook.Q(className:"worldVista");
+                var form=worldBook.Q(className:"worldForm");
+                var bounds=worldBook.contentRect;
+                Check(Vector2.Distance(vista.layout.min,bounds.min)<1.5f&&
+                      Mathf.Abs(vista.layout.xMax-bounds.xMax)<1.5f&&
+                      Vector2.Distance(worldBook.WorldToLocal(form.worldBound.max),bounds.max)<1.5f&&
+                      vista.resolvedStyle.borderTopLeftRadius>0&&vista.resolvedStyle.borderTopRightRadius>0&&
+                      form.resolvedStyle.borderBottomRightRadius>0,"world cover and form follow window corners");
+                SaveBoard("GlassWorlds");
+                CancelWorlds();
+                ChangeSize(1632,788);
+            }
+            if(t==274){
+                Check(controls.ScreenMenu==LabControls.Menu.Title&&!controls.ChoosingWorld,"cancel returns to title");
+                Check(titlePage.worldBound.height<root.worldBound.height*.68f&&
+                      continueGame.worldBound.width<root.worldBound.width*.35f,"wide title leaves room for landscape");
+                SaveBoard("TitleWide");
+                PressTool("continueGame");
+                ChangeSize(0,0);
+            }
+            if(t==275&&controls.ChoosingWorld){
+                if(!loadingCaptured&&worldLoading.worldBound.width>0&&worldPanel.resolvedStyle.opacity>.99f){
+                    SaveBoard("GlassLoading");loadingCaptured=true;
+                }
+                return false;
+            }
+            if(t==277){
+                Check(CanMap&&!controls.InMenu&&controls.CameraRig.enabled&&!motor.Suspended,"continue loads and resumes");
+                controls.Navigate(LabControls.Menu.Pause);
+            }
+            if(t==280){
+                PressTool("saveGame");
+                Check(pauseMessage.text.Contains("완료"),"pause save "+pauseMessage.text);
+                PressTool("returnTitle");
+                Check(!CanMap&&controls.ScreenMenu==LabControls.Menu.Title,"save and exit world");
+                savedWorlds=library;
+                library=new WorldLibrary(Path.GetFullPath("Logs/UI-empty-"+Guid.NewGuid().ToString("N")));
+                controls.Navigate(LabControls.Menu.Title);
+                ChangeSize(1280,720);
+            }
+            if(t==286){
+                Check(recent==null&&continueGame.resolvedStyle.display==DisplayStyle.None&&
+                      root.worldBound.Contains(titlePage.worldBound.center),"fresh start without continue");
+                Check(root.panel.Pick(freeWorld.worldBound.center)==freeWorld,"free world click target");
+                SaveBoard("TitleFirst");
+                PressTool("quitGame");
+            }
+            if(t==288)PressTool("cancelQuit");
+            if(t==291){
+                PressTool("practiceRange");
+                Check(!controls.InMenu&&!motor.Suspended&&Time.timeScale==1,"practice starts from title");
+                ChangeSize(0,0);
+            }
+            if(t==295){controls.Edit(true);SelectDesign(AbilityExamples.SustainedBeam());}
+            if(t==304){
+                if(job!=null)return false;
+                Check(trialView!=null,"beam preview ready");
+                chartStart=Time.unscaledTime-.72f;RenderPage();
+            }
+            if(t==305||t==315)RenderBackdrop();
+            if(t==306){
+                SaveBoard("GlassForge");
+                controls.Edit(false);
+            }
+            if(t==311)controls.Navigate(LabControls.Menu.Pause);
+            if(t==316){
+                SaveBoard("GlassPause");
+                PressTool("pauseQuit");
+                Check(confirmingExit&&controls.InMenu,"quit needs confirmation");
+                MenuBack();
+                Check(!confirmingExit&&controls.ScreenMenu==LabControls.Menu.Pause,"cancel quit returns to pause");
+            }
+            if(t==319){
+                PressTool("resumeGame");
+                Check(!controls.InMenu&&!motor.Suspended&&Time.timeScale==1,"resume returns to practice");
+                InputSystem.RemoveDevice(simulated);
+                controls.Navigate(LabControls.Menu.Title);
+                ChangeSize(1920,1080);
+            }
+            if(t==330||t==340){
+                var middle=root.Q<Button>("practiceRange").worldBound;
+                var depth=root.Q<Button>("deepRun");
+                Check(freeWorld.worldBound.xMax<=middle.xMin&&middle.xMax<=depth.worldBound.xMin&&
+                      Mathf.Abs(freeWorld.worldBound.center.y-depth.worldBound.center.y)<2&&
+                      !depth.enabledSelf&&middle.yMax<root.Q<Button>("titleSettings").worldBound.yMin,
+                      "three modes share a row above utilities");
+                Check(Mathf.Abs(root.worldBound.center.x-middle.center.x)<2&&
+                      root.worldBound.Contains(root.Q<Button>("quitGame").worldBound.center)&&
+                      titlePage.worldBound.yMin>=0,"centered title "+board.width+"x"+board.height);
+                if(t==330){
+                    SaveBoard("TitleFull");
+                    ChangeSize(2560,1080);
+                }else ChangeSize(2560,1440);
+            }
+            if(t==350){
+                Check(root.worldBound.Contains(freeWorld.worldBound.center)&&
+                      root.worldBound.Contains(root.Q<Button>("quitGame").worldBound.center),"title fits 2560x1440");
+                ChangeSize(1280,720);
+                library=savedWorlds;
+                StartTitle();
+            }
+            if(t>=351&&t<=399&&Array.IndexOf(System.Environment.GetCommandLineArgs(),"-titleFrames")>=0)
+                SaveBoard("Intro"+(t-351).ToString("D2"));
+            if(t==356){
+                Check(Mathf.Abs(wordmark.worldBound.center.y-root.worldBound.center.y)<2&&
+                      wordmark.resolvedStyle.opacity>.99f&&titleEmblem.resolvedStyle.opacity==0&&
+                      modes.resolvedStyle.opacity==0&&!freeWorld.enabledInHierarchy,"opening title alone at center");
+            }
+            if(t==381){
+                Check(Time.timeScale==0&&wordmark.worldBound.center.y<root.worldBound.center.y-10&&
+                      modes.resolvedStyle.opacity is >0 and <1&&titleEmblem.resolvedStyle.opacity is >0 and <1,
+                      "title rises and controls fade in while paused");
+            }
+            if(t==400){
+                Check(modes.resolvedStyle.opacity==1&&titleEmblem.resolvedStyle.opacity==1&&
+                      continueGame.enabledInHierarchy&&wordmark.worldBound.yMax<continueGame.worldBound.yMin,
+                      "opening settles above continue");
+                PressTool("titleSettings");
+            }
+            if(t==407)PressTool("resume");
+            if(t==415){
+                Check(!controls.HelpOpen&&continueGame.enabledInHierarchy&&modes.resolvedStyle.opacity==1&&
+                      wordmark.worldBound.yMax<continueGame.worldBound.yMin,"settings return skips introduction");
+                ChangeSize(0,0);
                 GetComponent<UIDocument>().panelSettings.targetTexture=null;RenderTexture.ReleaseTemporary(board);
                 Debug.Log("ABILITY_CHECK interface passed");UnityEditor.EditorApplication.Exit(0);
             }

@@ -7,9 +7,8 @@ namespace Boxsand
     sealed partial class SpellGlyph
     {
         Vector2[][] paths;
-        string lastSource;
+        VectorMark drawing;
         Color accent,shade;
-        Aspect lastAspect;
         void Palette(SpellRecipe s,Color fallback){
             string code=s.lua;
             bool Uses(string kind)=>code.Contains("'"+kind+"'")||code.Contains("\""+kind+"\"");
@@ -24,13 +23,91 @@ namespace Boxsand
                 ((Color32)fallback,(Color32)RuneEtching.Gold);
             ink=main;accent=edge;shade=Color.Lerp(ink,new Color(.06f,.11f,.14f),.55f);
         }
-        internal void Set(SpellRecipe recipe,Color tint){
-            if(recipe.Scripted&&lastSource==recipe.lua&&paths!=null){
-                if(SpellVisual.First(recipe)!=lastAspect){Palette(recipe,tint);lastAspect=SpellVisual.First(recipe);MarkDirtyRepaint();}
-                return;
+        static string Operations(string source){
+            // Whitespace between a function and '(' is valid Lua. Ignore notes
+            // that happen to mention operations the spell does not use.
+            return System.Text.RegularExpressions.Regex.Replace(source,@"--[^\n]*|\s+(?=\()","");
+        }
+        static bool HasToken(string code,string token){
+            int at=0;
+            while((at=code.IndexOf(token,at,System.StringComparison.Ordinal))>=0){
+                if(at==0||!char.IsLetterOrDigit(code[at-1])&&code[at-1]!='_')return true;
+                at+=token.Length;
             }
+            return false;
+        }
+        string art,detail,lastSource,lastTitle;
+        Color lastTint;
+        // Old saves keep the original Lua, including custom -- icon: point drawings.
+        internal static string Illustration(SpellRecipe s,out string extra){
+            extra=null;
+            if(!s.Scripted){
+                extra=s.key switch{
+                    "lab-ice" or "starter-inject"=>"frost","lab-oil" or "lab-cinders"=>"ember",
+                    "lab-spring" or "lab-rain" or "starter-bounce"=>"wind",
+                    "lab-hanging-water" or "lab-shatter" or "starter-echo"=>"echo",_=>null
+                };
+                return s.key switch{
+                    "starter-comet" or "lab-cinders" or "lab-oil"=>"comet",
+                    "starter-mirror"=>"mirror","starter-time"=>"time","starter-orbit"=>"orbit",
+                    "starter-bounce" or "starter-branch"=>"bolt","starter-turret" or "lab-wall"=>"tower",
+                    "starter-inject" or "lab-ice" or "lab-glass" or "lab-shatter"=>"crystal",
+                    "lab-water" or "lab-spring" or "lab-hanging-water"=>"wave",
+                    "lab-storm" or "lab-rain"=>"beam","starter-blink"=>"leap","starter-echo"=>"mirror",
+                    "starter-vault" or "lab-eater"=>"vortex",
+                    _=>Shape(s) switch{
+                        "time"=>"time","blink" or "dash"=>"leap","mirror" or "copy"=>"mirror",
+                        "wall"=>"tower","water"=>"wave","comet"=>"comet","orbit"=>"orbit",
+                        "gem" or "impact"=>"crystal","vault" or "gravity"=>"vortex","eye"=>"eye",_=>"bolt"}
+                };
+            }
+            string code=s.lua;
+            int at=code.IndexOf("-- emblem:",System.StringComparison.Ordinal);
+            if(at>=0&&(at==0||code[at-1]=='\n')){
+                int end=code.IndexOf('\n',at);
+                int len=(end<0?code.Length:end)-at-10;
+                if(len is >0 and <=48){
+                    var parts=code.Substring(at+10,len).Trim().Split(' ',System.StringSplitOptions.RemoveEmptyEntries);
+                    if(parts.Length is 1 or 2&&parts[0] is "potion" or "tank" or "comet" or "vortex" or "leap"
+                        or "beam" or "hammer" or "gauntlet" or "hook" or "shield" or "mirror" or "tower" or "wave" or "eye"
+                        or "time" or "crystal" or "bolt" or "orbit" or "paw" or "heal"){
+                        if(parts.Length==2&&parts[1] is "frost" or "ember" or "echo" or "wind")extra=parts[1];
+                        return parts[0];
+                    }
+                }
+            }
+            code=Operations(code);
+            bool Uses(string token)=>HasToken(code,token);
+            bool Named(string name)=>s.title?.Contains(name)==true;
+            if(Named("물약")||Named("포션"))return "potion";
+            if(Named("전차")||Uses("capture(")&&Uses("follow("))return "tank";
+            if(Named("망치"))return "hammer";
+            if(Named("로켓 그랩")||Named("주먹"))return "gauntlet";
+            if(Named("갈고리")||Named("그랩")||Uses("hook_hit("))return "hook";
+            if(Named("포탑")||Uses("arm("))return "tower";
+            if(Named("분신")||Uses("replay("))return "mirror";
+            if(Named("동행")||Named("펫"))return "paw";
+            if(Uses("possess(")||Named("지배"))return "eye";
+            if(Uses("warp(")||Uses("dash("))return "leap";
+            if(Uses("channel_beam(")||Uses("beam("))return "beam";
+            if(Uses("heal("))return "heal";
+            if(Uses("guard("))return "shield";
+            if(Uses("blast("))return "comet";
+            return null;
+        }
+        internal void Set(SpellRecipe recipe,Color tint){
+            if(recipe.Scripted&&recipe.lua==lastSource&&recipe.title==lastTitle&&tint==lastTint)return;
             Set(Shape(recipe),tint);
-            if(recipe.Scripted){Palette(recipe,tint);lastAspect=SpellVisual.First(recipe);paths=Design(recipe);lastSource=recipe.lua;}
+            if(recipe.Scripted)drawing=VectorMark.Read(recipe.lua);
+            if(drawing==null)art=Illustration(recipe,out detail);
+            if(recipe.Scripted){
+                lastSource=recipe.lua;lastTitle=recipe.title;lastTint=tint;
+                Palette(recipe,tint);
+                if(drawing==null&&art==null)paths=Design(recipe);
+            }
+            if(art is "tank" or "hammer" or "hook" or "gauntlet")ink=new Color32(211,157,93,255);
+            if(art=="potion"&&recipe.title?.Contains("서리")==true)ink=new Color32(102,191,177,255);
+            if(art=="vortex")ink=new Color32(176,150,207,255);
         }
         // Inline Lua metadata, retained by the ordinary save/clone/export path.
         // A point is two hex digits (x,y). Never evaluate the drawing as code.
@@ -67,17 +144,8 @@ namespace Boxsand
         internal static Vector2[][] Design(SpellRecipe s){
             var original=ReadMark(s.lua);
             if(original!=null)return original;
-            // Whitespace between a function and '(' is valid Lua. Ignore notes
-            // that happen to mention operations the spell does not use.
-            string code=System.Text.RegularExpressions.Regex.Replace(s.lua,@"--[^\n]*|\s+(?=\()","");
-            bool Uses(string token){
-                int at=0;
-                while((at=code.IndexOf(token,at,System.StringComparison.Ordinal))>=0){
-                    if(at==0||!char.IsLetterOrDigit(code[at-1])&&code[at-1]!='_')return true;
-                    at+=token.Length;
-                }
-                return false;
-            }
+            string code=Operations(s.lua);
+            bool Uses(string token)=>HasToken(code,token);
             // Choose a silhouette by action. Secondary strokes encode an extra
             // mechanic or repeated fire. The same source always gives the same seal.
             string primary=
@@ -137,14 +205,14 @@ namespace Boxsand
                     var v=Point(line[i]);
                     if(i+1==line.Length){pen.LineTo(v);continue;}
                     var a=Point(line[i-1]);var b=Point(line[i+1]);
-                    float k=Vector2.Dot((v-a).normalized,(b-v).normalized)>.15f?.3f:.08f;
+                    float k=Vector2.Dot((v-a).normalized,(b-v).normalized)>.15f?.44f:.24f;
                     pen.LineTo(Vector2.Lerp(v,a,k));
                     pen.QuadraticCurveTo(v,Vector2.Lerp(v,b,k));
                 }
                 if(closed){
-                    pen.ClosePath();pen.fillColor=detail?accent:shade;pen.Fill();
+                    pen.ClosePath();pen.fillColor=detail?accent:Color.Lerp(shade,ink,.48f);pen.Fill();
                 }
-                pen.lineWidth=size*(detail?.068f:.078f);
+                pen.lineWidth=size*(detail?.063f:.071f);
                 pen.strokeColor=detail?accent:ink;pen.Stroke();
                 if(closed&&!detail){
                     pen.lineWidth=size*.049f;pen.strokeColor=accent;pen.BeginPath();

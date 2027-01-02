@@ -215,10 +215,14 @@ namespace Boxsand.Frontier
             Hot++;
             if(!distant){
                 audio.Feed(molten?Bed.Lava:Bed.Fire,db.Local(p),.38f);
-                if(!molten && flashes<5 && ((tick+p.y+p.x)&3)==0){
-                    flashes++;var here=db.Local(p)+Vector3.up*.26f;
+                if(!molten && flashes<5 && ((tick+p.y+(p.x*7^p.z*13))&3)==0){
+                    flashes++;
+                    float flicker=Geology.Hash(p.x,p.z,tick+p.y);
+                    float drift=Geology.Hash(p.z,p.y,tick-p.x);
+                    var here=db.Local(p)+new Vector3(.094f*drift,.25f,.09f*flicker);
                     fx.Cloud(here,Medium.Smoke);
-                    SurfaceFire.Emit(flames,here,Vector3.up*1.2f+Random.insideUnitSphere*.2f,.83f,.55f);
+                    var lift=new Vector3(.12f+.18f*drift,.99f+.24f*flicker,.12f*flicker);
+                    SurfaceFire.Emit(flames,here,lift+Random.insideUnitSphere*.2f,.68f+.23f*flicker,.45f+.1f*drift);
                 }
             }
             foreach(var f in Faces)

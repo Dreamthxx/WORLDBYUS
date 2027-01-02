@@ -66,6 +66,7 @@ namespace Boxsand.Magic
 
         internal void Enqueue(SpellAudioProfile p)
         {
+            if(p.element==Aspect.Neutral)p.element=Aspect.Arcane;
             int next=(write+1)%Capacity;
             if(next==Volatile.Read(ref read))return;
             queue[write]=p;

@@ -19,6 +19,11 @@ Shader "Boxsand/MeadowStone"
        o.pos=TransformWorldToHClip(o.world);o.state=v.state;o.bed=v.bed;
        localM(o.world,o.n,saturate(v.bed.x),o.diffuse,o.gloss);return o;
    }
+   // Use the surface grain to keep glowing embers inside a patch of scorched soil.
+   float3 scorch(float3 surface,float heat,float grain,float fine){
+       float ember=smoothstep(.45,.73,.61*grain+.39*fine);
+       return surface*(1-heat*(.49-.25*grain))+heat*(float3(.17,.044,.012)+float3(.58,.165,.034)*ember);
+   }
    float4 _DepthEdges;
    half4 frag(V i):SV_Target{
        float3 p=i.world+_Drift.xyz;
@@ -41,7 +46,7 @@ Shader "Boxsand/MeadowStone"
            float band=.76+.21*smoothstep(-.16,-.055,sun)+.14*smoothstep(.42,.54,sun);
            float3 albedo=base*(.91+.16*grain)*lerp(.56,1,edge);
            float3 paint=litM(i.world,p,n,albedo,band,0)+i.diffuse*albedo+i.gloss;
-           if(i.state.w>=0)paint+=max(0,i.state.z)*float3(1.4,.34,.045);
+           if(i.state.w>=0&&i.state.z>0)paint=scorch(paint,saturate(i.state.z),grain,grainM(q*14));
            return half4(airM(i.world,p,paint),1);
        }
        float band=grainM(q*.27);
@@ -109,7 +114,7 @@ Shader "Boxsand/MeadowStone"
        float3 diff=i.world-_Actor.xyz;
        float contact=(1-smoothstep(.12,.82,length(diff.xz*float2(1.16,.9))))*(1-smoothstep(.12,.72,abs(diff.y)));
        col*=1-.77*contact;
-       if(i.state.w>=0)col+=max(0,i.state.z)*float3(1.4,.34,.045);
+       if(i.state.w>=0&&i.state.z>0)col=scorch(col,saturate(i.state.z),fine,small);
        return half4(airM(i.world,p,col),1);
    }
    ENDHLSL

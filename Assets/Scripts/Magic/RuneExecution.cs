@@ -24,7 +24,7 @@ namespace Boxsand.Magic
             }
             var b = pool.Count == 0 ? Instantiate(bodyPrefab, transform) : pool.Pop();
             b.gameObject.SetActive(true);
-            b.Launch(recipe, n, f, ++serial);
+            b.Launch(recipe, n, f, ++serial,trails);
             active.Add(b);
             // Snapshot the launch, not the moving body's age. A scheduled
             // follow-up survives impacts, freezing and recycling of this body.
@@ -69,7 +69,10 @@ namespace Boxsand.Magic
                 case Rune.Build:
                     Sounds.Play(SoundEvent.Matter,f.at,n);
                     Contact?.Invoke(f.at,f.forward,n);
-                    if(n.rune!=Rune.Flood)effects.Pop(f.at,n.aspect,Mathf.Min(n.radius,1.1f),false);
+                    Cue(new AbilityCommand{
+                        op=n.rune==Rune.Alter?Op.Alter:n.rune==Rune.Build?Op.Build:Op.Matter,
+                        at=f.at,aspect=n.aspect,radius=n.Radius,process=n.process,medium=n.medium,
+                        pattern=n.pattern,look=n.look,direction=f.forward});
                     break;
                 case Rune.Field:
                     if (n.origin == Origin.Here && !owner) f.at += f.forward * 3.35f;
@@ -94,12 +97,13 @@ namespace Boxsand.Magic
                 case Rune.Blast:
                     RuneAttack(recipe,n,f,Op.Blast);
                     Sounds.Play(SoundEvent.Blast,f.at,n);
-                    effects.Explosion(f.at, n.aspect, n.Radius);
+                    if(!effects.Explosion(f.at,n.aspect,n.Radius,n.look))
+                        motes.Impact(transform,f.at,Vector3.up,n.aspect,n.look);
                     Contact?.Invoke(f.at,f.forward,n);
                     ImpactPlacements(f.at,n.Radius);
                     Exploded?.Invoke(f.at,n.Radius,n.aspect);
                     foreach (var t in TrainingTarget.All)
-                        if (Vector3.Distance(t.Point, f.at) < n.Radius + .75f) Strike(t, false, n.aspect,t.Point,t.Point-f.at);
+                        if (Vector3.Distance(t.Point, f.at) < n.Radius + .75f) Strike(t, false, n.aspect,t.Point,t.Point-f.at,look:n.look,flash:(t.Point-f.at).sqrMagnitude>.64f);
                     break;
                 case Rune.Beam:
                     RuneAttack(recipe,n,f,Op.Beam);
@@ -110,7 +114,7 @@ namespace Boxsand.Magic
                         end = hit.point;
                         Impact(hit,n,f.forward);
                     }
-                    effects.Line(f.at, end, n.aspect, n.Radius);
+                    effects.Line(f.at,end,n.aspect,n.Radius,n.look);
                     break;
                 case Rune.Warp:
                     Vector3 destination = Exploring ? f.aim+Vector3.up*.22f : Vector3.ClampMagnitude(Vector3.ProjectOnPlane(f.aim, Vector3.up), 12);
@@ -177,6 +181,7 @@ namespace Boxsand.Magic
                     var copy = Launch(source.recipe, source.node, f);
                     if (copy)
                     {
+                        effects.Pop(copy.Position,owner?owner.ColorKey:copy.ColorKey,.61f,false);
                         copy.speed = source.speed;
                         copy.radius = source.radius;
                         copy.injections.AddRange(source.injections);
@@ -215,6 +220,7 @@ namespace Boxsand.Magic
                     if (guest)
                     {
                         guest.frozen = n.time;
+                        effects.Pop(guest.Position,Aspect.Frost,.83f,false);
                         Sounds.Play(SoundEvent.Freeze,guest.Position,guest.node,guest);
                     }
                     break;
@@ -222,12 +228,14 @@ namespace Boxsand.Magic
                     if (guest)
                     {
                         guest.direction = -guest.direction;
+                        effects.Pop(guest.Position,guest.ColorKey,.81f,false);
                         Sounds.Play(SoundEvent.Reflect,guest.Position,guest.node,guest);
                     }
                     break;
                 case Rune.Erase:
                     if (guest)
                     {
+                        effects.Pop(guest.Position,guest.ColorKey,.43f,false,new EffectStyle{bloom=Bloom.Fold});
                         guest.dead = true;
                         Sounds.Play(SoundEvent.Erase,guest.Position,guest.node,guest);
                     }
@@ -235,6 +243,7 @@ namespace Boxsand.Magic
                 case Rune.Infuse:
                     if (guest && guest.injections.Count < 6)
                     {
+                        effects.Pop(guest.Position,owner?owner.ColorKey:guest.ColorKey,.94f,false);
                         guest.injections.Add(new Payload { recipe = recipe, node = n });
                         Sounds.Play(SoundEvent.Infuse,guest.Position,guest.node,guest);
                     }
@@ -257,6 +266,7 @@ namespace Boxsand.Magic
                 case Rune.Amplify:
                     if (guest)
                     {
+                        effects.Pop(guest.Position,guest.ColorKey,.72f,false,new EffectStyle{bloom=Bloom.Corona});
                         guest.radius = Mathf.Clamp(guest.radius * n.strength, .04f, 2.5f);
                         guest.speed = Mathf.Clamp(guest.speed * n.strength, .1f, 100);
                         Sounds.Play(SoundEvent.Amplify,guest.Position,guest.node,guest);

@@ -1,4 +1,6 @@
 using System;
+using System.Globalization;
+using Boxsand.Magic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -7,7 +9,62 @@ namespace Boxsand
     public sealed partial class SpellWorkshop
     {
         VisualElement tools,toolBody,squadPage,displayPage;
-        Button openTools,collapseTools,squadTab,displayTab,patrol,dismiss,experiments,tank,diagnostics,outline,pause,stepFrame;
+        TextField travelInput;
+        Label travelHint;
+        internal bool EnteringPosition=>toolsOpen&&!folded&&travelInput!=null&&
+            root.focusController?.focusedElement is VisualElement e&&(e==travelInput||travelInput.Contains(e));
+        internal void EndPositionInput(){
+            if(EnteringPosition)(root.focusController.focusedElement as VisualElement)?.Blur();
+        }
+        Vector3 WorldOffset=>gate.Exploring?(Vector3)gate.expedition.store.anchor*Frontier.Grid.Step:Vector3.zero;
+        void CopyPosition(){
+            var p=caster.Motor.transform.position+WorldOffset;
+            travelInput.value=FormattableString.Invariant($"{p.x:0.##}  {p.y:0.##}  {p.z:0.##}");
+        }
+        static bool ReadPosition(string text,out Vector3 position){
+            position=default;
+            var parts=text.ToUpperInvariant().Split(new[]{' ',',','\t','X','Y','Z'},StringSplitOptions.RemoveEmptyEntries);
+            if(parts.Length!=3)return false;
+            for(int i=0;i<3;i++){
+                if(!float.TryParse(parts[i],NumberStyles.AllowLeadingSign|NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture,out float v)||!float.IsFinite(v)||Mathf.Abs(v)>100000)return false;
+                position[i]=v;
+            }
+            return true;
+        }
+        void TravelTo(bool surface){
+            EndPositionInput();
+            Vector3 at=caster.Motor.transform.position;
+            if(surface){
+                if(!gate.Exploring){travelHint.text="자유 세계에서 사용할 수 있습니다";return;}
+                var grid=gate.TerrainCells;
+                bool found=false;
+                for(int i=0;i<17;i++){
+                    var p=at+Quaternion.Euler(0,i*45,0)*Vector3.forward*(i==0?0:i<=8?2:5);
+                    p.y=grid.Datum+64;
+                    var y=grid.Column(p,grid.Datum+3,out var kind);
+                    if(!y.HasValue||kind==Medium.Wood)continue;
+                    p.y=y.Value+.23f;
+                    if(!world.CanArrive(p))continue;
+                    at=p;found=true;break;
+                }
+                if(!found){travelHint.text="근처에 비어 있는 지표가 없습니다";return;}
+            }else{
+                if(!ReadPosition(travelInput.value,out var xyz)){travelHint.text="X Y Z 숫자 3개를 입력하세요";return;}
+                at=xyz-WorldOffset;
+                // F3 floors all three coordinates. Permit the top of that metre.
+                int step=0;
+                while(step<=4&&!world.CanArrive(at+Vector3.up*(.25f*step)))step++;
+                if(step>4){travelHint.text="막힌 위치 · 범위 밖 · 조작 연결 확인";return;}
+                at.y+=.25f*step;
+            }
+            caster.Cancel();
+            world.Arrive(at);
+            CopyPosition();
+            travelHint.text="이동 완료  ·  도착 좌표를 표시합니다";
+        }
+
+        Button surfaceTravel,openTools,collapseTools,squadTab,displayTab,patrol,dismiss,experiments,tank,diagnostics,outline,pause,stepFrame;
         readonly Button[] speeds=new Button[3];
         static readonly float[] rates={1,.25f,.1f};
         WindowMotion toolMotion;
@@ -38,7 +95,7 @@ namespace Boxsand
         {
             if(!toolsOpen)return;
             if(placed)PlaceTools(toolPosition);
-            else PlaceTools(new Vector2(18,hud.layout.height-tools.layout.height-82));
+            else PlaceTools(new Vector2(18,hud.layout.height-tools.layout.height-94));
         }
 
         void InitDeveloperTools(VisualElement keys)
@@ -48,7 +105,6 @@ namespace Boxsand
                 var button=Btn(parent,label,action);
                 button.name=id;
                 button.focusable=false;
-                Facet(button);
                 return button;
             }
             Box(keys,"spacer");
@@ -128,6 +184,20 @@ namespace Boxsand
             experiments=ActionButton(terrain,"experiments","",()=>gate.ToggleExperiments());
             tank=ActionButton(terrain,"tank","수조 채우기",()=>gate.FillTank());
             Text(displayPage,"슬롯은 02 구역과 월드, 수조는 02 구역 전용","toolHint");
+            travelInput=new TextField{maxLength=64,name="travelInput"};
+            travelInput.textEdition.placeholder="X  Y  Z    예)  0  25  -8";
+            travelInput.RegisterCallback<KeyDownEvent>(e=>{
+                if(e.keyCode is not (KeyCode.Return or KeyCode.KeypadEnter))return;
+                e.StopPropagation();TravelTo(false);
+            },TrickleDown.TrickleDown);
+            displayPage.Add(travelInput);
+            var travel=Box(displayPage,"toolRow");
+            ActionButton(travel,"copyPosition","현재 좌표",CopyPosition);
+            surfaceTravel=ActionButton(travel,"toSurface","지표로",()=>TravelTo(true));
+            surfaceTravel.tooltip="현재 위치 주변의 지상으로 이동";
+            ActionButton(travel,"goPosition","이동",()=>TravelTo(false)).AddToClassList("primary");
+            travelHint=Text(displayPage,"F3 기준 월드 좌표  ·  단위 m","toolHint");
+            travelInput.RegisterValueChangedCallback(_=>travelHint.text="F3 기준 월드 좌표  ·  단위 m");
             ShowSquads(true);
 
             var speedRow=Box(toolBody,"toolRow");
@@ -143,11 +213,17 @@ namespace Boxsand
                 RefreshTools();
             });
             stepFrame=ActionButton(pauseRow,"stepSimulation","한 프레임",controls.StepSimulation);
-            Text(toolBody,"우클릭 드래그로 시점 조절 · 중앙에 소환","toolHint");
-            Inscribe(tools);
+            var viewRow=Box(toolBody,"toolRow");
+            ActionButton(viewRow,"toolLook","마우스 시점",()=>{
+                EndPositionInput();
+                controls.CameraRig.StartToolLook();
+            });
+            Text(viewRow,"Esc  커서 복귀","toolHint");
+            Text(toolBody,"패널 밖에서 우클릭 드래그로도 회전","toolHint");
         }
         void ShowSquads(bool show)
         {
+            if(show)EndPositionInput();
             Display(squadPage,show);
             Display(displayPage,!show);
             squadTab.EnableInClassList("selected",show);
@@ -155,7 +231,7 @@ namespace Boxsand
         }
         void FoldTools(bool fold)
         {
-            if(fold)placed=true;
+            if(fold){EndPositionInput();placed=true;}
             folded=fold;
             collapseTools.text=fold?"펼치기":"접기";
             Display(toolBody,!fold);
@@ -163,6 +239,7 @@ namespace Boxsand
         }
         void SetTools(bool open)
         {
+            if(!open)EndPositionInput();
             toolsOpen=open;
             if(open){
                 FoldTools(false);
@@ -194,6 +271,7 @@ namespace Boxsand
             experiments.text=book.Experimenting?"내 마법 복귀":"실험 슬롯";
             experiments.SetEnabled(gate.Inside||gate.Exploring);
             tank.SetEnabled(gate.Inside&&!gate.Exploring);
+            surfaceTravel.SetEnabled(gate.Exploring);
         }
     }
 }

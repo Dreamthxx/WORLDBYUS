@@ -46,7 +46,7 @@ namespace Boxsand.Frontier
                 if(slot.lava.HasValue)Consider(slot.lava.Value,pos,actor);
             }
         }
-        internal void Illuminate(Vector3 actor,ParticleSystem flames,FlowEffects spray,WorldAcoustics audio)
+        internal void Illuminate(Vector3 actor,ParticleSystem flames,FlowEffects spray,WorldAcoustics audio,SpellWorld world)
         {
             float now=Time.time;
             bool emit=now>=nextEmission;
@@ -97,8 +97,11 @@ namespace Boxsand.Frontier
                 }else if(kind==GlowKind.Molten)audio.Feed(Bed.Lava,p,.21f);
             }
             // Same small array for the terrain, water, vegetation and actors.
-            Shader.SetGlobalInt("_GlowCount",lightCount);
-            if(lightCount==0)return;
+            // Borrow a spare slot without replacing a cached lamp or increasing the shader budget.
+            int count=lightCount;
+            if(count<Capacity&&world.TrySpellLight(actor,out positions[count],out colors[count]))count++;
+            Shader.SetGlobalInt("_GlowCount",count);
+            if(count==0)return;
             Shader.SetGlobalVectorArray("_GlowPosition",positions);
             Shader.SetGlobalVectorArray("_GlowColor",colors);
         }

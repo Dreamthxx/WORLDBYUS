@@ -11,10 +11,15 @@ namespace Boxsand.Magic
         public bool conceals,deploys,armed,requestsLift;
         public float durability,hidden,pullDistance;
         public int triangles,particles,ribbons,skins;
+        [NonSerialized] internal CastPresentation presentation;
+        [NonSerialized] internal bool drinks,eats;
+        [NonSerialized] internal float liftHeight;
         [NonSerialized] internal ulong executed;
-        [NonSerialized] internal bool linked,manualFire,driven,decoy,spinSelf,spinClone,steered,offAxis;
-        [NonSerialized] internal int shots;
-        [NonSerialized] internal bool throwsOnCast;
+        [NonSerialized] internal bool linked,manualFire,driven,spinSelf,spinObject,steered,offAxis,worldLocked;
+        [NonSerialized] internal int shots,projectileHits;
+        [NonSerialized] internal bool singleTargetShots,singleTargetContact;
+        [NonSerialized] internal float closestPass=float.PositiveInfinity,passHeight;
+        [NonSerialized] internal bool throwsOnCast,surfaceReached;
         [NonSerialized] internal int modelMask;
         [NonSerialized] internal bool buried,overlap;
         internal bool Ran(Op op)=>(executed&(1UL<<(int)op))!=0;
@@ -27,10 +32,14 @@ namespace Boxsand.Magic
         public void Merge(AbilityReport x)
         {
             scenarios++;
+            projectileHits=Math.Max(projectileHits,x.projectileHits);
+            drinks|=x.drinks;eats|=x.eats;
             linked|=x.linked;manualFire|=x.manualFire;driven|=x.driven;
+            surfaceReached|=x.surfaceReached;
             throwsOnCast|=x.throwsOnCast;
-            decoy|=x.decoy;spinSelf|=x.spinSelf;spinClone|=x.spinClone;
+            spinSelf|=x.spinSelf;spinObject|=x.spinObject;
             steered|=x.steered;offAxis|=x.offAxis;shots=Math.Max(shots,x.shots);buried|=x.buried;overlap|=x.overlap;modelMask|=x.modelMask;executed|=x.executed;ribbons=Math.Max(ribbons,x.ribbons);
+            liftHeight=Math.Max(liftHeight,x.liftHeight);
             pullDistance=Math.Max(pullDistance,x.pullDistance);
             skins=Math.Max(skins,x.skins);
             triangles=Math.Max(triangles,x.triangles);particles=Math.Max(particles,x.particles);
@@ -59,7 +68,7 @@ namespace Boxsand.Magic
     }
 
     internal enum Op { Bolt, Blast, Beam, Build, Matter, Alter, Force, Stop, Warp, Heal, Guard, Dash,
-        Pop, Line, Sound, Shape, Velocity, Remove, Reflect, Buff, Draw, Time, Resize, Move, Physics, Impulse, Rotate, Shade, Spawn, Arm, Repair, Harm, State, Lift, Strike, Figure, Pose, Follow, Emit, Affect, Kick, Flow, Field, Ribbon, Possess, Spin, Capture, Focus, Detach, Angular, Rate, Delta, Offset, Motion, Bone, ChannelBeam, CastMotion }
+        Pop, Line, Sound, Shape, Velocity, Remove, Reflect, Buff, Draw, Time, Resize, Move, Physics, Impulse, Rotate, Shade, Spawn, Arm, Repair, Harm, State, Lift, Strike, Figure, Pose, Follow, Emit, Affect, Kick, Flow, Field, Ribbon, Possess, Spin, Capture, Focus, Detach, Angular, Rate, Delta, Offset, Motion, Bone, ChannelBeam, CastMotion, Sculpt, Aura }
 
     internal struct AbilityCommand
     {
@@ -67,6 +76,8 @@ namespace Boxsand.Magic
         internal Vector3 at, direction, size;
         internal Vector3 BodyStep(Vector3 velocity,float dt)=>Vector3.ClampMagnitude((velocity+direction*dt)/(1+speed*dt),65);
         internal Aspect aspect;
+        internal EffectStyle look;
+        internal bool skipCue;
         internal Medium medium,product;
         internal Process process;
         internal Pattern pattern;
@@ -81,7 +92,7 @@ namespace Boxsand.Magic
             Op.Delta=>Mathf.Abs(power)*(shape=="heat"?.01f:.45f),Op.Rate=>duration*Mathf.Abs(1-power),
             Op.Capture or Op.Focus=>2, Op.Follow when id==0=>8,
             Op.Velocity or Op.Angular or Op.Pose or Op.Offset or Op.Bone or Op.Motion or Op.Shade or Op.Rotate=>.06f,
-            Op.Possess=>duration*7, Op.Spin=>duration*.5f, Op.Ribbon=>1+duration*.5f, Op.Figure=>1+duration*.2f, Op.Emit=>.2f+count*duration*.06f,
+            Op.Possess=>duration*7, Op.Aura=>.25f+duration*.18f, Op.Spin=>duration*.5f, Op.Ribbon=>1+duration*.5f, Op.Figure=>1+duration*.2f, Op.Emit=>.2f+count*duration*.06f,
             Op.Affect=>duration*(1+Mathf.Abs(1-power)*5),
             Op.Kick=>direction.magnitude*.5f, Op.Flow=>radius*radius+direction.magnitude*.3f,
             Op.Field=>radius*.6f+(direction.magnitude+Mathf.Abs(power)+Mathf.Abs(spin))*.23f,
@@ -91,6 +102,7 @@ namespace Boxsand.Magic
             Op.Lift or Op.Strike=>radius*2+power*.4f,
             Op.Blast=>4+radius*radius*1.4f, Op.Bolt=>4+radius*2+duration*(motion is PathMode.Ricochet or PathMode.Pierce?2:.3f),
             Op.ChannelBeam=>6+duration*(2+radius*2),Op.CastMotion=>.06f,
+            Op.Sculpt=>3+radius*radius*radius*6,
             Op.Beam=>6+radius*2, Op.Build=>6+radius*radius*power,
             Op.Matter=>5+count*2, Op.Alter=>1+radius*radius*.5f+(process==Process.Convert?8:0),
             Op.Heal or Op.Guard=>power, Op.Warp or Op.Dash=>10,
@@ -100,7 +112,7 @@ namespace Boxsand.Magic
             _=>.25f
         };
         internal Inscription Spec(Rune kind) => new(kind){
-            aspect=aspect, radius=radius, speed=speed, time=duration, strength=power, count=count,
+            look=look, aspect=aspect, radius=radius, speed=speed, time=duration, strength=power, count=count,
             degrees=degrees, medium=medium, product=product, process=process, pattern=pattern,
             structure=structure, height=power, motion=motion
         };
@@ -108,10 +120,12 @@ namespace Boxsand.Magic
 
     internal interface IAbilityWorld
     {
+        ITerrainCells Ground {get;}
         SkillView Skill(int slot);
         bool FindShot(Vector3 at,float range,out ShotView view);
         bool CanLift(LuaCast cast,int target);
         float Axis(string key);
+        Quaternion ViewYaw {get;}
         Quaternion Rotation(LuaCast owner,int id);
         Vector3 Player {get;}
         Vector3 Aim {get;}
@@ -123,7 +137,7 @@ namespace Boxsand.Magic
         int Target(LuaCast cast,Vector3 at,float range,int nth,bool mobile=false);
         Vector3? Location(LuaCast cast,int id,bool velocity);
         float Measure(LuaCast cast,int id,string key);
-        bool Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,out Vector3 hit,out Vector3 normal,out int target,out string kind);
+        bool Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,float radius,out Vector3 hit,out Vector3 normal,out int target,out string kind);
         MatterSample? Sample(Vector3 at);
         Vector3? Nearest(Vector3 at,float radius);
         bool Sense(Vector3 at,float radius,Medium medium,Condition condition,int degrees);

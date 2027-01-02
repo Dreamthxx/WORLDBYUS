@@ -6,6 +6,15 @@ namespace Boxsand.Magic
     internal sealed partial class AbilityTrial
     {
         int parent;
+        bool driveTest;
+        float driveYaw;
+        Vector3 driveTravel;
+        Quaternion IAbilityWorld.ViewYaw=>Quaternion.Euler(0,driveYaw,0);
+        Vector3 DriveSample(SpellRecipe recipe,float yaw,System.Threading.CancellationToken cancel){
+            driveTest=true;driveYaw=yaw;driveTravel=Vector3.zero;
+            Test(recipe,0,cancel,previewOnly:true);
+            return driveTravel;
+        }
         float stamina;
         Vector3 anchorOffset;
         bool takesMove,takesFire,readMove,readFire,noInput;
@@ -17,6 +26,7 @@ namespace Boxsand.Magic
         float IAbilityWorld.Axis(string key){
             if(key=="primary")readFire=true;
             if(key=="x"||key=="z")readMove=true;
+            if(driveTest)return key=="z"?1:0;
             if(noInput)return 0;
             return key switch{
                 "x"=>scenario==8?.6f:clock<.35f?.35f:0,
@@ -26,7 +36,7 @@ namespace Boxsand.Magic
                 "jump"=>clock>.6f&&clock<.8f?1:0,"sprint"=>scenario==2?1:0,_=>0
             };
         }
-        Quaternion IAbilityWorld.Rotation(LuaCast cast,int id)=>id>0?Quaternion.Euler(0,bodies[id].yaw,0):Quaternion.identity;
+        Quaternion IAbilityWorld.Rotation(LuaCast cast,int id)=>id>0?Quaternion.Euler(0,bodies[id].yaw,0):id==0?Quaternion.Euler(0,driveYaw,0):Quaternion.identity;
         void ResetBindings(){
             parent=0;takesMove=takesFire=readMove=readFire=false;
             stamina=scenario==7?12:90;
@@ -35,16 +45,18 @@ namespace Boxsand.Magic
             float dt=b.motion.Tick(step);
             if(dt<=0)return;
             var velocity=b.motion.velocity;
-            if(b.motion.mobile)velocity.y=b.motion.VerticalSpeed(dt,Player.y<=.01f&&travel.y<=0,travel.y);
+            if(b.motion.mobile)velocity.y=b.motion.VerticalSpeed(dt);
             if(velocity.sqrMagnitude>0||b.motion.yawRate!=0){
                 b.yaw+=b.motion.yawRate*dt;
                 var displacement=velocity*dt;
                 b.spec.at+=displacement;
                 if(b.spec.at.y<0){b.spec.at.y=0;b.motion.blocked=true;}
-                b.motion.grounded=b.spec.at.y<=.001f;
+                b.motion.grounded=!b.motion.free&&b.spec.at.y<=.001f;
+                if(b.motion.grounded)b.motion.fallSpeed=0;
                 r.distance+=displacement.magnitude;
                 if(takesMove&&readMove&&parent==b.spec.id){
-                    if(noInput)quietMove+=displacement.magnitude;
+                    if(driveTest)driveTravel+=displacement;
+                    else if(noInput)quietMove+=displacement.magnitude;
                     else if(scenario==0)moved+=displacement.magnitude;
                 }
                 if(recording){
@@ -65,7 +77,7 @@ namespace Boxsand.Magic
                     var b=bodies[c.count];
                     if(b.left<=0||b.spec.shape=="decoy"||(b.spec.at-Player).sqrMagnitude>36)
                         throw new InvalidOperationException("신체 연결 범위 또는 대상 오류");
-                    parent=c.count;anchorOffset=c.direction;Player=b.spec.at+anchorOffset;r.linked=true;return true;
+                    parent=c.count;anchorOffset=c.direction;Player=b.spec.at+Quaternion.Euler(0,b.yaw,0)*anchorOffset;r.linked=true;return true;
                 case Op.Detach:parent=0;return true;
                 case Op.Bolt:case Op.Beam:case Op.Strike:case Op.Blast:
                     if(takesFire&&readFire){
@@ -106,7 +118,6 @@ namespace Boxsand.Magic
                 case Op.Physics:case Op.Impulse:case Op.Velocity:case Op.Angular:case Op.Kick:
                     if(id<=0||bodies[id].spec.op!=Op.Spawn)return false;
                     bodies[id].motion.Set(c);
-                    if(c.op==Op.Velocity)bodies[id].motion.mirror=bodies[id].spec.shape=="decoy";
                     return true;
             }
             return false;

@@ -20,7 +20,8 @@ namespace Boxsand
 
         public void Set(string shape, Color tint)
         {
-            paths = null;
+            art=detail=lastSource=lastTitle=null;
+            paths = null;drawing=null;
             key = shape;
             ink = tint;
             MarkDirtyRepaint();
@@ -74,6 +75,8 @@ namespace Boxsand
             float u = contentRect.width/40;
             if (u <= 0) return;
             var p = ctx.painter2D;
+            if(drawing!=null){new SkillArt(p,contentRect.width,ink).Paint(drawing);return;}
+            if(art!=null){new SkillArt(p,contentRect.width,ink).Paint(art,detail);return;}
             if(paths!=null){PaintMark(p,contentRect.width);return;}
             p.strokeColor = p.fillColor = ink;
             p.lineWidth = 2.6f*u;
@@ -169,6 +172,14 @@ namespace Boxsand
                 case "turret": Path(false,4,34,12,21,18,28,24,21,36,34,4,34); Star(20,12,10);break;
                 case "play": Path(true,10,5,35,20,10,35);break;
                 case "dash": Path(false,6,9,16,20,6,31);Path(false,20,9,30,20,20,31);break;
+                case "valley":
+                    Path(false,3,31,15,10,27,31,3,31);
+                    Path(false,21,20,26,13,37,31,27,31);
+                    Path(false,10,19,15,22,20,19);
+                    Arc(30,7,3);break;
+                case "descent":
+                    Path(false,5,8,20,17,35,8);Path(false,5,17,20,26,35,17);
+                    Path(false,10,28,20,34,30,28);break;
                 case "target": Arc(20,20,14);Arc(20,20,7);Star(20,20,3);break;
                 case "echo": Arc(16,20,12);Arc(24,20,12);break;
                 case "blink": Path(false,4,24,16,5,12,16); Path(false,36,16,24,35,28,24);Star(20,20,12);break;

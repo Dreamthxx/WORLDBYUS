@@ -82,6 +82,7 @@ namespace Boxsand
         float Variation(int salt)=>Frontier.Geology.Hash(RoundToInt(Member.home.x*4),RoundToInt(Member.home.z*4),Member.slot+salt*3);
         protected override void OnDisable()
         {
+            launched=false;
             base.OnDisable();
             if(!spells)return;
             if(player&&player.Pilot==this)spells.ReleaseControl();
@@ -99,6 +100,10 @@ namespace Boxsand
             Sees=false;awareness=default;fireUntil=nextSense=0;view.Tint(null);
             wanted=velocity=heading=zero;
             Set(MotionId.Idle);
+        }
+        protected override void VerticalImpulse(float speed){
+            vertical=Clamp((Grounded?0:vertical)+speed,-18,18);
+            if(speed>0){Set(MotionId.Launch);velocity=zero;}
         }
         internal override void Push(Vector3 v)=>impulse=ClampMagnitude(impulse+Flat(v)*Factor("impact"),16);
         internal override void MagicInfluence(Vector3 at,float amount,float duration)
@@ -319,7 +324,7 @@ namespace Boxsand
                 recover=Time.time+.35f;
                 nextSense=0;
             }
-            if(Action is not (MotionId.Hit or MotionId.Death or MotionId.Pounce)){
+            if(!launched&&Action is not (MotionId.Hit or MotionId.Death or MotionId.Pounce)){
                 var input=player.Vitals.Defeated?default:ReadInput();
                 wanted=input.Desired(input.sprint?6:4.7f);
                 heading=input.forward==zero?wanted:input.forward;
@@ -351,9 +356,12 @@ namespace Boxsand
             Footfalls(Here-start,dt,!wasGrounded&&vertical< -3);
             Moved();
             if((flags&CollisionFlags.Above)!=0)vertical=Min(0,vertical);
-            if(Grounded)vertical=-1.8f;
+            if(Grounded){
+                if(launched&&!Vitals.Defeated){Set(MotionId.Hit);hit=Vector3.back*.36f;nextSense=0;}
+                launched=false;vertical=-1.8f;
+            }
             var look=Sees&&Action is MotionId.Walk or MotionId.Look?Flat(Member.pack.mark-Here):zero;
-            view.Pose(new MotionFrame{clip=clip,age=age,time=age,dt=dt,grounded=Grounded,up=vertical,
+            view.Pose(launched&&!Vitals.Defeated?FlightPose(dt,vertical):new MotionFrame{clip=clip,age=age,time=age,dt=dt,grounded=Grounded,up=vertical,
                 velocity=Action is MotionId.Walk or MotionId.Fear||Directed?Flat(Here-start)/dt:zero,
                 yaw=look==zero?0:SignedAngle(transform.forward,look,up),
                 pitch=biteTarget&&biteTarget.Species==SpeciesProfile.Rabbit?32:0,

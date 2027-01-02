@@ -11,6 +11,7 @@ Shader "Boxsand/Body impact"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "SpellAir.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float _Size, _Phase;
                 half4 _Accent;
@@ -19,7 +20,9 @@ Shader "Boxsand/Body impact"
             V Vert(float3 drift:POSITION,float2 corner:TEXCOORD0,float2 kind:TEXCOORD1)
             {
                 V o;
-                float t=_Phase, r=kind.y;
+                float r=kind.y;
+                float delay=kind.x<.5?.085+.11*r:kind.x>2.5?.09*r:0;
+                float t=saturate((_Phase-delay)/(1-delay));
                 float3 velocity=TransformObjectToWorldDir(drift,false);
                 float3 origin=TransformObjectToWorld(float3(0,0,0));
                 float3 delta=velocity*_Size*(.012+.46*t*(1-.55*t));
@@ -49,13 +52,14 @@ Shader "Boxsand/Body impact"
                     alpha=.92*(1-smoothstep(.23,1,life));
                 }
                 float3 center=TransformWorldToView(origin+delta);
-                center+=normalize(-center)*.43;
+                center+=normalize(-center)*.43*(1-smoothstep(.04,.78,t));
                 float2 axis=mul((float3x3)UNITY_MATRIX_V,velocity).xy;
                 axis=dot(axis,axis)>.0001?normalize(axis):float2(1,0);
                 center.xy+=_Size*(axis*extent.x*corner.x+float2(-axis.y,axis.x)*extent.y*corner.y);
                 o.clip=mul(UNITY_MATRIX_P,float4(center,1));
                 o.uv=half3(corner,hardness);
-                o.color=half4(tint,alpha);
+                if(delay>0)alpha*=smoothstep(0,.085,t);
+                o.color=half4(spellAtmosphere(tint,spellVeil(-center.z)),alpha);
                 return o;
             }
             half4 Frag(V i):SV_Target

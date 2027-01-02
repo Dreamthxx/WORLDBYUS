@@ -33,6 +33,16 @@ namespace Boxsand.Magic
         Vector3[] history;
         int historyIndex;
         bool executing,inCast;
+        // Only consulted before the first gameplay action. A successful ray can hit a
+        // wall, a board, or the wrong material. Lua decides whether to accept it.
+        bool queriedTarget,startedAction;
+        float nextFlowCue;
+        internal EffectStyle Appearance=>appearance;
+        internal static bool OpeningCue(Op op)=>op is Op.Aura or Op.CastMotion or Op.Sound or Op.Emit or Op.Ribbon or Op.Line or Op.Pop;
+        internal bool RejectedOpening=>!startedAction&&stopping&&(queriedTarget||metrics.commands==0);
+        internal bool NoTargetAction=>RejectedOpening||
+            queriedTarget&&timers.Count==0&&(recipe.permit.steered||metrics.commands==0&&!Listening&&!watches&&update.IsNil());
+        void QueryTarget(){if(inCast)queriedTarget=true;}
         internal const float BeamPeriod=.25f;
         internal float beamLimit;
 
@@ -69,7 +79,7 @@ namespace Boxsand.Magic
             recipe=source; world=host; random=new System.Random(seed);
             CheckSource(source.lua);
             vm=new Script(CoreModules.None);
-            Register();RegisterDesign();RegisterSystems();RegisterPrimitives();RegisterActors();RegisterEvents();
+            Register();RegisterTerrain();RegisterEffects();RegisterDesign();RegisterSystems();RegisterPrimitives();RegisterActors();RegisterEvents();
             // One reusable coroutine per cast. Every resume has a VM instruction quota,
             // including the top level. Never expose the dispatcher or yield to user code.
             var loop=vm.LoadString(@"local wait=...
@@ -91,7 +101,7 @@ namespace Boxsand.Magic
             random=new System.Random(seed);
             ResetSystems();stopping=false;writes=0;
             age=tick=charge=0;
-            serial=apiCalls=work=callbacks=historyIndex=0;
+            nextFlowCue=0;appearance=default;styleCount=auraCount=terrainReads=serial=apiCalls=work=callbacks=historyIndex=0;
             executing=ended=false; offset=Vector3.zero;
             metrics=new AbilityReport();
             vm.Globals.Clear();
@@ -117,7 +127,7 @@ namespace Boxsand.Magic
             executing=true;
             beamLimit=0;
             Watch();
-            inCast=true;
+            queriedTarget=startedAction=false;inCast=true;
             try{Call(vm.Globals.Get("on_cast"));}
             finally{inCast=false;}
             if(beamLimit>0&&(stopping||link!=0||metrics.Ran(Op.Possess)||metrics.Ran(Op.Capture)))
@@ -232,6 +242,18 @@ namespace Boxsand.Magic
         DynValue Submit(AbilityCommand c,DynValue hit=null)
         {
             if(stopping)return DynValue.Nil;
+            c.look=appearance;
+            if(c.op is Op.Heal or Op.Buff or Op.Guard or Op.Lift or Op.Dash or Op.Flow or Op.Time or Op.Draw or Op.Stop or Op.Reflect or Op.Force or Op.Field)
+                c.aspect=SpellVisual.First(recipe);
+            if(c.op is Op.Kick or Op.Affect or Op.Possess or Op.Harm or Op.Repair or Op.Delta){
+                c.aspect=SpellVisual.First(recipe);
+                if(Anchor(c.id) is Vector3 point)c.at=point;
+                else c.skipCue=true;
+            }
+            if(!c.skipCue&&c.op is Op.Flow or Op.Field or Op.Kick or Op.Affect or Op.Harm or Op.Repair or Op.Delta){
+                c.skipCue=age<nextFlowCue;
+                if(!c.skipCue)nextFlowCue=age+.22f;
+            }
             if(c.op==Op.Follow&&c.id==0)link=c.count;
             if(c.op==Op.Detach)link=0;
             if(c.op is Op.Capture or Op.Focus||link!=0)tick=Lifetime;
@@ -250,7 +272,7 @@ namespace Boxsand.Magic
                 }
             }
             if(c.op==Op.Remove)impacts.Remove(c.id);
-            if(c.op is Op.CastMotion or Op.Rate or Op.Shape or Op.Buff or Op.Guard or Op.Figure or Op.Affect or Op.Spin or Op.Possess or Op.Ribbon or Op.Emit)tick=Mathf.Max(tick,age+c.duration);
+            if(c.op is Op.Aura or Op.CastMotion or Op.Rate or Op.Shape or Op.Buff or Op.Guard or Op.Figure or Op.Affect or Op.Spin or Op.Possess or Op.Ribbon or Op.Emit)tick=Mathf.Max(tick,age+c.duration);
             if(c.op==Op.State){
                 tick=Mathf.Max(tick,age+c.duration);
             }
@@ -272,11 +294,12 @@ namespace Boxsand.Magic
                 if(metrics.triangles>12288)throw Fault("시전당 삼각형 12288개 제한");
                 metrics.load+=plan.triangles*.002f+plan.count*.45f;
             }
+            if(inCast&&!OpeningCue(c.op))startedAction=true;
             metrics.executed|=1UL<<(int)c.op;
             if(c.op==Op.Ribbon&&++metrics.ribbons>32)throw Fault("시전당 리본 32개 제한");
             if(c.op==Op.Emit&&(metrics.particles+=c.count)>512)throw Fault("시전당 파편 512개 제한");
             metrics.load+=c.Weight;
-            work+=c.op is Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Force or Op.Draw or Op.Flow or Op.Field?16:2;
+            work+=c.op is Op.Sculpt or Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Force or Op.Draw or Op.Flow or Op.Field?16:2;
             // Trial load is a price estimate. Motion, collision and input may differ during play.
             // Changing a transform or actuator does not create another world effect.
             if(c.op is Op.Velocity or Op.Angular or Op.Pose or Op.Offset or Op.Bone or Op.Motion or Op.Shade or Op.Rotate||c.op==Op.Move&&types[c.id]!=Op.Bolt){

@@ -26,8 +26,10 @@ namespace Boxsand
             editor = root.Q("editor");
             InitHud();
             InitAbilities();
+            InitMenu();
             Inputs();
             Show(false);
+            if(!Application.isBatchMode)StartTitle();
         }
 
         void OnDestroy()

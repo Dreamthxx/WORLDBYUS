@@ -5,8 +5,33 @@ using static Boxsand.Environment.TerrainVolume;
 namespace Boxsand.Environment
 {
     // Added cells share damage, meshing and reset with the original terrain.
-    public sealed partial class VoxelTerrain
+    public sealed partial class VoxelTerrain : ITerrainCells
     {
+        float ITerrainCells.Pitch=>Size;
+        float ITerrainCells.Datum=>0;
+        (Medium? material,bool solid,bool unsafeCell) ITerrainCells.ReadCell(Vector3 at){
+            var p=Vector3Int.FloorToInt((at-TerrainVolume.Origin)/Size);
+            if((uint)p.x>=Width||(uint)p.z>=Width||p.y<0)return (null,false,true);
+            if(p.y>=Top)return (null,false,false);
+            var cell=terrain.cells[Index(p.x,p.y,p.z)];
+            if(cell.Solid)return (MatterRules.Kind(cell.kind),true,false);
+            var m=surface.SampleAt(at);
+            return (m?.kind,false,m.HasValue);
+        }
+        bool ITerrainCells.WriteCell(Vector3 at,Medium? fill){
+            var p=Vector3Int.FloorToInt((at-TerrainVolume.Origin)/Size);
+            if(p.y<2||p.y>=Top||p.x<2||p.x>=Width-2||p.z<2||p.z>=Width-2||
+                at.x*at.x+at.z*at.z>12.45f*12.45f||at.z>9&&Mathf.Abs(at.x)<3)return false;
+            int i=Index(p.x,p.y,p.z);
+            if(terrain.cells[i].kind==Substance.Foundation||InTransit(i))return false;
+            if(fill.HasValue){
+                TrackChange(i);
+                terrain.cells[i]=new Cell(fill.Value==Medium.Wood?Substance.Timber:Substance.Stone){built=true};
+            }else BreakCell(i);
+            topologyChanged=true;
+            Mark(p,p);
+            return true;
+        }
         [SerializeField] ElementSurface surface;
         public ElementSurface Surface => surface;
 
@@ -20,6 +45,8 @@ namespace Boxsand.Environment
                 Vector3Int q=Vector3Int.FloorToInt((p-TerrainVolume.Origin)/Size);
                 if(q.x<1||q.z<1||q.x>=Width-1||q.z>=Width-1)continue;
                 int y=Mathf.Clamp(q.y+1,2,Top-1);
+                int limit=Mathf.Min(y+6,Top-1);
+                while(y<limit&&terrain.cells[Index(q.x,y,q.z)].Solid)y++;
                 if(terrain.cells[Index(q.x,y,q.z)].Solid)continue;
                 while(y>2&&!terrain.cells[Index(q.x,y-1,q.z)].Solid)y--;
                 p.y=(y-Floor)*Size;

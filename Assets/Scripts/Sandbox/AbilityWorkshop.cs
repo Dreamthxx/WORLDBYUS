@@ -37,7 +37,7 @@ namespace Boxsand
             }
             void Space(VisualElement parent){var s=new VisualElement();s.AddToClassList("spacer");parent.Add(s);}
             var head=Row(forge,"forgeHead");
-            head.Add(new SpellGlyph("mirror",RuneEtching.Gold,30));
+            head.Add(new SpellGlyph("mirror",RuneEtching.Mint,30));
             Text(head,"능력 공방","title");Space(head);Text(head,"장착 슬롯","legend");
             places=Row(head,"placeBar");Space(head);
             untest=Btn(head,"시험 해제",()=>{book.EndPreview();RefreshShelf();statusLine.text="원래 장착 상태로 돌아갑니다.";});
@@ -47,7 +47,7 @@ namespace Boxsand
             collection=new ScrollView{name="abilityShelf"};main.Add(collection);
             work=new VisualElement{name="abilityWork"};main.Add(work);
             var titleRow=Row(work,"designTitle");
-            titleMark=new SpellGlyph("spark",RuneEtching.Gold,25);titleRow.Add(titleMark);
+            titleMark=new SpellGlyph("spark",RuneEtching.Mint,25);titleRow.Add(titleMark);
             abilityName=Text(titleRow,"","heading");Space(titleRow);
             price=Text(titleRow,"","price");
             description=Text(work,"","description");
@@ -111,7 +111,7 @@ namespace Boxsand
             checkCode=Btn(fold,"Lua 검증",()=>Generate(false,true));
             deleteAbility=Btn(detail,"저장한 능력 삭제",DeleteAbility);deleteAbility.AddToClassList("danger");
             statusLine=Text(forge,"","muted");statusLine.name="abilityStatus";
-            Inscribe(forge);InitMotion(detail);
+            InitMotion(detail);
             ShowProvider();RefreshDesign();
         }
         VisualElement ModelPicker(bool compact)
@@ -158,7 +158,7 @@ namespace Boxsand
         }
         SpellGlyph titleMark;
         static SpellGlyph Glyph(SpellRecipe s){
-            var glyph=new SpellGlyph("spark",Color.white,21);
+            var glyph=new SpellGlyph("spark",Color.white,25);
             glyph.Set(s,Accent(s));return glyph;
         }
         readonly System.Collections.Generic.List<(Button button,SpellRecipe spell,bool sample)> shelfItems=new();
@@ -174,10 +174,6 @@ namespace Boxsand
                 var recipe=book.Equipped(i);
                 if(i==places.childCount){
                     var tile=Btn(places,"",()=>{book.Slot=s;RefreshShelf();});
-                    RuneEtching.Plate(tile);
-                    void Light(bool on){tile.EnableInClassList("lit",on);tile.MarkDirtyRepaint();}
-                    tile.RegisterCallback<PointerEnterEvent>(_=>Light(true));
-                    tile.RegisterCallback<PointerLeaveEvent>(_=>Light(false));
                     Text(tile,(s+1).ToString(),"slotIndex");tile.Add(Glyph(recipe));
                 }
                 var b=places[i];
@@ -186,7 +182,7 @@ namespace Boxsand
                     b.Q<SpellGlyph>().Set(recipe,Accent(recipe));
                 }
                 b.EnableInClassList("active",i==book.Slot);
-                b.EnableInClassList("selected",i==book.Slot);b.MarkDirtyRepaint();
+                b.EnableInClassList("selected",i==book.Slot);
             }
             if(savedCount!=book.Saved.Count)BuildShelf();
             Button chosen=null;
@@ -218,6 +214,10 @@ namespace Boxsand
             Entry(AbilityExamples.SustainedBeam(),true);
             Entry(AbilityExamples.Scout(),true);
             Entry(AbilityExamples.Crawler(),true);
+            Entry(AbilityExamples.TimberBolt(),true);
+            Entry(AbilityExamples.SurfaceGate(),true);
+            Entry(AbilityExamples.GuardStudy(),true);
+            Entry(AbilityExamples.CrescentStudy(),true);
             if(book.Saved.Count>0)Caption(collection,"내 능력");
             foreach(var s in book.Saved)Entry(book.Playable(s));
             Btn(collection,showBasics?"기본 마법 접기":$"기본 마법 펼치기  ({book.Examples.Count})",()=>{
@@ -272,10 +272,10 @@ namespace Boxsand
                 ShowValue(6,r.conceals?$"{r.hidden:0.#}초":null);
                 void Note(string line)=>report.text+=report.text.Length==0?line:"\n"+line;
                 if(r.steered)Note("WASD 이동   /   F 해제");
-                if(r.spinClone)Note("분신 회전");
+                if(r.spinObject)Note("물체 회전");
                 if(r.overlap)Note("같은 크기의 부품이 겹칩니다.");
                 if(r.buried)Note("모형 일부가 기준 지면 아래에 있습니다.");
-                if(r.requestsLift)Note("몬스터와 동물은 수평으로만 밀립니다.");
+                if(r.liftHeight>.05f)Note($"가상 실험 최대 상승 높이 {r.liftHeight:0.0}m");
             }
             Display(report,report.text.Length>0);
             Display(improved,!busy&&(HasOldTurret()||HasOldVeil()));
@@ -373,16 +373,18 @@ namespace Boxsand
             var cancel=job=new CancellationTokenSource();var token=cancel.Token;
             var client=generator=offline?null:new AbilityGenerator(Path.GetFullPath(Path.Combine(Application.dataPath,"../Build/AbilityAI")),cloudModel);
             confirming=false;RefreshDesign();
-            string input=paidFix?FixRequest(prompt,failedCode.value,failureReason.text):
-                revise?"Modify this program.\n"+code+"\nRequest: "+prompt:prompt;
-            int attempts=offline||recover||!repair.value?1:2;
+            string input=revise?"Modify this program.\n"+code+"\nRequest: "+prompt:prompt;
+            // Always try the current draft locally before a paid repair. A corrected
+            // draft or a new validator may already accept it. Send only the latest error.
+            int attempts=paidFix?2:offline||recover||!repair.value?1:2;
             string stage="",previous="";
             int requests=0;
             string Calls()=>requests==0?"":$"API 요청 {requests}회  ·  ";
             try{
                 for(int i=0;i<attempts;i++){
                     string raw=recover?failedCode.value:"";
-                    if(!offline){
+                    bool localCheck=offline||paidFix&&i==0;
+                    if(!localCheck){
                         stage="응답";
                         if(key.Length>0)requests++;
                         statusLine.text=Calls()+provider.text+(i==0&&!paidFix?"   ·   능력을 설계하고 있습니다.":"   ·   검증 오류를 수정하고 있습니다.");
@@ -406,7 +408,7 @@ namespace Boxsand
                                 next.version=source.version+1;next.prompt=source.prompt;
                             }
                         }else{
-                            next=AbilityGenerator.Parse(raw,prompt,local:offline?failedLocal:key.Length==0);
+                            next=AbilityGenerator.Parse(raw,prompt,local:localCheck?failedLocal:key.Length==0);
                             next.version=version;
                         }
                         stage="Lua 실행";
@@ -419,12 +421,12 @@ namespace Boxsand
                     }catch(Exception e)when(!direct&&!token.IsCancellationRequested&&
                         e is InvalidOperationException or MoonSharp.Interpreter.InterpreterException){
                         string error=stage+" · "+(e is MoonSharp.Interpreter.InterpreterException lua?lua.DecoratedMessage??lua.Message:e.Message);
-                        KeepFailure(raw,prompt,previous+error,offline?failedLocal:key.Length==0,version);
+                        KeepFailure(raw,prompt,previous+error,localCheck?failedLocal:key.Length==0,version);
                         if(i+1>=attempts||raw.Length>6500){
                             statusLine.text=Calls()+error;
                             return;
                         }
-                        previous="첫 시도 · "+error+"\n자동 수정 · ";
+                        previous=(paidFix?"무료 재검증 · ":"첫 시도 · ")+error+(paidFix?"\nAI 수정 · ":"\n자동 수정 · ");
                         input=FixRequest(input,raw,error);
                         continue;
                     }

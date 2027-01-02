@@ -7,10 +7,15 @@ namespace Boxsand.Magic
     {
         LuaCast pilotOwner;
         float pilotEnd;
+        EntityMotor ControlTarget(LuaCast cast,int id){
+            var t=Actor(cast,id);
+            return wizard.InputDriver&&t&&t.Mobile&&t.TryGetComponent<EntityMotor>(out var enemy)&&
+                enemy.isActiveAndEnabled&&enemy!=wizard&&!enemy.Vitals.Defeated?enemy:null;
+        }
         void TakeControl(LuaCast cast,in AbilityCommand c)
         {
-            var t=Actor(cast,c.id);
-            if(!wizard.InputDriver||!t||!t.TryGetComponent<EntityMotor>(out var enemy)||!enemy.isActiveAndEnabled||enemy==wizard){
+            var enemy=ControlTarget(cast,c.id);
+            if(!enemy){
                 Inform("조종할 수 있는 적이 없습니다");return;
             }
             ReleaseControl();

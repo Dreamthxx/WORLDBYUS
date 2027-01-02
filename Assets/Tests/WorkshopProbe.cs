@@ -41,7 +41,7 @@ namespace Boxsand
             check(controls.DeathOpen&&caster.Motor.Suspended&&!controls.CameraRig.enabled&&Time.timeScale==0&&
                 deathScreen.resolvedStyle.display==DisplayStyle.Flex&&hud.resolvedStyle.display==DisplayStyle.None&&
                 root.Q<Label>("deathReason").text.Contains("도약")&&retry.enabledInHierarchy&&
-                !root.Q<Button>("mainMenu").enabledInHierarchy,"death screen pauses combat and reports leap");
+                root.Q<Button>("mainMenu").enabledInHierarchy,"death screen pauses combat and reports leap");
             SaveBoard("DeathBoard",true);
             var center=retry.worldBound.center;
             using(var down=PointerDownEvent.GetPooled(new Event {type=EventType.MouseDown,button=0,mousePosition=center}))

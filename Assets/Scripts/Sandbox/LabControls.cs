@@ -51,12 +51,26 @@ namespace Boxsand
             ChoosingWorld=open;
             SyncMenu();
         }
-        internal void WorldKey()
+        internal enum Menu { Play, Title, Pause }
+        internal Menu ScreenMenu { get; private set; }
+        internal bool InMenu => ScreenMenu!=Menu.Play;
+        internal void Navigate(Menu next)
         {
-            if(ChoosingWorld)workshop.CancelWorlds();
-            else if(workshop.CanMap)workshop.ReturnToRange();
-            else if(workshop.HasGate)Worlds(true);
+            ScreenMenu=next;
+            ChoosingWorld=false;
+            if(DeathOpen){
+                DeathOpen=false;
+                downTime=resumeAt=0;
+                workshop.ShowDeath(false);
+            }
+            if(next==Menu.Title){
+                paused=false;
+                rate=1;
+                resumeAt=0;
+            }
+            SyncMenu();
         }
+        bool Modal => InMenu||Editing||HelpOpen||Mapping||ChoosingWorld||DeathOpen;
         public bool HelpOpen { get; private set; }
         internal bool DeathOpen {get;private set;}
         float downTime;
@@ -88,7 +102,7 @@ namespace Boxsand
         void RefreshLimit(bool? focused=null)
         {
             if(Application.isBatchMode)return;
-            int target=FrameLimit(focused??Application.isFocused,Editing||HelpOpen||Mapping||ChoosingWorld||DeathOpen||paused,LowPower);
+            int target=FrameLimit(focused??Application.isFocused,Modal||paused,LowPower);
             if(Application.targetFrameRate!=target)Application.targetFrameRate=target;
         }
         internal void SetLowPower(bool value){LowPower=value;RefreshLimit();RefreshScale();}
@@ -122,6 +136,7 @@ namespace Boxsand
             caster.Motor.Effects=world.Effects;
             caster.Motor.Dashed += OnDash;
             caster.Motor.Struck += OnHurt;
+            caster.Motor.Scorched += OnBurn;
         }
 
         void OnDash() => world.Effects.Dash(caster.Motor.transform.position + Vector3.up*.25f);
@@ -130,6 +145,10 @@ namespace Boxsand
         {
             orbit.Impact(direct ? 1 : .42f);
             if(direct)HitStop(.034f);
+        }
+        void OnBurn(){
+            workshop.Ink.Burn();
+            world.Effects.Scorch();
         }
         void OnHurt(Vector3 point,Vector3 stroke,float power,Vector3 source)
         {
@@ -152,6 +171,7 @@ namespace Boxsand
             if (caster && caster.Motor){
                 caster.Motor.Dashed -= OnDash;
                 caster.Motor.Struck -= OnHurt;
+                caster.Motor.Scorched -= OnBurn;
             }
         }
 
@@ -162,7 +182,8 @@ namespace Boxsand
             if(!Application.isBatchMode)Application.targetFrameRate=originalLimit;
             if(pipeline)pipeline.renderScale=originalScale;
             Time.timeScale = 1;
-            if (orbit) orbit.enabled = true;
+            if(orbit){orbit.Typing=false;orbit.enabled=true;}
+            if(caster&&caster.Motor&&caster.Motor.InputDriver)caster.Motor.InputDriver.Typing=false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
@@ -200,7 +221,7 @@ namespace Boxsand
 
         void SyncMenu()
         {
-            bool menu = Editing || HelpOpen || Mapping || ChoosingWorld || DeathOpen;
+            bool menu = Modal;
             caster.Cancel();
             caster.Motor.Suspended = menu;
             orbit.enabled = !menu;
@@ -208,6 +229,7 @@ namespace Boxsand
             workshop.ShowHelp(HelpOpen);
             workshop.ShowAtlas(Mapping);
             workshop.ShowWorlds(ChoosingWorld);
+            workshop.ShowMenu(ScreenMenu,HelpOpen||ChoosingWorld);
             Time.timeScale = menu || paused ? 0 : rate;
             RefreshLimit();
         }
@@ -249,15 +271,29 @@ namespace Boxsand
         void Update()
         {
             if(LowPower&&Screen.height!=scaledHeight)RefreshScale();
+            bool typing=!Modal&&workshop.EnteringPosition;
+            orbit.Typing=typing;
+            if(caster.Motor.InputDriver)caster.Motor.InputDriver.Typing=typing;
             var k = Keyboard.current;
             var pad = Gamepad.current;
             if(ChoosingWorld){
-                if(k!=null&&(k.escapeKey.wasPressedThisFrame||k.f7Key.wasPressedThisFrame))workshop.CancelWorlds();
+                if(k?.escapeKey.wasPressedThisFrame==true)workshop.CancelWorlds();
+                return;
+            }
+            if(InMenu){
+                bool back=k?.escapeKey.wasPressedThisFrame==true;
+                if(HelpOpen){
+                    if(back||k?.f1Key.wasPressedThisFrame==true)Help(false);
+                }else if(back)workshop.MenuBack();
+                else if(k?.f1Key.wasPressedThisFrame==true)Help(true);
                 return;
             }
             if(caster.Motor.Vitals.Defeated){Defeat(k);return;}
+            if(typing){
+                if(k?.escapeKey.wasPressedThisFrame==true)workshop.EndPositionInput();
+                k=null;
+            }
             if(!Editing&&!HelpOpen&&k?.f3Key.wasPressedThisFrame==true)ToggleReadouts();
-            if(!Mapping&&!Editing&&!HelpOpen&&k?.f7Key.wasPressedThisFrame==true){WorldKey();return;}
             if(Mapping){
                 if(!workshop.CanMap||k!=null&&(k.escapeKey.wasPressedThisFrame||k.mKey.wasPressedThisFrame))Map(false);
                 else if(k?.spaceKey.wasPressedThisFrame==true)workshop.MapHome();
@@ -276,14 +312,19 @@ namespace Boxsand
                 return;
             }
             if (Editing) return;
+            if(k?.escapeKey.wasPressedThisFrame==true){
+                if(!orbit.ReleaseToolLook())Navigate(Menu.Pause);
+                return;
+            }
 
             const int slots = SpellBook.SlotCount;
             int slot = book.Slot;
             var mouse=Mouse.current;
             // UI callbacks run after this Update. Latch a press through release
             // so dragging off the panel cannot start a spell or capture the view.
-            bool over=orbit.ToolsOpen&&mouse!=null&&Cursor.lockState!=CursorLockMode.Locked&&
+            bool over=orbit.ToolsOpen&&!orbit.LookingWithTools&&mouse!=null&&Cursor.lockState!=CursorLockMode.Locked&&
                 workshop.OverTools(mouse.position.ReadValue());
+            if(!over&&mouse?.rightButton.wasPressedThisFrame==true&&typing)workshop.EndPositionInput();
             if(mouse==null||!mouse.leftButton.isPressed&&!mouse.rightButton.isPressed)panelPress=false;
             else if(over&&(mouse.leftButton.wasPressedThisFrame||mouse.rightButton.wasPressedThisFrame))panelPress=true;
             orbit.PointerBlocked=world.PointerBlocked=over||panelPress;

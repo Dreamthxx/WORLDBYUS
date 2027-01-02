@@ -10,11 +10,12 @@ namespace Boxsand
     {
         enum Stroke { None, Wind, Warp, Strike, Hurt }
         Stroke effect;
+        float burnAt=-10,heat;
         float hurtAt=-10, force, strikeAt=-10, warpAt=-10, distance;
         Vector2 incoming, contact, target, drift;
         float red, wound, weight, phase, clock, wind, previousGain;
         internal float Gain {get;set;}=1;
-        internal bool Active=>red>0||wound>0||effect!=Stroke.None;
+        internal bool Active=>heat>0||red>0||wound>0||effect!=Stroke.None;
         internal bool Focused=>effect==Stroke.Hurt||effect==Stroke.Strike;
         internal bool Warping=>effect==Stroke.Warp;
         internal bool Rushing=>effect==Stroke.Wind;
@@ -31,7 +32,7 @@ namespace Boxsand
         internal void ResetEffects()
         {
             bool wasVisible=Active;
-            hurtAt=strikeAt=warpAt=-10;
+            heat=0;burnAt=hurtAt=strikeAt=warpAt=-10;
             wind=red=wound=weight=0;
             effect=Stroke.None;
             if(wasVisible)MarkDirtyRepaint();
@@ -43,6 +44,7 @@ namespace Boxsand
             var right=Vector3.ProjectOnPlane(camera.right,Vector3.up).normalized;
             return new Vector2(Vector3.Dot(source,right),Vector3.Dot(source,Vector3.Cross(Vector3.up,right))).normalized;
         }
+        internal void Burn()=>burnAt=Time.time;
         internal void Hurt(Vector3 source,Vector3 point,float power,Camera camera)
         {
             incoming=Bearing(source,camera.transform);
@@ -83,10 +85,11 @@ namespace Boxsand
             float fall=player.Grounded?0:.64f*InverseLerp(11,14,-speed.y)+.36f*InverseLerp(14,25,-speed.y);
             float flight=player.Flying&&player.Sprinting?InverseLerp(6,10,speed.magnitude)*.62f:0;
             float rush=player.WaitingForGround?0:player.DashActive?1:Max(fall,flight);
-            if(!Active&&fraction>.30f&&rush==0&&age>.36f&&now-warpAt>.26f&&now-strikeAt>.12f)return;
+            if(!Active&&now-burnAt>.43f&&fraction>.30f&&rush==0&&age>.36f&&now-warpAt>.26f&&now-strikeAt>.12f)return;
 
             float oldRed=red;
-            bool animated=wound>0||effect!=Stroke.None;
+            bool animated=heat>0||wound>0||effect!=Stroke.None;
+            heat=.49f*SmoothStep(1,0,(now-burnAt)/.42f);
             float beat=Repeat(now,1.12f);
             float pulse=(Beat((beat-.12f)/.12f)+.56f*Beat((beat-.34f)/.13f))*InverseLerp(.15f,.045f,fraction);
             float tint=fraction<=.30f?.066f+.42f*danger+.15f*pulse:0;
@@ -109,7 +112,7 @@ namespace Boxsand
             }else if(wind>0&&wound==0){
                 effect=Stroke.Wind;clock=Repeat(clock+dt*(2+3*wind),1);weight=wind;
             }
-            if(animated||wound>0||effect!=Stroke.None||red!=oldRed||previousGain!=Gain)MarkDirtyRepaint();
+            if(animated||heat>0||wound>0||effect!=Stroke.None||red!=oldRed||previousGain!=Gain)MarkDirtyRepaint();
             previousGain=Gain;
         }
 
@@ -137,7 +140,7 @@ namespace Boxsand
             if(!Active||Gain<=0)return;
             var half=contentRect.size*.5f;
             if(half.x<1||half.y<1)return;
-            if(red>0||wound>0||Warping)Wash(context,half);
+            if(heat>0||red>0||wound>0||Warping)Wash(context,half);
             if(effect!=Stroke.None)Strokes(context,half);
         }
 
@@ -153,9 +156,9 @@ namespace Boxsand
                 float facing=Max(0,Vector2.Dot(incoming,edge.normalized));
                 float hit=wound*facing*facing*facing*facing;
                 float low=red*(.48f+.52f*corner);
-                float opacity=Min(.79f,low+hit+.29f*fold)*Gain;
-                Color32 ink=red>0||wound>0?new Color32(137,44,36,255):new Color32(94,83,130,255);
-                float depth=(.16f+.20f*corner+.15f*hit+.09f*fold)*(.91f+.16f*Noise(i));
+                float opacity=Min(.79f,low+hit+heat*(.72f+.28f*edge.y)+.29f*fold)*Gain;
+                Color32 ink=heat>0&&hit<.1f?new Color32(184,53,29,255):red>0||wound>0?new Color32(137,44,36,255):new Color32(94,83,130,255);
+                float depth=(.16f+.20f*corner+.15f*hit+.23f*heat+.09f*fold)*(.91f+.16f*Noise(i));
                 var outer=half+p;
                 var reach=p*depth;
                 Point(mesh,outer,ink,opacity);

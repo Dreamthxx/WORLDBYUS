@@ -78,10 +78,19 @@ namespace Boxsand.Magic
         }
 
         internal SpellFlash PreviewFlash=>flashPrefab;
-        public void Explosion(Vector3 at,Aspect style,float size)
+        SpellFlash lastContact;
+        internal void Contact(Vector3 at,Vector3 normal,Aspect style,EffectStyle look){
+            lastContact=Next();
+            lastContact.Contact(at,normal,style,.82f,look);
+            Illuminate(at,style,look,normal);
+        }
+        internal bool Explosion(Vector3 at,Aspect style,float size,EffectStyle look=default)
         {
-            Next().Play(at,at,style,size,false);
-            Illuminate(at,style);
+            bool combined=lastContact&&lastContact.AtContact(at);
+            if(combined)lastContact.Play(at,at,style,size,false,look,lastContact.ContactNormal);
+            else Next().Play(at,at,style,size,false,look);
+            Illuminate(at,style,look,combined?lastContact.ContactNormal:Vector3.up);
+            return combined;
         }
 
         public void Dash(Vector3 point)
@@ -90,6 +99,10 @@ namespace Boxsand.Magic
             Next().Play(point,point,Aspect.Arcane,.7f,false);
         }
 
+        internal void Scorch(){
+            Audio.World.Play(Reaction.Ignite,.42f,0);
+            Audio.Post(SpellAudio.Cue.Rustle,.52f);
+        }
         internal void BodyHit(Vector3 point,Vector3 stroke,float weight)
         {
             bodyHit??=new ImpactBurst(transform,"Body impact");
@@ -99,63 +112,78 @@ namespace Boxsand.Magic
             At(SpellAudio.Cue.Stone,point,.62f+.49f*weight);
         }
 
-        internal void Confirm(Vector3 at, Aspect style, bool direct, bool mobile,Vector3 direction,bool sustainedHit=false)
+        internal void Confirm(Vector3 at, Aspect style, bool direct, bool mobile,Vector3 direction,bool sustainedHit=false,EffectStyle look=default,bool flash=true)
         {
             if (Time.unscaledTime-lastBurst >= .026f)
             {
                 lastBurst = Time.unscaledTime;
                 if(mobile){
                     enemyHit??=new ImpactBurst(transform,"Spell impact");
-                    enemyHit.Show(at,direction,direct?.77f:.53f,SpellVisual.Tint(style));
-                }else{
-                    Next().Strike(at,style,direct);
-                    Illuminate(at,style);
+                    enemyHit.Show(at,direction,direct?.77f:.53f,look.Painted?look.Light(style):SpellVisual.Tint(style));
+                    if(flash&&!sustainedHit)Next().Play(at,at,style,.76f,false,look,-direction);
+                }else if(flash){
+                    Next().Strike(at,style,direct,look);
+                    Illuminate(at,style,look);
                 }
             }
             At(SpellAudio.Cue.Strike,at,sustainedHit?.12f:direct?1.15f:.72f);
         }
 
-        SpellFlash Next()
+        internal void Shift(Vector3 delta){
+            if(glow.enabled)glow.transform.position+=delta;
+            foreach(var f in flashes)if(f&&f.gameObject.activeSelf)f.transform.position+=delta;
+        }
+        internal void EndVolumes(LuaCast owner){
+            foreach(var slot in flashes)if(slot&&slot.Owner==owner)slot.gameObject.SetActive(false);
+        }
+        internal SpellFlash Next()
         {
-            cursor = (cursor+1)%flashes.Length;
+            int oldest=-1;
+            for(int i=0;i<flashes.Length;i++){
+                cursor=(cursor+1)%flashes.Length;
+                if(!flashes[cursor]||!flashes[cursor].gameObject.activeSelf){oldest=cursor;break;}
+                if(oldest<0&&flashes[cursor].Owner==null)oldest=cursor;
+            }
+            if(oldest>=0)cursor=oldest;
             var v = flashes[cursor];
             if (!v) flashes[cursor] = v = Instantiate(flashPrefab,transform);
             v.gameObject.SetActive(true);
             return v;
         }
 
-        public void Cast(Vector3 at, SpellRecipe recipe)
+        internal void Cast(Vector3 at, SpellRecipe recipe,EffectStyle look=default)
         {
             var aspect = SpellVisual.First(recipe);
             Audio.Post(SpellAudio.Cue.Cast,.23f-recipe.Root.Faster*.0017f);
-            Next().Play(at,at,aspect,.59f,false);
-            Illuminate(at,aspect);
+            Next().Release(at,aspect,look);
+            Illuminate(at,aspect,look);
         }
 
-        void Illuminate(Vector3 at, Aspect style)
+        internal Light Pulse=>glow;
+        void Illuminate(Vector3 at, Aspect style,EffectStyle look=default,Vector3 normal=default)
         {
-            glow.transform.position = at;
-            glow.color = SpellVisual.Tint(style);
+            glow.transform.position = at+normal*.24f;
+            glow.color = look.Painted?look.Light(style):SpellVisual.Tint(style);
             glow.intensity = 2.4f;
             glow.enabled = true;
         }
 
-        public void Pop(Vector3 at, Aspect style, float size,bool impact=true)
+        internal void Pop(Vector3 at, Aspect style, float size,bool impact=true,EffectStyle look=default)
         {
-            Next().Play(at,at,style,size,false);
-            Illuminate(at,style);
+            Next().Play(at,at,style,size,false,look);
+            Illuminate(at,style,look);
             if(impact)At(SpellAudio.Cue.Stone,at,style is Aspect.Storm or Aspect.Water or Aspect.Frost?.23f:.53f);
         }
 
         SpellFlash sustained;
-        internal void TrackBeam(Vector3 from,Vector3 to,Aspect style,float width)
+        internal void TrackBeam(Vector3 from,Vector3 to,Aspect style,float width,EffectStyle look,float elapsed)
         {
             if(!sustained){
                 sustained=Instantiate(flashPrefab,transform);
                 sustained.enabled=false;
             }
             if(!sustained.gameObject.activeSelf)sustained.gameObject.SetActive(true);
-            sustained.Sustain(from,to,style,width);
+            sustained.Sustain(from,to,style,width,look,elapsed);
             Audio.Beam=.12f+.1f*width;
         }
         internal void StopBeam()
@@ -164,8 +192,8 @@ namespace Boxsand.Magic
             if(Audio!=null)Audio.Beam=0;
         }
 
-        public void Line(Vector3 from, Vector3 to, Aspect style, float width) =>
-            Next().Play(from,to,style,width,true);
+        internal void Line(Vector3 from, Vector3 to, Aspect style, float width,EffectStyle look=default) =>
+            Next().Play(from,to,style,width,true,look);
 
         void Update()
         {

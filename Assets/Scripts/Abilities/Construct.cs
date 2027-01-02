@@ -28,7 +28,7 @@ namespace Boxsand.Magic
             weapon=command;next=.2f;
             projectile=new SpellRecipe("설치물 발사");
             var n=projectile.Add(Rune.Bolt);
-            n.aspect=command.aspect;n.radius=.118f;n.speed=command.speed;
+            n.look=command.look;n.aspect=command.aspect;n.radius=.118f;n.speed=command.speed;
             n.time=(command.radius+1)/command.speed;
         }
         internal void Damage(float amount)
@@ -85,9 +85,12 @@ namespace Boxsand.Magic
         void Place(LuaCast owner,in AbilityCommand spec)
         {
             var at=spec.at;
-            if(!Physics.Raycast(at+Vector3.up*1.2f,Vector3.down,out var hit,9,1,QueryTriggerInteraction.Ignore)
-                ||hit.normal.y<.62f||hit.collider.GetComponent<Construct>()||hit.collider.GetComponent<TrainingTarget>())
-                throw new System.InvalidOperationException("설치할 평지가 없습니다");
+            // Look near the requested elevation first, then allow for rising ground
+            // when the script projected the player's position several metres ahead.
+            bool surface=Physics.Raycast(at+Vector3.up*1.2f,Vector3.down,out var hit,9,1,QueryTriggerInteraction.Ignore);
+            if(!surface)surface=Physics.Raycast(at+Vector3.up*3,Vector3.down,out hit,3,1,QueryTriggerInteraction.Ignore);
+            if(!surface||hit.normal.y<.62f||hit.collider.GetComponent<Construct>()||hit.collider.GetComponent<TrainingTarget>())
+                throw new System.InvalidOperationException("설치할 지면을 찾지 못했습니다");
             at=hit.point;
             var d=Vector3.ProjectOnPlane(owner.forward,Vector3.up);
             var rot=d.sqrMagnitude<.001f?Quaternion.identity:Quaternion.LookRotation(d);
@@ -101,15 +104,14 @@ namespace Boxsand.Magic
                 size=new Vector3(Mathf.Max(.3f,span*2),Mathf.Max(.3f,bounds.max.y),Mathf.Max(.3f,span*2));
             }
             if(custom&&owner.Plan(spec.model).collision.y>0)size=owner.Plan(spec.model).collision;
-            // The center ray alone can plant an uphill corner inside a slope.
-            // Start movers with the same footprint clearance as their first step.
-            if(custom||spec.shape=="decoy"){
-                var footprint=new Vector3(size.x*.49f,.025f,size.z*.49f);
-                if(Physics.BoxCast(at+Vector3.up*1.225f,footprint,Vector3.down,out var support,rot,
-                    1.25f,1,QueryTriggerInteraction.Ignore)&&support.distance>0&&support.normal.y>=.62f&&
-                    !support.collider.GetComponent<Construct>()&&!support.collider.GetComponent<TrainingTarget>())
-                    at.y+=Mathf.Max(0,1.2f-support.distance);
-            }
+            // All foundations must clear the uphill corner. Limit the correction
+            // by footprint so a small pillar cannot climb onto an adjacent wall.
+            var footprint=new Vector3(size.x*.49f,.025f,size.z*.49f);
+            float rise=Mathf.Clamp(footprint.magnitude*.85f,.38f,1.55f);
+            if(Physics.BoxCast(at+Vector3.up*(rise+footprint.y),footprint,Vector3.down,out var support,rot,
+                rise+.05f,1,QueryTriggerInteraction.Ignore)&&support.distance>0&&support.normal.y>=.62f&&
+                !support.collider.GetComponent<Construct>()&&!support.collider.GetComponent<TrainingTarget>())
+                at.y+=Mathf.Max(0,rise-support.distance);
             if(spec.shape!="decoy"&&Physics.CheckBox(at+Vector3.up*(size.y*.5f+.13f),
                 size*.49f,rot,1|(1<<6),QueryTriggerInteraction.Ignore))
                 throw new System.InvalidOperationException("설치 공간이 막혀 있습니다");
@@ -136,7 +138,7 @@ namespace Boxsand.Magic
             obj.hp=obj.maxHp=spec.power;obj.threat=spec.spin;obj.life=spec.duration;obj.projectile=null;obj.flash=0;obj.showUntil=0;obj.supportCheck=.5f;obj.scan=0;obj.tracked=null;
             obj.hull.SetPropertyBlock(null);obj.crown.SetPropertyBlock(null);
             obj.gameObject.SetActive(true);
-            effects.Pop(at+Vector3.up*.15f,spec.aspect,.48f,false);
+            effects.Pop(at+Vector3.up*.15f,spec.aspect,.48f,false,spec.look);
         }
         internal Construct Lure(Vector3 eye,float range)
         {
@@ -174,7 +176,7 @@ namespace Boxsand.Magic
                 if(!p.dynamics.free&&!p.dynamics.mobile&&(p.supportCheck-=dt)<=0){
                     p.supportCheck=.45f;
                     // A toppled foundation cannot leave an airborne turret firing forever.
-                    if(!Physics.Raycast(p.transform.position+Vector3.up*.2f,Vector3.down,.82f,1,QueryTriggerInteraction.Ignore))
+                    if(!Floor(p,p.transform.position,p.transform.rotation,.2f,.62f,out _))
                         p.Damage(p.hp);
                 }
                 if(!p.Alive||p.life>0&&(p.life-=dt)<=0||(player.position-p.transform.position).sqrMagnitude>3600){
@@ -205,7 +207,7 @@ namespace Boxsand.Magic
                 if(!Allow(1))continue;
                 var n=p.projectile.nodes[1];
                 var shot=Launch(p.projectile,n,new CastFrame{at=at,forward=axis,aim=target.Point});
-                if(shot){Sounds.Play(SoundEvent.Bolt,at,n,shot);effects.Pop(at,n.aspect,.23f,false);}
+                if(shot){Sounds.Play(SoundEvent.Bolt,at,n,shot);effects.Pop(at,n.aspect,.23f,false,n.look);}
             }
         }
         void Retire(Construct p){

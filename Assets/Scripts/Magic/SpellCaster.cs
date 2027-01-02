@@ -19,6 +19,11 @@ namespace Boxsand.Magic
         float chargeStart,heldPower=1;
         internal Vector3 AbilityAim=>aim;
         internal bool Observing=>orbit.Observing;
+        internal void FollowHands(){
+            bool first=ShowHands&&EyeJoints!=null&&EyeJoints.At(RigSocket.RightHand)&&EyeJoints.At(RigSocket.LeftHand);
+            if(world.Channeling)world.TrackBeam();
+            world.FollowHands(first?EyeJoints:gait.Joints,gait.spell,first?View.transform.forward:motor.transform.forward);
+        }
         internal bool ShowHands=>orbit.ShowHands;
         internal HumanView.LiveJoints EyeJoints {get;set;}
         public void ReleaseCharge()
@@ -35,6 +40,7 @@ namespace Boxsand.Magic
         Vector3 OriginOffset => transform.localPosition - Vector3.up* motor.Drop;
         public Vector3 AimDirection => (aim - actor.TransformPoint(OriginOffset)).normalized;
         public HumanMotor Motor => motor;
+        internal float MoveYaw=>orbit.MoveYaw;
         public Camera View => view;
 
         void Awake()
@@ -97,11 +103,21 @@ namespace Boxsand.Magic
             }
         }
 
-        static bool ThrowsFromHand(SpellRecipe recipe)
+        // Only an immediate, hand-relative shot waits for the final arm pose.
+        // An impact, delayed callback, orbit or independent emitter owns its origin.
+        internal static bool ThrowsFromHand(SpellRecipe recipe)
         {
             if(recipe.Scripted)return recipe.permit?.throwsOnCast==true&&!recipe.permit.Ran(Op.ChannelBeam);
-            foreach(var n in recipe.nodes)
-                if(n.rune==Rune.Bolt&&n.motion!=PathMode.Orbit&&n.origin==Origin.Here&&n.parent==recipe.Root.id)return true;
+            foreach(var n in recipe.nodes){
+                if(n.rune!=Rune.Beam&&(n.rune!=Rune.Bolt||n.motion==PathMode.Orbit))continue;
+                var step=n;
+                for(int depth=0;depth<recipe.nodes.Count&&step.origin==Origin.Here;depth++){
+                    if(step.parent==recipe.Root.id)return true;
+                    step=recipe.Find(step.parent);
+                    if(step==null||!(step.rune is Rune.Fan or Rune.Chance or Rune.Every or Rune.Track or Rune.Repeat||
+                        step.rune==Rune.Delay&&step.time==0))break;
+                }
+            }
             return false;
         }
 
@@ -145,7 +161,10 @@ namespace Boxsand.Magic
             var at = Muzzle;
             if(recipe.Scripted){
                 if(!world.CastScript(recipe,at,(aim-at).normalized,aim,power)){nextCast=Time.time;return;}
-            }else world.Cast(recipe, at, (aim - at).normalized, aim);
+            }else{
+                world.Cast(recipe, at, (aim - at).normalized, aim);
+                if(!ThrowsFromHand(recipe))motor.PlaySuggested(null,CastPresentation.ForRunes(recipe));
+            }
             orbit.Recoil();
         }
 

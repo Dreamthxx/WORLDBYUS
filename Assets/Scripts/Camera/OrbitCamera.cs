@@ -57,11 +57,27 @@ namespace Boxsand
         }
         public bool FreeAim { get; set; }
         public bool Precision { get; private set; }
+        internal bool Typing;
         internal bool ToolsOpen { get; private set; }
+        bool toolDrag;
+        internal bool ToolLook {get;private set;}
+        internal bool LookingWithTools=>ToolLook||toolDrag;
+        internal void StartToolLook(){
+            if(!ToolsOpen||!isActiveAndEnabled)return;
+            ToolLook=true;
+            Capture(true);
+        }
+        internal bool ReleaseToolLook(){
+            if(!LookingWithTools)return false;
+            ToolLook=toolDrag=false;
+            Capture(false);
+            return true;
+        }
         internal bool PointerBlocked { get; set; }
         public bool CanFire => !PointerBlocked && Time.frameCount > ignoreUntil && (FreeAim || captured || ToolsOpen);
         internal void ToolCursor(bool visible)
         {
+            ToolLook=toolDrag=false;
             ToolsOpen=visible;
             Capture(!visible&&!FreeAim);
         }
@@ -124,7 +140,7 @@ namespace Boxsand
         void Update()
         {
             if(motor&&motor.Vitals.Defeated){StopObserving();return;}
-            var keyboard=Keyboard.current;
+            var keyboard=Typing?null:Keyboard.current;
             if(keyboard?.vKey.wasPressedThisFrame==true&&!External)Cycle();
             bool observe=!FirstPerson&&!External&&keyboard?.altKey.isPressed==true;
             if(observe&&!Observing){
@@ -132,21 +148,30 @@ namespace Boxsand
                 motor.StopFacing();
             }else if(!observe)StopObserving();
             var mouse = Mouse.current;
-            if (captured && Cursor.lockState != CursorLockMode.Locked) Capture(false);
+            if (captured && Cursor.lockState != CursorLockMode.Locked){ToolLook=toolDrag=false;Capture(false);}
             if (Time.frameCount > ignoreUntil && Keyboard.current?.escapeKey.wasPressedThisFrame == true) { Capture(false); return; }
             if (mouse != null)
             {
-                if (!PointerBlocked && !captured && (mouse.rightButton.wasPressedThisFrame || (!FreeAim && !ToolsOpen && mouse.leftButton.wasPressedThisFrame)))
-                    Capture(true);
-                if ((FreeAim || ToolsOpen) && captured && !mouse.rightButton.isPressed) Capture(false);
+                if(ToolsOpen){
+                    if(!ToolLook&&!PointerBlocked&&mouse.rightButton.wasPressedThisFrame){
+                        toolDrag=true;
+                        Capture(true);
+                    }
+                    if(toolDrag&&!mouse.rightButton.isPressed)ReleaseToolLook();
+                }else{
+                    if(!PointerBlocked&&!captured&&(mouse.rightButton.wasPressedThisFrame||!FreeAim&&mouse.leftButton.wasPressedThisFrame))Capture(true);
+                    if(FreeAim&&captured&&!mouse.rightButton.isPressed)Capture(false);
+                }
             }
 
             var pad = Gamepad.current;
             Precision = !Observing&&((captured && mouse != null && mouse.rightButton.isPressed) || pad?.leftTrigger.isPressed == true);
             bool stick = look.action.activeControl?.device is Gamepad;
-            if ((captured && Time.frameCount > ignoreUntil) || stick)
+            bool toolMouse=LookingWithTools&&mouse!=null;
+            if (((captured||toolMouse) && Time.frameCount > ignoreUntil) || stick)
             {
-                var delta = look.action.ReadValue<Vector2>() * (Precision ? .62f : 1) * Sensitivity *
+                var input=toolMouse&&!stick?mouse.delta.ReadValue():look.action.ReadValue<Vector2>();
+                var delta = input * (Precision ? .62f : 1) * Sensitivity *
                     (stick ? stickSensitivity * ViewDelta : mouseSensitivity);
                 yaw += delta.x;
                 pitch = Mathf.Clamp(pitch - delta.y, pitchLimits.x, pitchLimits.y);
@@ -215,7 +240,7 @@ namespace Boxsand
 
         void OnApplicationFocus(bool focused)
         {
-            if (!focused) Capture(false);
+            if (!focused){ToolLook=toolDrag=false;Capture(false);}
             else if (enabled) Capture(!FreeAim&&!ToolsOpen);
         }
 
@@ -223,6 +248,7 @@ namespace Boxsand
         {
             StopObserving();
             if(motor)motor.EyeHeading=null;
+            ToolLook=toolDrag=false;
             captured = Precision = false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;

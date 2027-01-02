@@ -38,6 +38,7 @@ namespace Boxsand.Magic
                     radius=Num(a,0,.03f,1),aspect=Kind<Aspect>(a,1),duration=beamLimit});
             });
             Bind("mobile_target",a=>{
+                QueryTarget();
                 work+=5;
                 int h=world.Target(this,Point(a),Num(a,3,.1f,60),a.Count>4?Index(a,4,1,16):1,true);
                 return h==0?DynValue.Nil:N(h);
@@ -80,9 +81,10 @@ namespace Boxsand.Magic
             Bind("sin",a=>N(Mathf.Sin(Num(a,0))));Bind("cos",a=>N(Mathf.Cos(Num(a,0))));
             Bind("abs",a=>N(Mathf.Abs(Num(a,0))));Bind("sqrt",a=>N(Mathf.Sqrt(Num(a,0,0))));
             Bind("min",a=>N(Mathf.Min(Num(a,0),Num(a,1))));Bind("max",a=>N(Mathf.Max(Num(a,0),Num(a,1))));
-            Bind("nearest",a=>world.Nearest(world.Player,Num(a,0,.1f,60)) is Vector3 p?Triple(p-offset):DynValue.Nil);
+            Bind("nearest",a=>{QueryTarget();return world.Nearest(world.Player,Num(a,0,.1f,60)) is Vector3 p?Triple(p-offset):DynValue.Nil;});
             Bind("position",a=>world.Position(this,(int)Num(a,0,1,24)) is Vector3 p?Triple(p-offset):DynValue.Nil);
             Bind("sense",a=>{
+                QueryTarget();
                 work+=18;
                 return DynValue.NewBoolean(world.Sense(Point(a),Num(a,3,.1f,3),Kind<Medium>(a,4),
                     Kind<Condition>(a,5),(int)Num(a,6,-80,1200,0)));
@@ -104,7 +106,7 @@ namespace Boxsand.Magic
         DynValue Command(Op op,CallbackArguments a)
         {
             var c=new AbilityCommand{op=op, at=world.Player, direction=forward, radius=.25f, duration=1, count=1, degrees=20};
-            if(op is not (Op.State or Op.Arm or Op.Repair or Op.Harm or Op.Heal or Op.Guard or Op.Buff or Op.Dash or Op.Remove or Op.Resize or Op.Velocity or Op.Rotate or Op.Physics or Op.Impulse or Op.Shade))c.at=Point(a);
+            if(op is not (Op.State or Op.Arm or Op.Repair or Op.Harm or Op.Heal or Op.Guard or Op.Buff or Op.Dash or Op.Remove or Op.Resize or Op.Velocity or Op.Rotate or Op.Physics or Op.Impulse or Op.Shade))c.at=op==Op.Warp?TerrainPoint(Vec(a,0)+offset):Point(a);
             switch(op){
                 case Op.State:
                     c.shape=StateName(a);c.power=Num(a,1,0,c.shape is "render" or "visibility" or "noise"?1:2);
@@ -171,7 +173,7 @@ namespace Boxsand.Magic
                 case Op.Dash:c.direction=Vec(a,0).normalized;c.power=Num(a,3,0,18);break;
                 case Op.Shape:
                     c.shape=a[3].String;
-                    if(c.shape is not ("sphere" or "box" or "cylinder" or "cone" or "ring" or "blade"))throw Fault("지원하지 않는 형태");
+                    if(c.shape is not ("sphere" or "box" or "cylinder" or "cone" or "ring" or "blade" or "gem" or "lens" or "spindle" or "shell"))throw Fault("지원하지 않는 형태");
                     c.size=Dimensions(a,4);c.aspect=Kind<Aspect>(a,7);c.duration=Num(a,8,.1f,10);c.spin=Num(a,9,-720,720,0);break;
                 case Op.Physics:
                     c.id=(int)Num(a,0,1,24);c.power=Num(a,1,.1f,50);

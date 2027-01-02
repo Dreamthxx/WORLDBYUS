@@ -29,7 +29,8 @@ public sealed partial class MatterProbe:MonoBehaviour
         if(!Application.isBatchMode){enabled=false;return;}
         Time.captureFramerate=30;
         UnityEngine.Random.InitState(5319);
-        if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-beamCheck")>=0)packTrial=BeamTrial();
+        if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-effectCheck")>=0)packTrial=EffectTrial();
+        else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-beamCheck")>=0)packTrial=BeamTrial();
         else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-terrainActions")>=0)packTrial=TerrainActions();
         else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-actionCheck")>=0)packTrial=ActionTrial();
         else if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-habitat")>=0)packTrial=HabitatTrial();
@@ -89,7 +90,7 @@ public sealed partial class MatterProbe:MonoBehaviour
         var frameTex=new Texture2D(1152,720,TextureFormat.RGB24,false);
         frameTex.ReadPixels(new Rect(0,0,1152,720),0,0);frameTex.Apply();
         System.IO.File.WriteAllBytes("Logs/"+name+".png",frameTex.EncodeToPNG());
-        if(name is "RandomBank" or "Grove0" or "TimberYard0C" or "Lodge0B" or "Depth4C" or "Lodge4" or "PoolC" or "Quarry8")
+        if(name is "StormStudy" or "FireStudy" or "RandomBank" or "Grove0" or "TimberYard0C" or "Lodge0B" or "Depth4C" or "Lodge4" or "PoolC" or "Quarry8")
             MeasureView(name,cam,tex,frameTex);
         if(name=="RandomBank")CheckContours(cam,tex,frameTex);
         if(name=="GoblinFight58"){

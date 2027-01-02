@@ -65,7 +65,7 @@ namespace Boxsand.Magic
         }
         public SpellRecipe Current => Equipped(Slot);
         public string Status { get; private set; }
-        public static string FilePath => Path.Combine(Application.persistentDataPath, "boxsand-spells-v1.json");
+        public static string FilePath => Path.Combine(GameStorage.Root, "boxsand-spells-v1.json");
 
         void Awake()
         {

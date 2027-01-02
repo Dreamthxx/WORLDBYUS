@@ -78,7 +78,7 @@ namespace Boxsand.Magic
             internal readonly float[] angles=new float[Blueprint.MaxJoints+1];
             struct Slide{
                 internal Vector3 start,end,rest;
-                internal float age,duration,from,to,elapsed,turnTime;
+                internal float age,duration,from,to,elapsed,turnTime,cycles,phase;
             }
             readonly Slide[] slides=new Slide[Blueprint.MaxJoints+1];
             internal void Rest(int index,Vector3 position){
@@ -101,11 +101,18 @@ namespace Boxsand.Magic
                 view?.Tint(pigment);
             }
             internal int id,anchor;
+            internal bool held;
+            internal bool CanHold=>!placed&&!data.plan.actor&&data.plan.count==0&&data.plan.bounds.size.magnitude<1.6f;
+            internal void ReleaseGrip(){
+                if(!held)return;
+                pivots[0].SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+                pivots[0].localScale=Vector3.one;held=false;
+            }
             internal float age,duration;
             internal Vector3 offset;
-            internal void TurnTo(int index,float angle,float seconds){
+            internal void TurnTo(int index,float angle,float seconds,float cycles=0,float phase=0){
                 ref var s=ref slides[index];
-                s.from=angles[index];s.to=angle;s.elapsed=0;s.turnTime=seconds;
+                s.from=angles[index];s.to=angle;s.elapsed=0;s.turnTime=seconds;s.cycles=cycles;s.phase=phase*Mathf.Deg2Rad;
                 if(seconds<=0)Pose(index,angle);
             }
             internal void Pose(int index,float angle){
@@ -127,7 +134,9 @@ namespace Boxsand.Magic
                     }
                     if(s.elapsed<s.turnTime){
                         s.elapsed+=dt;
-                        Pose(i,Mathf.SmoothStep(s.from,s.to,s.elapsed/s.turnTime));
+                        float t01=Mathf.Clamp01(s.elapsed/s.turnTime);
+                        float wave=.5f-.5f*Mathf.Cos(s.phase+t01*s.cycles*2*Mathf.PI);
+                        Pose(i,s.cycles>0?Mathf.Lerp(s.from,s.to,wave):Mathf.SmoothStep(s.from,s.to,t01));
                     }
                     if(joint.frequency==0){
                         if(plan.roleParts!=null)Pose(i,angles[i]);
@@ -184,6 +193,7 @@ namespace Boxsand.Magic
                 rig.ink=ToonEntity.Palette(rig.root);pool.Add(rig);
             }
             rig.ink.pieces.Clear();
+            rig.held=false;
             rig.data=Upload(plan);rig.data.users++;
             rig.placed=placed;rig.owner=placed?null:cast;rig.id=c.id;rig.anchor=int.MinValue;rig.age=0;rig.duration=c.duration;
             rig.root.SetParent(placed?placed.transform:world.transform,false);rig.root.localScale=Vector3.one;
@@ -200,6 +210,7 @@ namespace Boxsand.Magic
                 }
                 var pivot=rig.pivots[i];rig.renderers[i].SetPropertyBlock(null);
                 pivot.SetParent(joint.socket.HasValue?rig.RigSocketAt(joint.socket.Value):i==0?rig.root:rig.pivots[joint.parent],false);
+                if(i==0)pivot.localScale=Vector3.one;
                 rig.Rest(i,joint.socket.HasValue?joint.anchor:i==0?Vector3.zero:joint.pivot-plan.parts[joint.parent].pivot);
                 // Mesh vertices are expressed in the common rest coordinate frame.
                 var filter=rig.filters[i];
@@ -232,7 +243,7 @@ namespace Boxsand.Magic
             if(c.op==Op.Motion){r.Animate(c);return true;}
             if(c.op==Op.Bone){r.Bend(c);return true;}
             if(c.op==Op.Offset){r.SlideTo(c.count,c.direction,c.duration);return true;}
-            if(c.op==Op.Pose){r.TurnTo(c.count,c.power,c.duration);return true;}
+            if(c.op==Op.Pose){r.TurnTo(c.count,c.power,c.duration,c.speed,c.spin);return true;}
             if(c.op==Op.Shade){r.Tint(c.direction);return true;}
             if(r.placed)return false;
             switch(c.op){
@@ -262,6 +273,16 @@ namespace Boxsand.Magic
                     }
                 }
                 r.Tick(dt);
+            }
+        }
+        internal void FollowHands(HumanMotor motor,IRigJoints hands,in MotionFrame pose,Vector3 forward){
+            bool available=pose.clip?.action is MotionId.Drink or MotionId.Eat;
+            foreach(var rig in pool){
+                if(rig.data==null||rig.owner==null)continue;
+                if(available&&rig.anchor==0&&rig.CanHold&&motor.PosingFor(rig.owner)){
+                    CastPresentation.Hold(rig,hands,pose.clip.action,pose.phase,forward);
+                    rig.held=true;available=false;
+                }else rig.ReleaseGrip();
             }
         }
         internal bool Replaces(Construct decoy){

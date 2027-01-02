@@ -24,8 +24,8 @@ namespace Boxsand
                 check(ToonEntity.Visible.Any(a=>a.pieces.Count>0&&a.transform.IsChildOf(caster.Motor.transform)),
                     "player uses shared toon rendering");
                 library=new WorldLibrary(folder);
-                controls.WorldKey();
-                check(controls.ChoosingWorld&&!CanMap&&Time.timeScale==0&&caster.Motor.Suspended,"F7 opens picker and pauses");
+                controls.Worlds(true);
+                check(controls.ChoosingWorld&&!CanMap&&Time.timeScale==0&&caster.Motor.Suspended,"world menu opens picker and pauses");
                 check(library.Scan(out _).Any(s=>s.legacy),"legacy surface save listed");
                 int previous=int.Parse(seedField.value);
                 RollSeed();
@@ -72,13 +72,13 @@ namespace Boxsand
                     exp.survey.TogglePin(new Vector3Int(50,40,50),.1f);
                 }else{
                     check(exp.survey.pins.Count==1&&Vector3.Distance(bookmark,caster.Motor.transform.position)<1,"selected save restored position and pin");
-                    controls.WorldKey();controls.WorldKey();
+                    gate.LeaveWorld();controls.Worlds(true);
                     var all=library.Scan(out _);
                     ConfirmWorld(all.Single(s=>s.folder==first.folder));
                     DeleteWorld();
                     check(!Directory.Exists(first.folder)&&Directory.Exists(second.folder)&&library.Scan(out _).Count==2,"confirmed deletion only removes selected save");
                     CancelWorlds();
-                    library=new WorldLibrary(Application.persistentDataPath);
+                    library=new WorldLibrary(GameStorage.Root);
                     return true;
                 }
             }
@@ -128,7 +128,7 @@ namespace Boxsand
                     monitor.resolvedStyle.display==DisplayStyle.None,"F3 hides all detailed readouts");
                 GetComponent<UIDocument>().panelSettings.targetTexture=null;
                 RenderTexture.ReleaseTemporary(board);
-                controls.WorldKey();controls.WorldKey();
+                gate.LeaveWorld();controls.Worlds(true);
                 var slot=library.Scan(out _).Single(s=>s.folder==first.folder);
                 check(File.Exists(Path.Combine(slot.folder,"session.bin"))&&!File.Exists(Path.Combine(second.folder,"session.bin")),"world save isolation");
                 LoadWorld(slot);

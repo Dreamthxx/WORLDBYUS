@@ -94,6 +94,50 @@ end",Aspect.Sun);
         placed.Close();spells.Clear();
     }
 
+    internal static SpellRecipe FrostPotion()=>AbilityExamples.Make("서리 회복물약","물약을 마셔 체력을 회복합니다","active",
+            @"function design()
+ model(1)
+ band(0,'iron',0,0,0,0,0.08,0,0.16,0.23,8)
+ band(0,'jade',0,0.08,0,0,0.36,0,0.23,0.23,8)
+ band(0,'ice',0,0.36,0,0,0.51,0,0.23,0.09,8)
+ band(0,'ice',0,0.51,0,0,0.65,0,0.09,0.09,8)
+ band(0,'steel',0,0.56,0,0,0.61,0,0.105,0.105,8)
+ block(0,'wood',0,0.68,0,0.16,0.10,0.16)
+ block(0,'cloth',0,0.24,0.235,0.16,0.13,0.025)
+end
+function on_cast()
+ local x,y,z=player()
+ local id=figure(x,y+0.9,z,1,0.6,0)
+ follow(id,0,0,0.9,0.55)
+ after(0.45,function()
+  heal(35)
+  local px,py,pz=player()
+  emit(px,py+1,pz,0,1,0,'flake','jade','mist',12,0.9,0.035,0.55,55,-0.5,35)
+ end)
+end",Aspect.Frost);
+
+    void CaptureDrink(int tick){
+        var cam=new GameObject("Potion review").AddComponent<Camera>();
+        cam.CopyFrom(Camera.main);cam.enabled=false;
+        var body=walker.transform;
+        var focus=body.position+up*1.36f+body.forward*.15f;
+        cam.transform.position=focus+body.forward*1.65f+body.right*1.8f+up*.34f;
+        cam.transform.LookAt(focus);
+        cam.fieldOfView=33;cam.aspect=1;
+        var target=RenderTexture.GetTemporary(512,512,24);
+        var active=RenderTexture.active;
+        try{
+            using var contour=new Boxsand.Frontier.ContourPass(cam);
+            cam.targetTexture=target;cam.Render();
+            RenderTexture.active=target;
+            var image=new Texture2D(512,512,TextureFormat.RGB24,false);
+            image.ReadPixels(new Rect(0,0,512,512),0,0);image.Apply();
+            System.IO.File.WriteAllBytes($"Logs/Drink{tick:D2}.png",image.EncodeToPNG());Destroy(image);
+        }finally{
+            RenderTexture.active=active;cam.targetTexture=null;
+            RenderTexture.ReleaseTemporary(target);Destroy(cam.gameObject);
+        }
+    }
     IEnumerator BeamTrial()
     {
         TrialKeyboard();
@@ -132,6 +176,7 @@ end",Aspect.Sun);
         var flash=Member<SpellFlash>(spells.Effects,"sustained");
         if(!flash)yield break;
         var line=Member<LineRenderer>(flash,"line");
+        Check(Distance(flash.transform.position,caster.Muzzle)<.001f,"held beam tracks current rendered hands");
         var end=line.GetPosition(1);
         Check(line.enabled&&spells.Effects.Audio.Beam>0,"one visible beam and sustained audio");
         Shot("HeldBeam",new Vector3(4,2.4f,-8),new Vector3(0,1.12f,-3.6f),42);
@@ -184,6 +229,26 @@ end",Aspect.Sun);
         Check(Pose(MotionId.Roll)&&!walker.Evading&&Distance(from,walker.transform.position)<.1f,"visual Roll gives neither movement nor invulnerability");
         for(int i=0;i<25;i++)yield return null;
         Check(!walker.CastFrame(out _),"one-shot pose returns to locomotion");
+        walker.Vitals.Refill();
+        var drink=FrostPotion();
+        walker.Vitals.Damage(45);
+        Equip(drink);
+        Check(drink.permit.presentation.Clip.action==MotionId.Drink&&
+              Mathf.Abs(drink.permit.presentation.Duration-1)<.05f,"drink synced to 0.45s");
+        caster.Queue(drink,true);
+        bool frames=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-frames")>=0;
+        for(int i=0;i<13;i++){yield return null;if(frames)CaptureDrink(i);}
+        Check(walker.Vitals.Health==55,"potion waits for contact before healing");
+        Check(Pose(MotionId.Drink),"legacy potion triggers Drink");
+        var bottle=spells.transform.Find("Lua assembly/Part 0");
+        var hands=walker.GetComponentInChildren<LocomotionAnimator>(true).Joints;
+        var center=(hands.At(RigSocket.LeftHand).position+hands.At(RigSocket.RightHand).position)*.5f;
+        Check(bottle&&bottle.gameObject.activeInHierarchy&&
+              Distance(bottle.TransformPoint(drink.blueprints[1].bounds.center),center)<.09f,"potion follows both wrists");
+        for(int i=13;i<35;i++){yield return null;if(frames)CaptureDrink(i);}
+        Check(walker.Vitals.Health==90,"potion heals exactly 35");
+        walker.Vitals.Refill();
+        Check(!walker.CastFrame(out _)&&!bottle.gameObject.activeInHierarchy,"drink returns to locomotion and releases prop");
         CheckCastAnchors(caster);
         var audio=new SpellAudio(48000){Beam=.15f};
         var block=new float[1024];

@@ -64,6 +64,7 @@ namespace Boxsand
         }
         protected override void OnDisable()
         {
+            launched=false;
             base.OnDisable();
             if(player&&player.Pilot==this&&spells)spells.ReleaseControl();
         }
@@ -76,6 +77,10 @@ namespace Boxsand
         internal override void OnControlChanged(bool active)
         {
             Forget();velocity=zero;
+        }
+        protected override void VerticalImpulse(float speed){
+            vertical=Clamp((Grounded?0:vertical)+speed,-18,18);
+            if(speed>0){Set(MotionId.Launch);velocity=zero;}
         }
         internal override void Push(Vector3 force)=>impulse=ClampMagnitude(impulse+Flat(force)*Factor("impact"),14);
         internal override void MagicInfluence(Vector3 at,float amount,float duration)
@@ -216,7 +221,7 @@ namespace Boxsand
                     RetireBody(body,CorpseSeconds-age,dt);
                     return;
                 }
-            }else if(clip.action!=MotionId.Hit||age>=(hit.sqrMagnitude>1.21f?.62f:.49f)){
+            }else if(!launched&&(clip.action!=MotionId.Hit||age>=(hit.sqrMagnitude>1.21f?.62f:.49f))){
                 var input=ReadInput();
                 var wish=input.Desired(Rabbit?3.5f:5.35f);
                 var face=Flat(input.forward==zero?wish:input.forward);
@@ -236,14 +241,17 @@ namespace Boxsand
             Footfalls(Here-before,dt,!landedBefore&&vertical< -3);
             Moved();
             if((flags&CollisionFlags.Above)!=0)vertical=Min(0,vertical);
-            if(Grounded)vertical=-1.8f;
+            if(Grounded){
+                if(launched&&!Vitals.Defeated){Set(MotionId.Hit);hit=Vector3.back*.36f;nextSense=0;}
+                launched=false;vertical=-1.8f;
+            }
             impulse=MoveTowards(impulse,zero,dt*14*Factor("grip"));
             groundUp=Grounded&&!landedBefore?normal:Vector3.Slerp(groundUp,Grounded?normal:up,1-Exp(-22*dt));
             // A vertical capsule's base sits above an inclined contact plane.
             float gap=Grounded?(body.radius+body.skinWidth)/groundUp.y-body.radius:0;
             view.root.SetLocalPositionAndRotation(down*gap,Quaternion.FromToRotation(up,transform.InverseTransformDirection(groundUp)));
             var look=clip.action==MotionId.Look?gazePoint-Eye:zero;
-            view.Pose(new MotionFrame{clip=clip,age=age,time=age,dt=dt,grounded=Grounded,up=vertical,
+            view.Pose(launched&&!Vitals.Defeated?FlightPose(dt,vertical):new MotionFrame{clip=clip,age=age,time=age,dt=dt,grounded=Grounded,up=vertical,
                 yaw=look==zero?0:SignedAngle(transform.forward,Flat(look),up),
                 pitch=look==zero?0:-Atan2(look.y,Flat(look).magnitude)*Rad2Deg,
                 velocity=ProjectOnPlane(Here-before,groundUp)/dt,hit=clip.action==MotionId.Hit?hit:zero,

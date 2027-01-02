@@ -81,7 +81,9 @@ namespace Boxsand.Magic
             Bind("floor",a=>N(Mathf.Floor(Num(a,0))));
             Bind("clamp",a=>N(Mathf.Clamp(Num(a,0),Num(a,1),Num(a,2))));
             Bind("lerp",a=>N(Mathf.Lerp(Num(a,0),Num(a,1),Num(a,2))));
+            Bind("approach",a=>Triple(Vector3.MoveTowards(Vec(a,0),Vec(a,3),Num(a,6,0,60))));
             Bind("target",a=>{
+                QueryTarget();
                 work+=5;
                 var id=world.Target(this,Point(a),Num(a,3,.1f,60),a.Count>4?Index(a,4,1,16):1);
                 return id==0?DynValue.Nil:N(id);
@@ -105,14 +107,18 @@ namespace Boxsand.Magic
                 return DynValue.NewString(types[id] switch{Op.Spawn=>"solid",Op.Bolt=>"bolt",Op.Figure=>"figure",_=>"shape"});
             });
             Bind("ray",a=>{
+                QueryTarget();
                 work+=10;
                 var dir=Vec(a,3).normalized;
                 if(dir.sqrMagnitude<.5f)throw Fault("광선 방향 필요");
-                if(!world.Trace(this,Point(a),dir,Num(a,6,.01f,60),out var at,out var normal,out int target,out var kind))return DynValue.Nil;
+                if(!world.Trace(this,Point(a),dir,Num(a,6,.01f,60),Num(a,7,0,2,0),out var at,out var normal,out int target,out var kind))return DynValue.Nil;
+                var surface=kind is "world" or "water"?world.Sample(at-normal*.08f):null;
                 at-=offset;
-                return DynValue.NewTuple(N(at.x),N(at.y),N(at.z),N(normal.x),N(normal.y),N(normal.z),target==0?DynValue.Nil:N(target),DynValue.NewString(kind));
+                return DynValue.NewTuple(N(at.x),N(at.y),N(at.z),N(normal.x),N(normal.y),N(normal.z),target==0?DynValue.Nil:N(target),DynValue.NewString(kind),
+                    surface.HasValue?DynValue.NewString(surface.Value.kind.ToString()):DynValue.Nil);
             });
             Bind("sample",a=>{
+                QueryTarget();
                 work+=8;
                 var opt=world.Sample(Point(a));
                 if(!opt.HasValue)return DynValue.Nil;
@@ -164,12 +170,20 @@ namespace Boxsand.Magic
                 int j=Index(a,1,1,Plan(models[h]).count);
                 var joint=Plan(models[h]).parts[j];
                 if(joint.frequency>0)throw Fault("수동 관절 주파수를 0으로 설정하세요");
-                return Submit(new AbilityCommand{op=Op.Pose,id=h,count=j,power=Num(a,2,joint.low,joint.high),duration=Num(a,3,0,4,0)});
+                float angle=Num(a,2,joint.low,joint.high);
+                if(a.Count>4){
+                    if(a.Count>6)throw Fault("pose(id,j,angle,seconds[,cycles,phaseDeg])");
+                    return Submit(new AbilityCommand{op=Op.Pose,id=h,count=j,power=angle,duration=Num(a,3,.1f,15),
+                        speed=Index(a,4,1,32),spin=Num(a,5,-360,360,0)});
+                }
+                return Submit(new AbilityCommand{op=Op.Pose,id=h,count=j,power=angle,duration=Num(a,3,0,4,0)});
             });
             Bind("ribbon",a=>{
                 var axis=Vec(a,3).normalized;
                 if(axis.sqrMagnitude<.5f)throw Fault("리본 회전축 필요");
-                return Submit(new AbilityCommand{op=Op.Ribbon,at=Point(a),direction=axis,
+                string profile=a.Count>16?a[16].String:"arc";
+                if(profile is not ("arc" or "wave" or "coil" or "blade" or "chain"))throw Fault("리본은 arc wave coil blade chain 중 하나입니다.");
+                return Submit(new AbilityCommand{op=Op.Ribbon,shape=profile,at=Point(a),direction=axis,
                     radius=Num(a,6,.05f,4),size=new Vector3(Num(a,7,-720,720),Num(a,8,-720,720),Num(a,9,.01f,.5f)),
                     duration=Num(a,10,.1f,3),spin=Num(a,11,-1080,1080),speed=Num(a,12,-5,5),power=Num(a,13,-4,4),
                     startColor=Pigment.Get(a[14].String).linear,endColor=Pigment.Get(a[15].String).linear});
@@ -178,7 +192,7 @@ namespace Boxsand.Magic
                 var axis=Vec(a,3).normalized;
                 if(axis.sqrMagnitude<.5f)throw Fault("입자 방향 필요");
                 string kind=a[6].String;
-                if(kind is not ("flame" or "ring" or "vortex" or "shard" or "flake" or "streak"))throw Fault("입자 모양 오류");
+                if(!AbilityParticles.Supports(kind))throw Fault("입자 모양 오류");
                 return Submit(new AbilityCommand{op=Op.Emit,at=Point(a),direction=axis,shape=kind,
                     startColor=Pigment.Get(a[7].String).linear,endColor=Pigment.Get(a[8].String).linear,count=Index(a,9,1,48),
                     speed=Num(a,10,0,20),radius=Num(a,11,.01f,.25f),duration=Num(a,12,.08f,2.5f),

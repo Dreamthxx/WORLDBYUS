@@ -21,17 +21,17 @@ namespace Boxsand
         internal void Interact(){if(gate)gate.Interact();}
         void InitWorlds()
         {
-            library=new WorldLibrary(Application.persistentDataPath);
+            library=new WorldLibrary(GameStorage.Root);
             worldPanel=Box(root.Q("interface"),"worldShade");
             worldBook=Box(worldPanel,"worldBook");
             var vista=Box(worldBook,"worldVista");
-            var landscape=Resources.Load<Texture2D>("WorldVista");
-            if(landscape)vista.style.backgroundImage=landscape;
+            var vistaImage=Resources.Load<Texture2D>("WorldVista");
+            if(vistaImage)vista.style.backgroundImage=vistaImage;
             var head=Box(vista,"horizontal");head.AddToClassList("worldHeader");
-            head.Add(new SpellGlyph("mirror",RuneEtching.Gold,27));
-            Text(head,"월드 선택","title");
+            head.Add(new SpellGlyph("mirror",RuneEtching.Mint,27));
+            Text(head,"자유 세계","title");
             Box(head,"spacer");
-            Btn(head,"닫기   Esc",CancelWorlds);
+            Btn(head,"뒤로   Esc",CancelWorlds);
             var body=Box(worldBook,"worldColumns");
             var left=Box(body,"worldLibrary");
             var caption=Box(left,"horizontal");
@@ -39,6 +39,7 @@ namespace Boxsand
             worldCount=Text(caption,"","minor");
             worldList=new ScrollView(ScrollViewMode.Vertical);
             worldList.AddToClassList("worldList");left.Add(worldList);
+            worldError=Text(left,"","worldError");
             var right=Box(body,"worldForm");
             Text(right,"새 월드","heading");
             Text(right,"월드 이름","section");
@@ -57,8 +58,6 @@ namespace Boxsand
             Text(right,"같은 시드는 같은 지형을 만듭니다. 탐사 기록은 월드별로 저장됩니다.","muted");
             createWorld=Btn(right,"만들고 입장",CreateWorld);
             createWorld.AddToClassList("primary");
-            worldError=Text(worldBook,"","worldError");
-            Display(worldError,false);
 
             worldConfirm=Box(worldPanel,"worldDialog");
             deleteTitle=Text(worldConfirm,"","heading");
@@ -97,16 +96,21 @@ namespace Boxsand
             RollSeed();
             RefreshWorlds();
         }
+        void SetWorldError(string message)
+        {
+            worldError.text=message;
+            Display(worldError,message.Length>0);
+        }
         void RefreshWorlds()
         {
-            worldList.Clear();worldError.text="";Display(worldError,true);
+            worldList.Clear();SetWorldError("");
             try{
                 var slots=library.Scan(out int skipped);
                 worldCount.text=$"{slots.Count}개    /    최근 저장순";
-                if(skipped>0)worldError.text=$"월드 정보 {skipped}개를 읽지 못했습니다. 원본은 보존됩니다.";
+                if(skipped>0)SetWorldError($"월드 정보 {skipped}개를 읽지 못했습니다. 원본은 보존됩니다.");
                 if(slots.Count==0){
                     var blank=Box(worldList,"worldEmpty");
-                    blank.Add(new SpellGlyph("dash",RuneEtching.Gold,38));
+                    blank.Add(new SpellGlyph("dash",RuneEtching.Mint,38));
                     Text(blank,"아직 저장된 월드가 없어요.","info");
                     Text(blank,"오른쪽에서 첫 월드를 만들어 보세요.","minor");
                 }
@@ -116,11 +120,11 @@ namespace Boxsand
                     var info=Box(item,"worldInfo");
                     Text(info,slot.name,"worldLabel").tooltip=slot.name;
                     Text(info,$"시드  {slot.seed}     ·     {slot.saved:yyyy.MM.dd  HH:mm}","minor");
-                    Facet(Btn(item,"입장",()=>LoadWorld(slot),true));
-                    var remove=Btn(item,"삭제",()=>ConfirmWorld(slot));remove.AddToClassList("danger");Facet(remove);
+                    Btn(item,"입장",()=>LoadWorld(slot),true);
+                    var remove=Btn(item,"삭제",()=>ConfirmWorld(slot));remove.AddToClassList("danger");
                 }
                 worldList.scrollOffset=Vector2.zero;
-            }catch(Exception e) when(StorageIssue(e)){worldError.text="월드 목록을 읽지 못했습니다. 저장 폴더를 확인하세요.";}
+            }catch(Exception e) when(StorageIssue(e)){SetWorldError("월드 목록을 읽지 못했습니다. 저장 폴더를 확인하세요.");}
         }
         internal void CancelWorlds()
         {
@@ -144,7 +148,7 @@ namespace Boxsand
             if(slot==null)return;
             CancelWorlds();
             try{library.Delete(slot);RefreshWorlds();}
-            catch(Exception e) when(StorageIssue(e)){worldError.text="월드를 삭제하지 못했습니다. 저장 폴더를 확인하세요.";}
+            catch(Exception e) when(StorageIssue(e)){SetWorldError("월드를 삭제하지 못했습니다. 저장 폴더를 확인하세요.");}
         }
         void CreateWorld()
         {
@@ -152,7 +156,7 @@ namespace Boxsand
             if(string.IsNullOrWhiteSpace(seedField.value))RollSeed();
             if(!ReadSeed(out int seed))return;
             try{LoadWorld(library.Create(worldName.value,seed));}
-            catch(Exception e) when(StorageIssue(e)){worldError.text="월드를 만들지 못했습니다. 저장 공간과 권한을 확인하세요.";}
+            catch(Exception e) when(StorageIssue(e)){SetWorldError("월드를 만들지 못했습니다. 저장 공간과 권한을 확인하세요.");}
         }
         void LoadWorld(WorldSlot slot)
         {
@@ -162,7 +166,6 @@ namespace Boxsand
             loadTitle.text=slot.name;
             loadMessage.text=$"시드 {slot.seed}    ·    월드 준비 중…";
         }
-        internal void ReturnToRange()=>gate.LeaveWorld();
         void PumpWorld()
         {
             if(loading==null||Time.frameCount<=loadFrame+1)return;
@@ -170,14 +173,14 @@ namespace Boxsand
                 try{gate.EnterWorld(loading);}
                 catch(Exception e) when(StorageIssue(e)){
                     loading=null;Display(worldLoading,false);Display(worldBook,true);
-                    worldError.text="월드를 열지 못했습니다. 저장 파일을 확인하세요.";
+                    SetWorldError("월드를 열지 못했습니다. 저장 파일을 확인하세요.");
                 }
                 return;
             }
             var stream=gate.expedition.stream;
             loadMessage.text=$"시드 {loading.seed}    ·    주변 지형 불러오는 중…";
             if(caster.Motor.WaitingForGround||!stream.SurveyReady(caster.Motor.transform.position))return;
-            loading=null;controls.Worlds(false);
+            loading=null;controls.Navigate(LabControls.Menu.Play);
         }
     }
 }

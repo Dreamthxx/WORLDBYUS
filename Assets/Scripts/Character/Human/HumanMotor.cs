@@ -86,16 +86,27 @@ namespace Boxsand
         internal bool CanEvade=>Grounded?Vitals.Stamina>=RollCost:Vitals.CanDash;
         MotionClip castPose;
         Magic.LuaCast poseOwner;
+        bool suggested;
+        internal bool PosingFor(Magic.LuaCast owner)=>castPose!=null&&poseOwner==owner;
+        internal void PlaySuggested(Magic.LuaCast owner,Magic.CastPresentation plan){
+            if(plan.speed<=0)return;
+            BeginCastPose(owner,plan.Clip,plan.speed,automatic:true);
+        }
         float poseStart,poseSpeed;
         Vector3 grip;
-        internal void BeginCastPose(Magic.LuaCast owner,MotionClip clip,float speed,Vector3 target=default)
+        internal void BeginCastPose(Magic.LuaCast owner,MotionClip clip,float speed,Vector3 target=default,bool automatic=false)
         {
             if(Busy||DashActive||Piloting||Linked||Vitals.Defeated||Shocked)return;
             if(clip.action==MotionId.Idle){ClearCastPose();return;}
-            grip=target;
+            suggested=automatic;grip=target;
             castPose=clip;poseOwner=owner;poseStart=Time.time;poseSpeed=speed;
         }
-        internal void EndCastPose(Magic.LuaCast owner){if(poseOwner==owner)ClearCastPose();}
+        internal void EndCastPose(Magic.LuaCast owner){
+            if(poseOwner!=owner)return;
+            // Instant effects can finish before their one-shot gesture. Release the pooled VM.
+            if(suggested&&owner.error==null)poseOwner=null;
+            else ClearCastPose();
+        }
         internal void ClearCastPose(){castPose=null;poseOwner=null;}
         internal bool CastFrame(out MotionFrame frame)
         {
@@ -159,7 +170,13 @@ namespace Boxsand
         CharacterController controller;
         Vector3 velocity, dashDirection, facing, shove;
         internal event System.Action<Vector3,Vector3,float,Vector3> Struck;
-        float hitAt=-1;
+        float hitAt=-1,heatAt=-1,tint;
+        internal event System.Action Scorched;
+        void Wound(float amount){
+            if(amount>0&&!appearance)appearance=GetComponentInChildren<ToonEntity>();
+            tint=amount;
+            if(appearance)appearance.HurtTint(amount);
+        }
         Vector3 hitDirection;
 #if UNITY_EDITOR
         float reviewHit=-1,reviewDeath=-1;
@@ -207,7 +224,17 @@ namespace Boxsand
         }
         internal void TouchFire()
         {
-            if(!Suspended&&!WaitingForGround) Vitals.Damage(fireDamagePerSecond*Factor("fire")*Time.deltaTime,DamageCause.Fire);
+            if(Suspended||WaitingForGround||Vitals.Defeated)return;
+            float before=Vitals.Health;
+            Vitals.Damage(fireDamagePerSecond*Factor("fire")*Time.deltaTime,DamageCause.Fire);
+            if(Vitals.Health>=before||Time.time-heatAt<.50f)return;
+            heatAt=Time.time;
+            if(Time.time-hitAt>.32f){
+                hitAt=heatAt;
+                hitDirection=-transform.forward*.48f;
+                Wound(.32f);
+            }
+            Scorched?.Invoke();
         }
         ToonEntity appearance;
 #if UNITY_EDITOR
@@ -270,7 +297,7 @@ namespace Boxsand
                 }
             }
             shove=impulse;
-            hitAt=Time.time;
+            hitAt=Time.time;Wound(.42f);
             hitDirection=Vector3.ClampMagnitude(impulse/5,1);
             if(hitDirection.sqrMagnitude<.001f)
                 hitDirection=Vector3.ProjectOnPlane(stroke,Vector3.up).normalized*.42f;
@@ -317,7 +344,7 @@ namespace Boxsand
             controller.enabled=true;
             velocity=shove=Vector3.zero;
             ClearAction();ResetEnvironment();
-            hitAt=-1;
+            hitAt=heatAt=-1;Wound(0);
             lastGrounded=lastJumpPressed=float.NegativeInfinity;
             vertical=dashLeft=faceUntil=nextDash=Landing=Speed=0;
             hold=glide=0; releaseThrust=Flying=airDash=Sprinting=OnIce=Shocked=false;
@@ -331,7 +358,7 @@ namespace Boxsand
             Vitals.Refill();
             FallAge=fallOffset=0;
             ClearAction();ResetEnvironment();
-            hitAt=-1;
+            hitAt=heatAt=-1;Wound(0);
             shove=Vector3.zero;
             dashLeft=nextDash=0;
             airDash=releaseThrust=false;
@@ -349,6 +376,7 @@ namespace Boxsand
 
         void Update()
         {
+            if(tint>0)Wound(Mathf.Max(0,tint-Time.deltaTime*2.25f));
             float dt = Time.deltaTime;
             if (Suspended || WaitingForGround || dt <= 0f) return;
             if(castPose!=null&&(Busy||DashActive||Linked||Piloting||Vitals.Defeated||Shocked))ClearCastPose();

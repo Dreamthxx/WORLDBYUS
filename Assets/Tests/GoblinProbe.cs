@@ -308,10 +308,10 @@ public sealed partial class MatterProbe
         if(elapsed==210){
             Check(walker.Grounded&&!walker.Flying&&walker.Vitals.Flight==3.5f&&walker.Vitals.Stamina==100,"landing recharges without auto takeoff");
             walker.Vitals.Damage(100,DamageCause.GoblinStone);
-            InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.Tab,Key.F7));
+            InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.Tab,Key.Escape));
         }
         if(elapsed==252){
-            Check(controls.DeathOpen&&!controls.Editing&&!controls.ChoosingWorld&&walker.Vitals.FatalHit==DamageCause.GoblinStone,
+            Check(controls.DeathOpen&&!controls.InMenu&&!controls.Editing&&!controls.ChoosingWorld&&walker.Vitals.FatalHit==DamageCause.GoblinStone,
                 "defeat blocks other menus");
             InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.R));
         }

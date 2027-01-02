@@ -170,6 +170,7 @@ namespace Boxsand
         }
         protected override void OnDisable()
         {
+            launched=false;
             base.OnDisable();
             rite?.Hide();
             if(player&&player.Pilot==this&&spells)spells.ReleaseControl();
@@ -233,7 +234,7 @@ namespace Boxsand
             Vitals.Refill();Vitals.RestoreHealth(state.hp);HitsTaken=sequence=0;side=index==1&&Role!=GoblinRole.Scout?-1:1;cutaway=0;
             barHeight=1.42f;
             Rig.HitTint(0);
-            impulse=wanted=velocity=zero;goal=home;vertical=0;
+            impulse=wanted=velocity=zero;goal=home;vertical=0;launched=false;
             Sees=distracted=flying=heard=alerted=airborne=false;
             ResetMorale();
             awareness=default;flankUntil=0;nextMend=nextCharge=0;
@@ -493,6 +494,10 @@ namespace Boxsand
 
         public override Vector3 Travel=>body.velocity;
         public override bool Grounded=>body.isGrounded;
+        protected override void VerticalImpulse(float speed){
+            vertical=Clamp((Grounded?0:vertical)+speed,-18,18);
+            if(speed>0){Change(Flinch,1.4f);recoilDirection=Vector3.back;velocity=zero;}
+        }
         internal override void Push(Vector3 v)=>impulse=ClampMagnitude(impulse+Flat(v)*conditions.Factor("impact"),16);
         float magicRate=1,magicLeft;
         internal override void MagicInfluence(Vector3 at,float amount,float duration)
@@ -524,7 +529,8 @@ namespace Boxsand
                     return;
                 }
             }
-            if(!Free&&age>=duration){
+            if(launched&&Health>0&&Move!=Flinch)Change(Flinch,1.4f);
+            if(!launched&&!Free&&age>=duration){
                 if(Move==Down)Change(Rise,.62f);
                 else if(Move==Stab&&!finished&&!Obstacle(-direction,1.45f)){
                     direction=-direction;
@@ -535,7 +541,7 @@ namespace Boxsand
                 }
             }
             bool directed=Directed;
-            if(!finished&&Health>0&&(!directed||Free)){
+            if(!launched&&!finished&&Health>0&&(!directed||Free)){
                 var input=ReadInput();
                 wanted=input.Desired(4.3f);
                 if(directed){
@@ -579,7 +585,8 @@ namespace Boxsand
             Moved();
             if((hit&CollisionFlags.Below)!=0){
                 if(airborne)velocity=zero;
-                vertical=-1.8f;airborne=false;
+                if(launched&&Health>0){Change(Flinch,.16f);nextSense=0;}
+                launched=false;vertical=-1.8f;airborne=false;
             }
             if((hit&CollisionFlags.Above)!=0)vertical=Min(vertical,0);
             if(Move==Charge)FinishRush(old,hit);
@@ -589,6 +596,7 @@ namespace Boxsand
             Rig.Pose(Move,age,Free||Move is Dodge or Withdraw or Charge?Flat(Here-old)/(dt*size):zero,
                 gaze,dt,!struck,pitch,tracking,body.isGrounded,vertical,
                 Move==Flinch?recoilDirection:zero,Free&&(Retreating||tracking)?Morale:60,recoilDirection);
+            if(launched&&Health>0)BipedPose.Apply(Rig,Rig.root,Profile,MotionId.Launch,FlightPose(dt,vertical));
             Rig.transition.Finish(dt);
             if(Move is Thorns or Mend)CastRite(before);
             if(Move is Throw or Sling){

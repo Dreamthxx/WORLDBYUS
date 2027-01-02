@@ -183,7 +183,18 @@ namespace Boxsand.Frontier
             zone=DepthBands.At(start.y+store.anchor.y*Step);
             environmentText=statsText=null;
             Notice(moved?"저장 위치가 막혀 근처 빈 공간으로 이동했습니다":
-                zone.Name()+"\nM 지도    F3 환경    F7 복귀");
+                zone.Name()+"\nM 지도    F3 환경    Esc 메뉴");
+        }
+        internal void Arrived()
+        {
+            // Recenter on the next Update, outside the Lua callback. The new
+            // terrain may have no colliders until the streaming jobs finish.
+            var p=motor.transform.position;
+            matter.observer=store.At(p);
+            stream.Centre(Chunk(matter.observer));
+            motor.WaitingForGround=!stream.Ready(p)||!stream.Ready(p+Vector3.down*2);
+            environmentText=statsText=null;
+            refresh=pruneAt=0;
         }
         internal void Respawn()
         {
@@ -329,6 +340,8 @@ namespace Boxsand.Frontier
             float surface=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,14,worldY));
             var mist=Color.Lerp(CavernMist(worldY),new Color(.73f,.835f,.87f),surface);
             Shader.SetGlobalFloat("_EntityCave",1-surface);
+            var air=mist.linear;
+            Shader.SetGlobalVector("_SpellAir",new Vector4(air.r,air.g,air.b,1));
             sky.SetColor("_Horizon",mist);
             sky.SetFloat("_Daylight",surface);
             lens.backgroundColor=mist;
@@ -343,7 +356,7 @@ namespace Boxsand.Frontier
             stone.SetVector("_SurveyOrigin",corner);plants.SetVector("_SurveyOrigin",corner);
             water.SetVector("_SurveyOrigin",corner);water.SetVector("_Actor",actor);
             stream.Sunlight(p);
-            stream.Illuminate(p,flames,spray,audioBus);
+            stream.Illuminate(p,flames,spray,audioBus,world);
             if(chip)matter.DrawChips(chip,stone);
             if(now<refresh)return;
             refresh=now+.22f;
@@ -356,6 +369,7 @@ namespace Boxsand.Frontier
         void OnApplicationPause(bool paused){if(paused)Save();}
         void OnDisable(){
             Shader.SetGlobalInt("_GlowCount",0);Shader.SetGlobalFloat("_EntityCave",0);
+            Shader.SetGlobalVector("_SpellAir",Vector4.zero);
             if(Active)Save();
         }
         void OnDestroy(){

@@ -10,11 +10,11 @@ namespace Boxsand.Magic
         internal AbilityCommand forces;
         internal Vector3 velocity;
         internal float yawRate,rate,remaining,time,charge,heat;
-        internal bool free,blocked,mobile,grounded,mirror;
+        internal bool free,blocked,mobile,grounded;
         internal float fallSpeed;
-        internal float VerticalSpeed(float dt,bool casterGrounded,float casterSpeed){
+        internal Vector3 Travel=>!free&&velocity.y==0?velocity+Vector3.up*fallSpeed:velocity;
+        internal float VerticalSpeed(float dt){
             if(free||Mathf.Abs(velocity.y)>=.001f){fallSpeed=0;return velocity.y;}
-            if(mirror&&!casterGrounded){fallSpeed=0;return casterSpeed;}
             fallSpeed=grounded?0:Mathf.Max(-26,fallSpeed-30*dt);
             return fallSpeed;
         }
@@ -31,7 +31,14 @@ namespace Boxsand.Magic
                 case Op.Angular:yawRate=c.spin;break;
                 case Op.Impulse:case Op.Kick:
                     mobile=true;
-                    velocity=Vector3.ClampMagnitude(velocity+c.direction/(forces.power>0?forces.power:1),16);break;
+                    var impulse=c.direction/(forces.power>0?forces.power:1);
+                    // Ground-controlled bodies can keep receiving horizontal commands
+                    // while a vertical impulse follows gravity independently.
+                    if(!free&&impulse.y!=0){
+                        fallSpeed=Mathf.Clamp(Travel.y+impulse.y,-16,16);
+                        velocity.y=impulse.y=0;grounded=false;
+                    }
+                    velocity=Vector3.ClampMagnitude(velocity+impulse,16);break;
                 case Op.Rate:rate=c.power;remaining=c.duration;break;
                 case Op.Delta:
                     if(c.shape=="charge")charge=Mathf.Clamp(charge+c.power,-100,100);
@@ -60,7 +67,10 @@ namespace Boxsand.Magic
                 if(key is not ("move" or "primary"))throw Fault("입력 경로는 move 또는 primary");
                 return Submit(new AbilityCommand{op=Op.Capture,shape=key,power=Index(a,1,0,1)});
             });
-            Bind("basis",a=>Triple(world.Rotation(this,Handle(a,0))*Vec(a,1)));
+            Bind("basis",a=>{
+                var basis=a[0].Type==DataType.String&&a[0].String=="view"?world.ViewYaw:world.Rotation(this,Handle(a,0));
+                return Triple(basis*Vec(a,1));
+            });
             Bind("focus",a=>Submit(new AbilityCommand{op=Op.Focus,id=Handle(a,0),direction=Limited(a,1,6)}));
             Bind("detach",a=>Submit(new AbilityCommand{op=Op.Detach,id=Index(a,0,0,0)}));
             Bind("finish",a=>{stopping=true;return DynValue.Nil;});

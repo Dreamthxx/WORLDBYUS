@@ -70,6 +70,7 @@ namespace Boxsand.Magic
         public string key, title;
         public string lua, prompt, description, mode;
         public int version;
+        internal const int RuneManaCost=5;
         internal bool RequiresPress => Scripted || nodes.Exists(n =>
             n.rune is Rune.Field or Rune.Warp or Rune.Flood or Rune.Build or Rune.Matter or Rune.Alter ||
             n.motion == PathMode.Orbit);

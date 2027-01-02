@@ -29,6 +29,49 @@ public sealed partial class MatterProbe
         var start=new Vector3(0,.06f,-5);
         walker.Relocate(start);orbit.ResetView(10,0);
         for(int i=0;i<8;i++)yield return null;
+        // A continuous 47-degree ramp isolates loss of ground contact from ledge falls.
+        var ramp=GameObject.CreatePrimitive(PrimitiveType.Cube);
+        ramp.transform.SetPositionAndRotation(up*13,Quaternion.Euler(47,0,0));
+        ramp.transform.localScale=new Vector3(6,.4f,32);
+        Physics.SyncTransforms();
+        var top=ramp.transform.position+ramp.transform.up*.2f-ramp.transform.forward*9;
+        walker.Relocate(top+up*.32f);
+        for(int i=0;i<9;i++)yield return null;
+        Keys(Key.S);
+        int gaps=0;
+        float baseY=walker.transform.position.y;
+        for(int i=0;i<9;i++){yield return null;if(!walker.Grounded)gaps++;}
+        Check(walker.transform.position.y>baseY+.3f&&gaps==0,$"ramp ascent, lost contact {gaps}, rise {walker.transform.position.y-baseY:F2}");
+        Keys(Key.W);
+        for(int i=0;i<9;i++)yield return null;
+        Keys(Key.W,Key.C);
+        baseY=walker.transform.position.y;
+        float fastest=0;
+        for(int i=0;i<25;i++){
+            yield return null;
+            if(!walker.Grounded)gaps++;
+            fastest=Mathf.Max(fastest,walker.Speed);
+            if(i==13)Take("SlopeSlide");
+        }
+        Check(gaps==0&&Pose(MotionId.Slide)&&walker.SlidePitch>30&&fastest>8.3f&&baseY-walker.transform.position.y>5,
+            $"sustained downhill slide, gaps {gaps}, speed {fastest:F1}, drop {baseY-walker.transform.position.y:F1}, tilt {walker.SlidePitch:F1}");
+        Keys();
+        ramp.transform.rotation=Quaternion.Euler(60,0,0);
+        Physics.SyncTransforms();
+        walker.Relocate(ramp.transform.position+ramp.transform.up*.2f-ramp.transform.forward*8+up*.48f);
+        for(int i=0;i<8;i++)yield return null;
+        Keys(Key.W,Key.C);
+        gaps=0;
+        baseY=walker.transform.position.y;
+        for(int i=0;i<20;i++){
+            yield return null;
+            if(!walker.Grounded)gaps++;
+        }
+        Check(gaps==0&&Pose(MotionId.Slide)&&baseY-walker.transform.position.y>4,
+            $"steep descent 60 degrees, gaps {gaps}, drop {baseY-walker.transform.position.y:F1}, tilt {walker.SlidePitch:F1}");
+        Keys();ramp.SetActive(false);Destroy(ramp);
+        walker.ResetPractice();walker.Relocate(start);
+        for(int i=0;i<8;i++)yield return null;
         var block=GameObject.CreatePrimitive(PrimitiveType.Cube);
         block.transform.position=start+forward*2.55f+up*1.13f;
         block.transform.localScale=new Vector3(4,2.38f,3);
@@ -197,6 +240,40 @@ end",Aspect.Wind);
             if(trial==0)Check(walking&&walker.Speed>4.5f&&Member<float>(walker,"splashAt")>0,"wet footsteps at ankle depth");
             else Check(walking&&walker.Speed<3.2f,"waist water slows walking to "+walker.Speed);
         }
+        for(int z=0;z<=6;z++)
+            for(int i=0;i<7;i++)db.Put(floor+Vector3Int.forward*z+Vector3Int.up*i,Voxel.Liquid(Medium.Water,1000),false,false);
+        walker.Relocate(feet+up*2.66f);
+        walker.Vitals.Refill();walker.Vitals.Spend(50);
+        Keys(Key.LeftShift);
+        for(int i=0;i<36;i++)yield return null;
+        Check(walker.Swimming&&!walker.Diving&&walker.Vitals.Stamina>59,$"surface swimming restores stamina {walker.Vitals.Stamina}, depth {walker.Immersion}");
+        float beforeDive=walker.Vitals.Stamina;
+        Keys(Key.C);
+        for(int i=0;i<35;i++)yield return null;
+        Check(walker.OnWaterbed&&walker.Diving&&!walker.Swimming&&!walker.Busy&&walker.Crouch==0&&walker.Vitals.Stamina<beforeDive-8,
+              $"C reaches bed, depth {walker.Immersion}, grounded {walker.Grounded}, stamina {walker.Vitals.Stamina}");
+        Keys(Key.W);
+        for(int i=0;i<9;i++)yield return null;
+        Check(walker.OnWaterbed&&walker.Speed>1.5f&&walker.transform.position.z>feet.z+.25f,"underwater walking stays planted");
+        Keys();Take("LakeBed");
+        var rune=new SpellRecipe("bed cast");rune.Add(Rune.Bolt).time=.05f;
+        FindFirstObjectByType<SpellCaster>().Shoot(rune);
+        // Hand-thrown bolts spend mana when the casting pose releases them.
+        for(int i=0;i<6;i++)yield return null;
+        Check(walker.OnWaterbed&&walker.Vitals.Mana==95&&walker.Vitals.Health==100,"underwater mana cast before exhaustion");
+        walker.Vitals.Spend(walker.Vitals.Stamina);
+        for(int i=0;i<10;i++)yield return null;
+        Check(walker.Vitals.Health<99&&walker.Vitals.Stamina==0,$"submerged exhaustion costs health {walker.Vitals.Health}, depth {walker.Immersion}");
+        Keys(Key.Space);
+        for(int i=0;i<50;i++)yield return null;
+        Keys();
+        float afterDive=walker.Vitals.Health;
+        for(int i=0;i<32;i++)yield return null;
+        Check(walker.Swimming&&!walker.OnWaterbed&&!walker.Diving&&walker.Vitals.Stamina>0&&afterDive==walker.Vitals.Health,
+              $"Space surfaces without stamina and stops damage, depth {walker.Immersion}, hp {walker.Vitals.Health}");
+        walker.Vitals.Refill();
+        for(int z=1;z<=6;z++)
+            for(int i=0;i<7;i++)db.Put(floor+Vector3Int.forward*z+Vector3Int.up*i,default,false,false);
         bed.SetActive(false);Destroy(bed);
         Fill(7);
         walker.Relocate(feet+up*.68f);
@@ -243,7 +320,7 @@ end",Aspect.Wind);
         for(int i=0;i<24;i++)yield return null;
         Check(orbit.FirstPerson&&portal.WaterDepth(orbit.transform.position)>.05f,
             $"diving camera below the surface {orbit.Perspective} camera {orbit.transform.position} player {walker.transform.position} depth {walker.Immersion}");
-        Keys();orbit.Cycle();
+        Keys(Key.Space);orbit.Cycle();
         for(int i=0;i<37;i++)yield return null;
         orbit.ResetView(12,0);
         Keys(Key.W);

@@ -25,6 +25,7 @@ namespace Boxsand
         [SerializeField,Min(0)] float fireDamagePerSecond=20;
         [Header("Levitation")]
         [SerializeField] float liftSpeed=5.6f, liftAcceleration=34;
+        public PlayerInventory Inventory {get;}=new();
         public bool LimitPracticeFlight { get; set; }=true;
         internal bool Dueling;
         internal bool Linked,MoveCaptured;
@@ -70,7 +71,10 @@ namespace Boxsand
         [SerializeField, Min(.05f)] float dashTime = .145f;
         [SerializeField, Min(0)] float dashDistance = 3.35f;
         [SerializeField, Min(.2f)] float dashCooldown = .8f;
-        const float RollTime=MotionCatalog.HumanRoll,SlideTime=.6f,RollCost=15,SlideCost=8;
+        // Play the authored roll faster in combat, without changing the shared preview clip.
+        const float RollTime=.6f,SlideTime=.6f;
+        float rollBuffer,slidePitch;
+        internal float SlidePitch=>slidePitch;
         MotionId action;
         float actionAge,slideSpeed,takeoffLeft;
         internal float FlightAge {get;private set;}
@@ -82,8 +86,8 @@ namespace Boxsand
         // At full extension this also respects a ceiling blocking the player from standing.
         internal float StanceWeight=>Swimming||Climbing?0:!GroundAction?1:
             Rolling?MotionPath.Ease(.72f,1,ActionPhase):MotionPath.SlideRecovery(ActionPhase);
-        internal bool Evading=>DashActive||Rolling&&ActionPhase>=.125f&&ActionPhase<.55f;
-        internal bool CanEvade=>Grounded?Vitals.Stamina>=RollCost:Vitals.CanDash;
+        internal bool Evading=>DashActive||Rolling&&ActionPhase>=.08f&&ActionPhase<.56f;
+        internal bool CanEvade=>Grounded?Vitals.Stamina>=Vitals.Stats.rollCost:Vitals.CanDash;
         MotionClip castPose;
         Magic.LuaCast poseOwner;
         bool suggested;
@@ -141,11 +145,11 @@ namespace Boxsand
         void ClearAction()
         {
             action=default;
-            actionAge=takeoffLeft=FlightAge=0;
+            slidePitch=actionAge=takeoffLeft=FlightAge=0;
         }
 
         public bool DashActive => dashLeft > 0;
-        public float DashReady => Mathf.Clamp01(1 - (nextDash - Time.time) / dashCooldown);
+        public float DashReady => Mathf.Clamp01(1 - (nextDash - Time.time) / (GroundAction?RollTime:dashCooldown));
         public float Speed { get; private set; }
         public override bool Grounded => controller.isGrounded;
         public bool Sprinting { get; private set; }
@@ -347,7 +351,7 @@ namespace Boxsand
             hitAt=heatAt=-1;Wound(0);
             lastGrounded=lastJumpPressed=float.NegativeInfinity;
             vertical=dashLeft=faceUntil=nextDash=Landing=Speed=0;
-            hold=glide=0; releaseThrust=Flying=airDash=Sprinting=OnIce=Shocked=false;
+            rollBuffer=hold=glide=0; releaseThrust=Flying=airDash=Sprinting=OnIce=Shocked=false;
         }
 
         internal void ResetPractice()
@@ -361,6 +365,7 @@ namespace Boxsand
             hitAt=heatAt=-1;Wound(0);
             shove=Vector3.zero;
             dashLeft=nextDash=0;
+            rollBuffer=0;
             airDash=releaseThrust=false;
         }
 
@@ -387,11 +392,12 @@ namespace Boxsand
             if(wardOwner!=null&&(wardLeft-=dt)<=0){wardOwner=null;wardPower=0;}
             if(recoveryOwner!=null&&(recoveryLeft-=dt)<=0){recoveryOwner=null;Vitals.RemoveModifier("spell.recovery");}
             if(!Exploring && transform.position.y < -8){Relocate(new Vector3(0,.1f,-5.47f));return;}
-            if(Linked){Vitals.Run(false,dt);return;}
+            if(Linked){Vitals.Run(false,dt,false);return;}
             var command=MoveCaptured?default:ReadInput();
             bool wet=Immersion>.035f;
             UpdateReaction(dt);
-            Water(dt);
+            Water(dt,command.crouch,command.held);
+            if(OnWaterbed){command.crouch=command.slide=command.sprint=command.dash=false;}
             if(reaction!=default)command=default;
             if(TryLedge(command.direction))command=default;
             if(Mantle(dt,command.crouch||Shocked||Vitals.Defeated||Piloting))return;
@@ -403,28 +409,51 @@ namespace Boxsand
             else if(grounded||FallAge>0)FallAge+=dt;
             if(Vitals.Defeated||Piloting||Shocked||GroundAction&&(ActionPhase>=1||!grounded))ClearAction();
             takeoffLeft=Mathf.Max(0,takeoffLeft-dt);
+            // Use the support below the capsule, never the normal of a wall touching its side.
+            var normal=grounded&&(moving||GroundAction)&&!Swimming?FloorNormal():Vector3.up;
+            float downhill=Vector3.Dot(normal,direction.normalized);
+            bool slopeStart=command.crouch&&moving&&downhill>.31f&&normal.y>.36f;
+            if(command.dash&&grounded&&!Swimming&&!Shocked&&(Rolling||!Busy))rollBuffer=.12f;
+            if(!grounded||Swimming||Shocked||Vitals.Defeated||OnWaterbed)rollBuffer=0;
             if(grounded&&!Busy&&!Shocked&&!DashActive&&Time.time>=nextDash){
-                if(command.dash&&Vitals.Spend(RollCost))action=MotionId.Roll;
-                else if(command.slide&&command.sprint&&moving&&Sprinting&&Speed>walkSpeed&&Vitals.Spend(SlideCost))
+                if(rollBuffer>0&&Vitals.Spend(Vitals.Stats.rollCost)){action=MotionId.Roll;rollBuffer=0;}
+                else if((slopeStart||command.slide&&command.sprint&&moving&&Sprinting&&Speed>walkSpeed)&&Vitals.Spend(Vitals.Stats.slideCost))
                     action=MotionId.Slide;
                 if(GroundAction){
                     Sound(Rolling?Magic.SpellAudio.Cue.Roll:Magic.SpellAudio.Cue.Slide,.67f);
                     actionAge=0;
-                    actionDirection=Rolling?(moving?direction.normalized:command.forward):velocity.normalized;
+                    actionDirection=Rolling||slopeStart?(moving?direction.normalized:command.forward):velocity.normalized;
                     if(actionDirection.sqrMagnitude<.01f)actionDirection=transform.forward;
                     slideSpeed=Mathf.Min(Speed,runSpeed*Factor("speed"));
-                    nextDash=Time.time+(Rolling?Mathf.Max(RollTime,dashCooldown):SlideTime);
+                    nextDash=Time.time+(Rolling?RollTime:SlideTime);
                     lastJumpPressed=float.NegativeInfinity;
                     faceUntil=0;
                 }
             }
+            rollBuffer=Mathf.Max(0,rollBuffer-dt);
             bool crouchHeld=command.crouch;
+            bool sliding=action==MotionId.Slide;
+            float drop=sliding?Vector3.Dot(normal,actionDirection):0;
+            bool gliding=sliding&&drop>.20f&&normal.y>.36f&&ActionPhase<.65f;
+            if(sliding){
+                float pitch=Mathf.Atan2(drop,normal.y)*Mathf.Rad2Deg;
+                slidePitch=Mathf.MoveTowards(slidePitch,Mathf.Clamp(pitch,-20,55),dt*230);
+                if(gliding){
+                    slideSpeed=Mathf.MoveTowards(Mathf.Max(slideSpeed,walkSpeed),runSpeed+drop*8,dt*18*drop);
+                    var fall=Vector3.ProjectOnPlane(normal,Vector3.up).normalized;
+                    actionDirection=Vector3.RotateTowards(actionDirection,fall,dt*1.6f,0);
+                }
+            }
             float startPhase=ActionPhase;
             if(GroundAction){
                 actionAge+=dt;
-                command=default;
-                direction=actionDirection;
-                moving=false;
+                if(gliding&&crouchHeld)actionAge=Mathf.Min(actionAge,.52f*SlideTime);
+                // Allow steering to resume as the trailing foot lands.
+                if(!Rolling||ActionPhase<.82f){
+                    command=default;
+                    direction=actionDirection;
+                    moving=false;
+                }else command.dash=command.jump=command.held=command.sprint=false;
             }
             UpdateStance(dt,(GroundAction&&ActionPhase<.81f)||(crouchHeld&&!Swimming));
             if (grounded&&!Swimming&&reaction!=MotionId.Launch)
@@ -449,11 +478,11 @@ namespace Boxsand
             if(!thrust)releaseThrust=false;
             hold=thrust ? hold+dt : 0;
             bool liftRequested=!Busy&&!releaseThrust&&!dive&&thrust&&(hold>.14f||!grounded&&vertical<=0);
-            Flying=Vitals.Lift(liftRequested,grounded,LimitedFlight,dt);
-            if(liftRequested&&LimitedFlight&&Vitals.Stats.flightDrain>0&&(!Flying||Vitals.Flight<=0))releaseThrust=true;
+            Flying=Vitals.Lift(liftRequested,LimitedFlight,dt);
+            if(liftRequested&&LimitedFlight&&Vitals.Stats.flightCostPerSecond>0&&(!Flying||Vitals.Stamina<=0))releaseThrust=true;
             FlightAge=Flying?FlightAge+dt:0;
             bool boost=Vitals.Run(!Busy&&command.sprint&&(moving||Flying)
-                && !aiming && Crouch==0 && !Shocked && !DashActive,dt);
+                && !aiming && Crouch==0 && !Shocked && !DashActive,dt,!Diving&&(grounded&&!Flying||Swimming));
             Sprinting=boost&&moving;
             var desired = command.Desired(Mathf.Lerp(Sprinting ? runSpeed : walkSpeed,crouchSpeed,Crouch))*Factor("speed");
             if(Swimming)desired=command.Desired(3.35f)*Factor("speed");
@@ -465,8 +494,8 @@ namespace Boxsand
             response*=Factor(grounded?"grip":"air");
             velocity = Vector3.MoveTowards(velocity, desired, response * dt);
 
-            if(GroundAction)velocity=Vector3.zero;
-            var look = GroundAction?actionDirection:EyeHeading??(aiming ? facing : DashActive ? dashDirection : direction);
+            if(GroundAction&&(!Rolling||ActionPhase<.82f))velocity=Vector3.zero;
+            var look = GroundAction&&(!Rolling||ActionPhase<.82f)?actionDirection:EyeHeading??(aiming ? facing : DashActive ? dashDirection : direction);
             if (look.sqrMagnitude > .001f)
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(look), turnSpeed * Factor("turn") * dt);
 
@@ -513,7 +542,9 @@ namespace Boxsand
             if(GroundAction){
                 float end=ActionPhase;
                 // Integrate distance across the frame. The controller still resolves walls and slopes.
-                float distance=Rolling?(MotionPath.RollDepth(end)-MotionPath.RollDepth(startPhase))*Factor("dash"):
+                float RollTravel(float phase)=>Mathf.Lerp(MotionPath.RollDepth(phase),2.86f*phase,.34f);
+                float distance=Rolling?(RollTravel(end)-RollTravel(startPhase))*Factor("dash"):
+                    gliding?slideSpeed*dt:
                     slideSpeed*SlideTime*(end-startPhase)*(1-.45f*(startPhase+end));
                 delta+=actionDirection*distance;
             }
@@ -524,7 +555,10 @@ namespace Boxsand
             if(!Exploring && horizontal.sqrMagnitude>13.65f*13.65f)
                 delta+=horizontal.normalized*13.65f-horizontal;
             var prior=transform.position;
-            var hits = controller.Move(delta*Factor("pace"));
+            delta*=Factor("pace");
+            if(grounded&&vertical<=0&&!Swimming&&!Flying&&!DashActive&&reaction==default)
+                FollowSlope(ref delta,normal);
+            var hits = controller.Move(delta);
             Moved();
             if ((hits & CollisionFlags.Above) != 0) vertical = Mathf.Min(vertical, 0);
             Speed = Vector3.ProjectOnPlane(controller.velocity, Vector3.up).magnitude;

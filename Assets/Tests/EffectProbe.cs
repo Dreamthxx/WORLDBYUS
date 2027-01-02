@@ -481,9 +481,9 @@ end",Aspect.Neutral);
         var report=AbilityTrial.Run(key);
         report.Approve(key);
         Check(report.result.liftHeight>1,"vertical kick in simulation");
-        float prior=actor.Vitals.Stamina;
+        float prior=actor.Vitals.Mana;
         for(int i=0;i<10;i++)Check(!world.CastScript(key,actor.transform.position,dir,center,1),"no target rejected");
-        Check(world.Remaining(key)==0&&prior==actor.Vitals.Stamina&&!actor.CastFrame(out _),"no cooldown, stamina or gesture");
+        Check(world.Remaining(key)==0&&prior==actor.Vitals.Mana&&!actor.CastFrame(out _),"no cooldown, mana or gesture");
         var slots=Member<SpellFlash[]>(world.Effects,"flashes");
         Check(!System.Array.Exists(slots,f=>f&&f.Owner!=null),"rejected opening leaves no volume");
         var fireball=AbilityExamples.Make("화염구","자유 발사","active",
@@ -498,7 +498,7 @@ end",Aspect.Fire);
         AbilityTrial.Run(fireball).Approve(fireball);
         int shots=world.Launched;
         Check(world.CastScript(fireball,actor.transform.position+Vector3.up,dir,center,1)&&world.Launched>shots&&
-            world.Remaining(fireball)>0&&actor.Vitals.Stamina<prior,"untargeted fireball pays at release");
+            world.Remaining(fireball)>0&&actor.Vitals.Mana<prior,"untargeted fireball pays at release");
         var body=Member<System.Collections.Generic.List<SpellBody>>(world,"active").Find(b=>b.node.look.heart==Heart.Comet);
         var halo=System.Array.Find(slots,f=>f&&f.Owner!=null);
         Check(body&&body.node.look.bloom==Bloom.Fracture&&halo,"shot snapshots style and attaches volume");
@@ -518,13 +518,13 @@ end
 function on_signal() finish() end",Aspect.Neutral);
         AbilityTrial.Run(possession).Approve(possession);
         actor.Vitals.Refill();
-        float available=actor.Vitals.Stamina;
+        float available=actor.Vitals.Mana;
         Check(!world.CastScript(possession,actor.transform.position,dir,center,1)&&world.Remaining(possession)==0&&
-            !actor.Piloting&&actor.Vitals.Stamina==available,"no enemy, no possession cost");
+            !actor.Piloting&&actor.Vitals.Mana==available,"no enemy, no possession cost");
         var steering=AbilityExamples.Make("시야 이동","조종","active",AbilityGenerator.ControlExample,Aspect.Neutral);
         AbilityTrial.Run(steering).Approve(steering);
         Check(!world.CastScript(steering,actor.transform.position,dir,center,1)&&world.Remaining(steering)==0&&
-            actor.Vitals.Stamina==available,"no target for captured movement");
+            actor.Vitals.Mana==available,"no target for captured movement");
         var pet=AbilityExamples.Make("동행","조준한 적","active",
             @"function on_cast()
  local x,y,z=player()
@@ -558,7 +558,7 @@ function on_tick(dt,t) if t>2 then finish() end end",Aspect.Frost);
         Check(Physics.Raycast(caster.Muzzle,(caster.AbilityAim-caster.Muzzle).normalized,out var surface,30,world.SpellMask)&&
             !surface.collider.GetComponentInParent<TrainingTarget>(),"aim on ground with no actor");
         Check(!world.CastScript(pet,caster.Muzzle,dir,caster.AbilityAim,1)&&world.Remaining(pet)==0&&
-            actor.Vitals.Stamina==available,"pet rejects surface without cooldown "+pet.title);
+            actor.Vitals.Mana==available,"pet rejects surface without cooldown "+pet.title);
         var gate=FindFirstObjectByType<Boxsand.Environment.RangeGate>();
         gate.ToggleDuel();
         yield return null;
@@ -566,9 +566,9 @@ function on_tick(dt,t) if t>2 then finish() end end",Aspect.Frost);
         actor.Relocate(enemy.transform.position+Vector3.back*4);
         yield return null;
         Check(!world.CastScript(possession,actor.transform.position,dir,center,1)&&world.Remaining(possession)==0&&
-            actor.Vitals.Stamina==available,"enemy outside possession range, no cost");
+            actor.Vitals.Mana==available,"enemy outside possession range, no cost");
         var start=enemy.transform.position;
-        Check(world.CastScript(key,actor.transform.position,dir,start,1)&&world.Remaining(key)>0&&actor.Vitals.Stamina<prior,"immediate successful retry charges once");
+        Check(world.CastScript(key,actor.transform.position,dir,start,1)&&world.Remaining(key)>0&&actor.Vitals.Mana<prior,"immediate successful retry charges once");
         float apex=0;bool landed=false;
         for(int i=0;i<49;i++){
             yield return null;
@@ -579,7 +579,7 @@ function on_tick(dt,t) if t>2 then finish() end end",Aspect.Frost);
         actor.Relocate(enemy.transform.position+Vector3.back*2);
         actor.Vitals.Refill();
         Check(world.CastScript(possession,actor.transform.position,dir,center,1)&&actor.Piloting&&
-            world.Remaining(possession)>0&&actor.Vitals.Stamina<available,"valid possession commits");
+            world.Remaining(possession)>0&&actor.Vitals.Mana<available,"valid possession commits");
         for(int i=0;i<19;i++)yield return null;
         Check(!actor.Piloting,"control returns");
         var launch=AbilityExamples.Make("충격","근접 발사","active",
@@ -600,7 +600,7 @@ function on_tick(dt,t) if t>2 then finish() end end",Aspect.Frost);
         Check(apex>2&&landed,"lift rises and lands "+apex);
         actor.Vitals.Refill();
         AimAt(enemy.GetComponent<TrainingTarget>().Point);
-        Check(world.CastScript(pet,caster.Muzzle,dir,caster.AbilityAim,1)&&world.Remaining(pet)>0&&actor.Vitals.Stamina<available,"pet accepts actor "+pet.title);
+        Check(world.CastScript(pet,caster.Muzzle,dir,caster.AbilityAim,1)&&world.Remaining(pet)>0&&actor.Vitals.Mana<available,"pet accepts actor "+pet.title);
         world.Clear();
         gate.ToggleDuel();
         actor.Relocate(Vector3.back*6+Vector3.up*.05f);
@@ -637,12 +637,12 @@ function on_tick(dt,t) if t>2 then finish() end end",Aspect.Frost);
         actor.Relocate(Vector3.back*6+Vector3.up*.05f);
         actor.Vitals.Refill();
         for(int i=0;i<6;i++)yield return null;
-        available=actor.Vitals.Stamina;
+        available=actor.Vitals.Mana;
         AimAt(actor.transform.position+Vector3.forward*2);
         var timber=AbilityExamples.TimberBolt();
         AbilityTrial.Run(timber).Approve(timber);
         Check(!world.CastScript(timber,caster.Muzzle,dir,caster.AbilityAim,1)&&world.Remaining(timber)==0&&
-            actor.Vitals.Stamina==available,"timber rejects stone without cost");
+            actor.Vitals.Mana==available,"timber rejects stone without cost");
         AimAt(new Vector3(4,1.7f,-.5f));
         int removed=gate.Ground.Removed;
         Check(world.CastScript(timber,caster.Muzzle,dir,caster.AbilityAim,1)&&world.Remaining(timber)>0,

@@ -338,7 +338,11 @@ namespace Boxsand
             {
                 for (int i = 0; i < slots; i++)
                     if (k[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) slot = i;
-                if (k.eKey.wasPressedThisFrame&&!paused&&!caster.Motor.Piloting) workshop.Interact();
+                if(!paused&&!caster.Motor.Piloting&&!caster.Motor.Vitals.Defeated){
+                    for(int i=0;i<PlayerInventory.Capacity;i++)
+                        if(k[(Key)((int)Key.Digit6+i)].wasPressedThisFrame)caster.Motor.Inventory.Select(i);
+                    if(k.eKey.wasPressedThisFrame)workshop.Interact();
+                }
                 if (k.rKey.wasPressedThisFrame) { caster.Cancel(); world.Clear(); }
                 if (k.fKey.wasPressedThisFrame&&!caster.Motor.Vitals.Defeated){
                     if(caster.Motor.Piloting)world.ReleaseControl();else world.Signal(Rune.Signal);

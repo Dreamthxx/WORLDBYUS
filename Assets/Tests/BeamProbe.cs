@@ -165,10 +165,10 @@ end",Aspect.Frost);
         Equip(AbilityExamples.SustainedBeam());
         for(int i=0;i<6;i++)yield return null;
         // A batch player has no focused window. Queue the press where LabControls normally would.
-        float stamina=walker.Vitals.Stamina;
+        float mana=walker.Vitals.Mana;
         caster.Queue(book.Current,true);
         yield return null;
-        Check(!spells.Channeling&&walker.Vitals.Stamina==stamina,"released buffered press costs nothing");
+        Check(!spells.Channeling&&walker.Vitals.Mana==mana,"released buffered press costs nothing");
         Fire(true);caster.Queue(book.Current,true);
         for(int i=0;i<29;i++)yield return null;
         bool Pose(MotionId id)=>walker.CastFrame(out var f)&&f.clip.action==id;

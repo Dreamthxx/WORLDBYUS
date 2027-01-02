@@ -36,7 +36,7 @@ namespace Boxsand
             EndPositionInput();
             Vector3 at=caster.Motor.transform.position;
             if(surface){
-                if(!gate.Exploring){travelHint.text="자유 세계에서 사용할 수 있습니다";return;}
+                if(!gate.Exploring){travelHint.text="심층 원정에서 사용할 수 있습니다";return;}
                 var grid=gate.TerrainCells;
                 bool found=false;
                 for(int i=0;i<17;i++){

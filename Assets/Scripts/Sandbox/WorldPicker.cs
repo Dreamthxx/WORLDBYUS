@@ -13,12 +13,21 @@ namespace Boxsand
         ScrollView worldList;
         TextField worldName,seedField;
         Label worldCount,worldError,deleteTitle,deleteInfo,loadTitle,loadMessage,seedHint;
-        Button createWorld;
+        Button createWorld,descentMode,practiceMode;
+        VisualElement worldFields;
+        Label modeHint;
+        bool practiceSelected;
         WorldLibrary library;
         WorldSlot removing,loading;
         int loadFrame;
         internal bool HasGate=>gate;
-        internal void Interact(){if(gate)gate.Interact();}
+        internal void Interact()
+        {
+            if(gate&&gate.CanInteract){gate.Interact();return;}
+            var motor=caster.Motor;
+            var bag=motor.Inventory;
+            if(bag[bag.Selected]&&!bag.Use(motor))world.Inform("지금은 사용할 수 없습니다");
+        }
         void InitWorlds()
         {
             library=new WorldLibrary(GameStorage.Root);
@@ -29,7 +38,7 @@ namespace Boxsand
             if(vistaImage)vista.style.backgroundImage=vistaImage;
             var head=Box(vista,"horizontal");head.AddToClassList("worldHeader");
             head.Add(new SpellGlyph("mirror",RuneEtching.Mint,27));
-            Text(head,"자유 세계","title");
+            Text(head,"월드 선택","title");
             Box(head,"spacer");
             Btn(head,"뒤로   Esc",CancelWorlds);
             var body=Box(worldBook,"worldColumns");
@@ -42,21 +51,36 @@ namespace Boxsand
             worldError=Text(left,"","worldError");
             var right=Box(body,"worldForm");
             Text(right,"새 월드","heading");
-            Text(right,"월드 이름","section");
+            var options=Box(right,"modeChoices");
+            Button Mode(string key,string glyph,string caption,Action select){
+                var button=Btn(options,"",select);
+                button.name=key;
+                button.Add(new SpellGlyph(glyph,RuneEtching.Mint,23));
+                Text(button,caption,"modeLabel").pickingMode=PickingMode.Ignore;
+                return button;
+            }
+            descentMode=Mode("deepRun","descent","심층 원정",()=>SelectMode(false));
+            practiceMode=Mode("practiceRange","target","연습장",()=>SelectMode(true));
+            var free=Mode("freeWorld","valley","자유 세계",null);
+            Text(free,"준비 중","modeStatus").pickingMode=PickingMode.Ignore;
+            free.SetEnabled(false);
+            worldFields=Box(right,"worldFields");
+            Text(worldFields,"월드 이름","section");
             worldName=new TextField{maxLength=24};
             worldName.textEdition.placeholder="비워 두면 자동으로 이름 지정";
-            right.Add(worldName);
-            Text(right,"시드","section");
-            var row=Box(right,"horizontal");
+            worldFields.Add(worldName);
+            Text(worldFields,"시드","section");
+            var row=Box(worldFields,"horizontal");
             seedField=new TextField();
             seedField.textEdition.placeholder="자동 생성";
             seedField.RegisterValueChangedCallback(_=>CheckSeed());
             row.Add(seedField);
             Btn(row,"다시 뽑기",RollSeed);
-            seedHint=Text(right,"","seedHint");
+            seedHint=Text(worldFields,"","seedHint");
             Box(right,"spacer");
-            Text(right,"같은 시드는 같은 지형을 만듭니다. 탐사 기록은 월드별로 저장됩니다.","muted");
+            modeHint=Text(right,"","muted");
             createWorld=Btn(right,"만들고 입장",CreateWorld);
+            createWorld.name="createWorld";
             createWorld.AddToClassList("primary");
 
             worldConfirm=Box(worldPanel,"worldDialog");
@@ -74,13 +98,23 @@ namespace Boxsand
             Display(worldPanel,false);
         }
         static bool StorageIssue(Exception e)=>e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException;
+        void SelectMode(bool practice)
+        {
+            practiceSelected=practice;
+            practiceMode.EnableInClassList("chosen",practice);
+            descentMode.EnableInClassList("chosen",!practice);
+            Display(worldFields,!practice);
+            modeHint.text=practice?"두 연습장에서 마법과 이동을 시험합니다. 연습 상태는 저장되지 않습니다.":"같은 시드는 같은 지형을 만듭니다. 탐사 기록은 월드별로 저장됩니다.";
+            createWorld.text=practice?"연습장 입장":"만들고 입장";
+            CheckSeed();
+        }
         void RollSeed()=>seedField.value=WorldLibrary.Roll().ToString(CultureInfo.InvariantCulture);
         bool ReadSeed(out int seed)=>int.TryParse(seedField.value,NumberStyles.Integer,CultureInfo.InvariantCulture,out seed);
         void CheckSeed()
         {
             bool empty=string.IsNullOrWhiteSpace(seedField.value);
             bool valid=ReadSeed(out int seed);
-            createWorld.SetEnabled(valid||empty);
+            createWorld.SetEnabled(practiceSelected||valid||empty);
             seedHint.text=empty?"입장할 때 시드를 뽑습니다.":valid?
                 "시작 지역    "+new Geology(seed).StartingArea():"−2147483648 ~ 2147483647 사이의 정수를 입력하세요.";
             seedHint.EnableInClassList("invalid",!empty&&!valid);
@@ -94,6 +128,7 @@ namespace Boxsand
             removing=loading=null;
             worldName.value="";
             RollSeed();
+            SelectMode(false);
             RefreshWorlds();
         }
         void SetWorldError(string message)
@@ -116,10 +151,10 @@ namespace Boxsand
                 }
                 foreach(var slot in slots){
                     var item=Box(worldList,"worldEntry");
-                    item.Add(new SpellGlyph("dash",new Color32(163,199,183,255),25));
+                    item.Add(new SpellGlyph("descent",new Color32(163,199,183,255),25));
                     var info=Box(item,"worldInfo");
                     Text(info,slot.name,"worldLabel").tooltip=slot.name;
-                    Text(info,$"시드  {slot.seed}     ·     {slot.saved:yyyy.MM.dd  HH:mm}","minor");
+                    Text(info,$"심층 원정    ·    시드 {slot.seed}     ·     {slot.saved:yyyy.MM.dd  HH:mm}","minor");
                     Btn(item,"입장",()=>LoadWorld(slot),true);
                     var remove=Btn(item,"삭제",()=>ConfirmWorld(slot));remove.AddToClassList("danger");
                 }
@@ -153,6 +188,11 @@ namespace Boxsand
         void CreateWorld()
         {
             if(loading!=null)return;
+            if(practiceSelected){
+                guideUntil=Time.unscaledTime+7;
+                controls.Navigate(LabControls.Menu.Play);
+                return;
+            }
             if(string.IsNullOrWhiteSpace(seedField.value))RollSeed();
             if(!ReadSeed(out int seed))return;
             try{LoadWorld(library.Create(worldName.value,seed));}
@@ -164,7 +204,7 @@ namespace Boxsand
             loading=slot;loadFrame=Time.frameCount;
             Display(worldBook,false);Display(worldLoading,true);
             loadTitle.text=slot.name;
-            loadMessage.text=$"시드 {slot.seed}    ·    월드 준비 중…";
+            loadMessage.text=$"심층 원정    ·    시드 {slot.seed}    ·    월드 준비 중…";
         }
         void PumpWorld()
         {

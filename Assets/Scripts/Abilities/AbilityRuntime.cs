@@ -96,8 +96,8 @@ namespace Boxsand.Magic
                 bool full=true;foreach(var p in placements)if(!p.gameObject.activeSelf)full=false;
                 if(full){if(!auto)Inform($"설치물 한도 {PlacementLimit}개");return false;}
             }
-            if(wizard.Vitals.Defeated||wizard.Vitals.Stamina<cost.stamina){
-                if(!auto)Inform("기력 부족");
+            if(wizard.Vitals.Defeated||wizard.Vitals.Mana<cost.mana){
+                if(!auto)Inform("마나 부족");
                 if(toggle==recipe.key)toggle=null;
                 return false;
             }
@@ -242,7 +242,7 @@ namespace Boxsand.Magic
             if(committed)return;
             var recipe=cast.recipe;
             var cost=recipe.permit;
-            if(!wizard.Vitals.Spend(cost.stamina))throw new InvalidOperationException("기력 부족");
+            if(!wizard.Vitals.SpendMana(cost.mana))throw new InvalidOperationException("마나 부족");
             if(manualStart)message=null;
             committed=true;
             ready[recipe.key]=Time.time+cost.cooldown;

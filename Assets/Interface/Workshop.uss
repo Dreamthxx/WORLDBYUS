@@ -127,14 +127,14 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 }
 .resourceLine { flex-direction:row; align-items:center; height:17px; flex-grow:1; flex-basis:0; }
 #healthLine { flex-basis:19px; }
-#flightLine { margin-left:10px; }
+#manaLine { margin-left:10px; }
 .vitalMark { width:15px; height:15px; margin-right:5px; }
 .resourceTrack { flex-grow:1; height:7px; background-color:rgba(12,20,21,.78); border-radius:3px; overflow:hidden; }
 #healthLine .resourceTrack { height:10px; }
 .resourceFill { height:100%; width:100%; background-image:url("Glaze.png"); }
 #healthFill { background-color:#d66755; }
 #staminaFill { background-color:#7f9d60; }
-#flightFill { background-color:#559ab1; }
+#manaFill { background-color:#559ab1; }
 #healthLine.hurt #healthFill { background-color:#fa9674; }
 .damageLoss { position:absolute; left:0; top:0; height:100%; background-color:#f3cb71; }
 .enemyPlate { position:absolute; top:0; left:0; display:none; border-radius:2px; background-color:rgba(30,27,25,.58); overflow:hidden; }
@@ -143,7 +143,12 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 #dashIcon { margin-right:8px; }
 .rail { width:60px; height:3px; margin-top:5px; background-color:#3d4541; }
 #dashBar { height:3px; background-color:#a5e3d1; }
-#manual { bottom:28px; right:24px; padding-left:0; }
+#manual { bottom:117px; right:24px; padding-left:0; }
+#inventory { position:absolute; right:24px; bottom:24px; align-items:flex-end; max-width:24%; }
+#itemName { font-size:13px; color:#eef5f1; background-color:rgba(14,29,39,.73); border-radius:7px; padding:3px 9px; margin-bottom:9px; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#items .slot { width:46px; height:46px; margin:0 0 0 8px; }
+#items .number { top:2px; left:4px; }
+.itemIcon { width:29px; height:29px; margin-top:4px; }
 #slots { justify-content:center; height:62px; margin-bottom:21px; }
 #slotArea { bottom:97px; left:27%; right:27%; }
 #slotCard { max-width:100%; flex-shrink:0; padding:7px 16px 9px; background-color:rgba(248,252,250,.44); }
@@ -186,19 +191,19 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 #guide.withReadouts { top:71px; }
 .worldShade { position:absolute; top:0; left:0; bottom:0; right:0; align-items:center; justify-content:center; background-color:rgba(15,23,32,.18); }
 .worldBook,.worldDialog { border-radius:13px; overflow:hidden; }
-.worldBook { width:80%; max-width:1140px; height:79%; max-height:735px; }
+.worldBook { width:80%; max-width:1140px; height:85%; max-height:735px; }
 .worldDialog { width:482px; max-width:90%; padding:32px; }
 .worldDialog .horizontal { margin-top:25px; }
 .worldDialog .heading { white-space:normal; color:#eef5f1; font-size:20px; }
-.worldVista { height:22%; border-radius:13px 13px 0 0; justify-content:flex-end; background-size:cover; background-position:center; }
+.worldVista { height:19%; border-radius:13px 13px 0 0; justify-content:flex-end; background-size:cover; background-position:center; }
 .worldHeader { height:60px; background-color:rgba(19,30,39,.80); padding:0 23px; }
 .worldColumns { flex-direction:row; flex-grow:1; flex-basis:0; min-height:0; }
-.worldLibrary,.worldForm { padding:23px 25px; }
+.worldLibrary,.worldForm { padding:18px 21px; }
 .worldLibrary { flex-grow:1; flex-basis:0; min-width:0; }
 .worldList { margin-top:21px; flex-grow:1; flex-basis:0; }
 .worldEmpty { margin-top:76px; align-items:center; }
 .worldForm { width:38%; border-bottom-right-radius:13px; background-color:rgba(86,117,126,.13); }
-.worldForm .section { margin:15px 0 6px; font-size:14px; }
+.worldForm .section { margin:10px 0 4px; font-size:14px; }
 .worldForm TextField { flex-grow:0; height:37px; margin:1px 0; }
 .worldForm .horizontal TextField { flex-grow:1; flex-basis:0; min-width:0; margin-right:6px; }
 .worldForm .horizontal Button { margin:0; min-height:37px; }
@@ -290,19 +295,23 @@ Toggle Label { color:#d4dedf; font-size:14px; }
 .resumeArrow { position:absolute; right:18px; top:19px; }
 .resumeLabel { -unity-text-align:middle-center; color:#16332f; font-size:16px; -unity-font-style:bold; letter-spacing:.5px; }
 .continueHint { -unity-text-align:middle-center; -unity-font-style:normal; color:#365450; font-size:13px; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#startGame { height:52px; margin:0; padding:0; font-size:17px; letter-spacing:1px; border-radius:10px; }
+#startGame.secondary { background-color:rgba(12,29,36,.78); color:#f4f7f3; }
+#startGame.secondary:hover,#startGame.secondary:focus { background-color:rgba(54,102,99,.88); }
 .modeChoices {
+    margin-top:12px;
     flex-direction:row; align-items:center; padding:4px; border-radius:12px;
     background-color:rgba(12,29,36,.77);
 }
 .modeChoices Button {
     flex-grow:1; flex-basis:0; align-items:center; justify-content:center;
-    margin:0; height:94px; padding:0 0 9px; border-radius:8px;
+    margin:0; height:76px; padding:0 0 12px; border-radius:8px;
     background-image:none; background-color:transparent;
 }
 .modeChoices Button:hover,.modeChoices Button:focus { background-color:rgba(177,228,210,.24); }
 .modeChoices Button:disabled { opacity:.65; }
-.modeRule { width:1px; height:46px; background-color:rgba(223,246,240,.21); }
-.modeLabel { font-size:14px; margin-top:5px; letter-spacing:.3px; color:#f1f6f4; }
+.modeChoices Button.chosen { background-color:rgba(79,146,133,.55); }
+.modeLabel { font-size:13px; margin-top:5px; letter-spacing:.3px; color:#f1f6f4; }
 .modeStatus { position:absolute; bottom:3px; align-self:center; font-size:12px; color:#e8f5f0; }
 .titleUtilities { margin-top:21px; flex-direction:row; align-items:center; justify-content:center; }
 .titleUtilities Button {

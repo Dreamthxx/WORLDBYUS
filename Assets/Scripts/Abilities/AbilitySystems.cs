@@ -93,7 +93,7 @@ namespace Boxsand.Magic
             Bind("stat",a=>{
                 int h=Handle(a,0);
                 string key=a[1].String;
-                if(key is not ("hp" or "grounded" or "dash" or "stamina" or "flight" or "ice" or "shock" or "alive" or "sees" or "heat" or "charge" or "mass" or "clock" or "rate" or "blocked"))
+                if(key is not ("hp" or "grounded" or "dash" or "mana" or "stamina" or "flight" or "ice" or "shock" or "alive" or "sees" or "heat" or "charge" or "mass" or "clock" or "rate" or "blocked"))
                     throw Fault("알 수 없는 측정값");
                 return N(world.Measure(this,h,key));
             });

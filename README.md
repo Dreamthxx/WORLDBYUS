@@ -1,6 +1,6 @@
 # WORLDBYUS
 
-[시작 화면](Preview/TitleScreen.png)에서 **자유 세계** 또는 **연습장**을 선택합니다. **Esc**로 게임 메뉴를, **Tab**으로 능력 공방을 엽니다.
+[시작 화면](Preview/TitleScreen.png)에서 **시작**을 누른 뒤 [월드 선택](Preview/GlassWorlds.png)에서 **심층 원정**을 만들거나 **연습장**에 들어갑니다. **이어하기**에는 마지막 저장의 모드와 월드 이름이 표시됩니다. **Esc**로 게임 메뉴를, **Tab**으로 능력 공방을 엽니다.
 
 [조작키](docs/게임-가이드.md#조작) · [월드 만들기와 이어하기](docs/게임-가이드.md#월드-만들기와-이어하기) · [새 능력 만들기](docs/능력-공방.md#능력-생성과-장착) · [이펙트 도감](Preview/EffectLibrary.html)
 

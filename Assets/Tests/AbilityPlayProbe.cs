@@ -61,7 +61,7 @@ public sealed class AbilityPlayProbe : MonoBehaviour
         Destroy(book.gameObject);
         var reloaded=Book();
         Require(reloaded.Equipped(0).title=="original"&&reloaded.Equipped(3).lua==skill.lua&&
-            reloaded.Equipped(3).prompt=="저장 실험"&&reloaded.Equipped(3).report.stamina>0,"both formats restored");
+            reloaded.Equipped(3).prompt=="저장 실험"&&reloaded.Equipped(3).report.mana>0,"both formats restored");
         var original=reloaded.Current;
         reloaded.Preview(skill);
         Require(reloaded.Current==skill,"preview overlays equipped slot");
@@ -86,12 +86,12 @@ public sealed class AbilityPlayProbe : MonoBehaviour
         obstruction.transform.position=at+Vector3.up*1.55f;
         obstruction.AddComponent<BoxCollider>().size=new Vector3(.9f,1.2f,.9f);
         Physics.SyncTransforms();
-        float before=motor.Vitals.Stamina;
+        float before=motor.Vitals.Mana;
         bool Cast()=>world.CastScript(spell,at,Vector3.forward,at,1);
-        Require(!Cast()&&world.Remaining(spell)==0&&motor.Vitals.Stamina==before,"blocked pillar costs nothing");
+        Require(!Cast()&&world.Remaining(spell)==0&&motor.Vitals.Mana==before,"blocked pillar costs nothing");
         obstruction.SetActive(false);
         Physics.SyncTransforms();
-        Require(Cast()&&world.Remaining(spell)>0&&motor.Vitals.Stamina<before,"immediate retry on slope");
+        Require(Cast()&&world.Remaining(spell)>0&&motor.Vitals.Mana<before,"immediate retry on slope");
         var pillar=world.Placements[0];
         Require(pillar.Alive&&pillar.transform.position.y>at.y+.7f,"pillar clears uphill corner");
         world.Clear();Destroy(obstruction);Destroy(ramp);
@@ -105,14 +105,14 @@ public sealed class AbilityPlayProbe : MonoBehaviour
             "function on_cast() local x,y,z=origin() build(x,y,z,'Pillar',1,2) end",Aspect.Neutral);
         AbilityTrial.Run(spell).Approve(spell);
         motor.Vitals.Refill();
-        float before=motor.Vitals.Stamina;
+        float before=motor.Vitals.Mana;
         bool Cast()=>world.CastScript(spell,at,Vector3.forward,at,1);
         for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)for(int y=-2;y<=6;y++)
             store.Put(cell+new Vector3Int(x,y,z),Boxsand.Frontier.Voxel.Stone(Medium.Rock,false));
-        Require(!Cast()&&world.Remaining(spell)==0&&motor.Vitals.Stamina==before,"buried terrain build costs nothing");
+        Require(!Cast()&&world.Remaining(spell)==0&&motor.Vitals.Mana==before,"buried terrain build costs nothing");
         for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)for(int y=x+1;y<=6;y++)
             store.Put(cell+new Vector3Int(x,y,z),default);
-        Require(Cast()&&world.Remaining(spell)>0&&motor.Vitals.Stamina<before,"uneven terrain build and payment");
+        Require(Cast()&&world.Remaining(spell)>0&&motor.Vitals.Mana<before,"uneven terrain build and payment");
         Require(store.Get(cell+Vector3Int.left).built&&store.Get(cell+Vector3Int.up).built&&
             store.Get(cell+Vector3Int.right+Vector3Int.up*2).built,"three stepped foundations");
     }
@@ -161,8 +161,8 @@ public sealed class AbilityPlayProbe : MonoBehaviour
         var blocked=AbilityExamples.Make("blocked","test","active","function on_cast() local x,y,z=player() warp(x,y-1,z) end",Aspect.Neutral);
         AbilityTrial.Run(blocked).Approve(blocked);
         motor.Vitals.Refill();
-        var before=motor.Vitals.Stamina;
-        Require(!world.CastScript(blocked,here,Vector3.forward,here,1)&&motor.Vitals.Stamina==before&&
+        var before=motor.Vitals.Mana;
+        Require(!world.CastScript(blocked,here,Vector3.forward,here,1)&&motor.Vitals.Mana==before&&
             world.Remaining(blocked)==0&&motor.transform.position==here,"blocked warp leaves position and cost untouched");
         CheckSculpt(here+Vector3.forward*2+Vector3.up);
         var gateSpell=AbilityExamples.SurfaceGate();
@@ -229,8 +229,10 @@ public sealed class AbilityPlayProbe : MonoBehaviour
         if(t==32){
             var s=prepared;pending.Result.Approve(s);pending.Result.Warm(world);
             var origin=new Vector3(0,3,0);
-            float old=caster.Motor.Vitals.Stamina;
-            Require(world.CastScript(s,origin,Vector3.down,Vector3.zero,1)&&caster.Motor.Vitals.Stamina<old,"cast and payment");
+            var v=caster.Motor.Vitals;
+            v.Spend(v.Stamina);
+            float old=v.Mana;
+            Require(world.CastScript(s,origin,Vector3.down,Vector3.zero,1)&&v.Mana==old-s.permit.mana&&v.Stamina==0,"cast costs only mana with empty stamina");
             Require(!world.CastScript(s,origin,Vector3.down,Vector3.zero,1),"cooldown");
             CheckBook();
         }
@@ -252,9 +254,9 @@ public sealed class AbilityPlayProbe : MonoBehaviour
             AbilityTrial.Run(noExit).Approve(noExit);
             var motor=caster.Motor;
             motor.Vitals.Refill();
-            var stamina=motor.Vitals.Stamina;
+            var mana=motor.Vitals.Mana;
             Require(!world.CastScript(noExit,motor.transform.position,Vector3.forward,Vector3.forward,1)&&
-                world.Remaining(noExit)==0&&stamina==motor.Vitals.Stamina&&world.AbilityNotice.Contains("지형"),"missing exit costs nothing");
+                world.Remaining(noExit)==0&&mana==motor.Vitals.Mana&&world.AbilityNotice.Contains("지형"),"missing exit costs nothing");
             CheckSculpt(new Vector3(2,1.5f,0));
             folder=System.IO.Path.GetFullPath("Logs/AbilityWorld-"+Guid.NewGuid().ToString("N"));
             gate.ToggleWild(folder);
@@ -273,11 +275,20 @@ public sealed class AbilityPlayProbe : MonoBehaviour
             Require(store.Get(river).kind==Medium.Ice,"world frozen");
             Require(((IAbilityWorld)world).Sample(point)?.kind==Medium.Ice,"updated river sample");
             CheckWorldBuild();
+            var body=caster.Motor;
+            body.Vitals.Refill();
+            body.Vitals.SpendMana(19);
+            body.Vitals.Spend(24);
+            body.Inventory.Select(2);
+            Require(((IAbilityWorld)world).Measure(null,0,"mana")==81,"Lua observes mana independently");
             gate.LeaveWorld();
+            Require(body.Inventory.Selected==0&&body.Vitals.Mana==100,"practice isolated from world");
         }
         if(t==190){
             gate.ToggleWild(folder);
             Require(gate.expedition.store.Get(river).kind==Medium.Ice,"world save / reload");
+            var body=caster.Motor;
+            Require(body.Inventory.Selected==2&&body.Vitals.Mana==81&&body.Vitals.Stamina==76,"restore both resources and selected item");
             CheckDeepTravel();
         }
         if(t==214){

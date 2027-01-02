@@ -33,6 +33,7 @@ namespace Boxsand.Frontier
         [Serializable] sealed class Header
         {
             public int version,seed;
+            public string mode;
             public string name;
         }
         readonly string root,worlds;
@@ -52,7 +53,7 @@ namespace Boxsand.Frontier
             if(Linked(worlds))throw new IOException("Linked world folder");
             string path=Path.Combine(worlds,Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(path);
-            File.WriteAllText(Path.Combine(path,"world.json"),JsonUtility.ToJson(new Header{version=7,seed=seed,name=name}));
+            File.WriteAllText(Path.Combine(path,"world.json"),JsonUtility.ToJson(new Header{version=7,seed=seed,name=name,mode="descent"}));
             var entry=new WorldSlot(path,name,seed);
             slots.Add(entry);
             return entry;
@@ -68,6 +69,8 @@ namespace Boxsand.Frontier
                         if(Linked(dir)){skipped++;continue;}
                         var header=JsonUtility.FromJson<Header>(File.ReadAllText(Path.Combine(dir,"world.json")));
                         if(header==null||(header.version<1||header.version>7)||string.IsNullOrWhiteSpace(header.name)){skipped++;continue;}
+                        // Worlds predating mode selection use the same terrain, identity and session.
+                        if(!string.IsNullOrEmpty(header.mode)&&header.mode!="descent"){skipped++;continue;}
                         slots.Add(new WorldSlot(dir,header.name,header.seed,shapedCaves:header.version>=2,landmarks:header.version>=3,settlements:header.version>=4,climate:header.version>=5,subsurface:header.version>=6,anchoredCaves:header.version>=7));
                     }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException){skipped++;}
                 }

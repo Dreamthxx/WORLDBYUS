@@ -24,8 +24,9 @@ namespace Boxsand.Magic
         [NonSerialized] internal bool buried,overlap;
         internal bool Ran(Op op)=>(executed&(1UL<<(int)op))!=0;
         public int api=Api, revision=Revision, scenarios, commands, events, bodies, targets, changed, destroyed;
-        public float damage, healing, guard, distance, control, matter, load, seconds, score, stamina, cooldown;
-        public string Summary => $"기력 {stamina:0}   ·   재사용 {cooldown:0.0}초";
+        public float damage, healing, guard, distance, control, matter, load, seconds, score, cooldown;
+        [UnityEngine.Serialization.FormerlySerializedAs("stamina")] public float mana;
+        public string Summary => $"마나 {mana:0}   ·   재사용 {cooldown:0.0}초";
         public string Details => $"실험 {scenarios}종   ·   최대 적중 {targets}   ·   피해 추정 {damage:0}\n회복 {healing:0}   ·   방어 {guard:0}   ·   " +
             $"이동 {distance:0.#}m   ·   제어 {control:0.#}\n물질 표본 변화 {changed}   ·   파괴 {destroyed}\n" +
             $"생성 {bodies}   ·   호출 {commands}   ·   사건 {events}\n평가 {score:0.#}   ·   {seconds:0.#}초";
@@ -62,7 +63,7 @@ namespace Boxsand.Magic
             r.score=(r.load + r.damage*.26f + r.healing*.6f + r.guard*.35f + r.control*.45f +
                 r.distance*.6f + r.changed*.09f + r.destroyed*.22f + r.matter*.2f + r.seconds*.4f +
                 r.commands*.025f + r.events*.025f) * (mode=="passive"?1.35f:mode=="toggle"?1.15f:1);
-            r.stamina=Mathf.Clamp(Mathf.Ceil(3+Mathf.Sqrt(r.score)*3),4,85);
+            r.mana=Mathf.Clamp(Mathf.Ceil(3+Mathf.Sqrt(r.score)*3),4,85);
             r.cooldown=Mathf.Ceil((.35f+r.score*.042f)*10)/10;
         }
     }

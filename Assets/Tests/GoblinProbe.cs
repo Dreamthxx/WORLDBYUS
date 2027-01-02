@@ -146,7 +146,7 @@ public sealed partial class MatterProbe
         }
         if(t==372){
             walker.Vitals.Spend(31);
-            walker.Vitals.Lift(true,false,true,1.85f);
+            walker.Vitals.Lift(true,true,1.85f);
             CastAt(Rune.Beam);
             Check(duel.Move==Flinch&&duel.Health==86,"goblin direct spell recoil");
         }
@@ -290,23 +290,23 @@ public sealed partial class MatterProbe
         int elapsed=t-grazeAt-165;
         if(elapsed==10){
             duelHud.CheckResourceDetails(true,Check);
-            Check(walker.Sprinting&&walker.Vitals.Stamina is >94 and <98,"keyboard sprint drains stamina");
+            Check(walker.Sprinting&&walker.Vitals.Stamina is >92 and <96,"keyboard sprint drains stamina");
             InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.Space));
         }
         if(elapsed==12){
             InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.Q,Key.Space));
         }
         if(elapsed==14){
-            Check(walker.DashActive&&walker.Vitals.Stamina is >70 and <74,"Q spends one dash cost");
+            Check(walker.DashActive&&walker.Vitals.Stamina is >65 and <69,"Q spends one dash cost");
             InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.Space,Key.F3));
         }
         if(elapsed==42){
             duelHud.CheckResourceDetails(false,Check);
-            Check(walker.Flying&&walker.Vitals.Flight is >2.4f and <2.9f,"holding Space consumes flight");
+            Check(walker.Flying&&walker.Vitals.Stamina is >21 and <33&&walker.Vitals.Mana==100,"holding Space drains the same stamina as dash");
         }
-        if(elapsed==131)Check(!walker.Flying&&!walker.Grounded&&walker.Vitals.Flight==0,"holding Space cannot bypass flight limit");
+        if(elapsed==76)Check(!walker.Flying&&walker.Vitals.Stamina==0,"holding Space cannot bypass flight limit");
         if(elapsed==210){
-            Check(walker.Grounded&&!walker.Flying&&walker.Vitals.Flight==3.5f&&walker.Vitals.Stamina==100,"landing recharges without auto takeoff");
+            Check(walker.Grounded&&!walker.Flying&&walker.Vitals.Stamina>30&&walker.Vitals.Mana==100,"landing recharges without auto takeoff");
             walker.Vitals.Damage(100,DamageCause.GoblinStone);
             InputSystem.QueueStateEvent(trialKeys,new KeyboardState(Key.Tab,Key.Escape));
         }
@@ -331,32 +331,40 @@ public sealed partial class MatterProbe
     {
         Check(walker.LimitedFlight&&walker.Vitals.Health==100,"duel uses full stats and flight limit");
         var v=new EntityVitals(EntityStats.Default);
-        var relic=new EntityStats{maxHealth=40,maxStamina=20,dashCost=-4,flightSeconds=2};
+        var relic=new EntityStats{maxHealth=40,maxStamina=20,dashCost=-4,maxMana=25};
         v.SetModifier("relic",relic);v.SetModifier("relic",relic);
         v.SetModifier("skill",new EntityStats{maxHealth=10,staminaPerSecond=10});
         v.Refill();
-        Check(v.Health==150&&v.Stamina==120&&v.Flight==5.5f&&v.Stats.dashCost==20,"modifiers stack once per source");
+        Check(v.Health==150&&v.Stamina==120&&v.Mana==125&&Mathf.Abs(v.Flight-120f/45)<.001f&&v.Stats.dashCost==23,"modifiers stack once per source");
         v.RemoveModifier("relic");
-        Check(v.Health==110&&v.Flight==3.5f&&v.Stamina==100&&v.Stats.dashCost==24,"removal clamps resources");
+        Check(v.Health==110&&v.Mana==100&&v.Stamina==100&&v.Stats.dashCost==27,"removal clamps resources");
+        Check(v.Stats.rollCost==18&&v.Stats.slideCost==9&&v.Stats.diveCostPerSecond==9&&
+              v.Stats.sprintCostPerSecond==18&&v.Stats.flightCostPerSecond==45,"movement costs use multiples of 9");
         v.Run(true,1);
-        Check(v.Spend(v.Stats.dashCost)&&v.Stamina==62&&!v.Spend(63),"sprint and dash share stamina");
-        v.Run(false,.6f);Check(v.Stamina==62,"regen delay");
-        v.Run(false,1);Check(v.Stamina>90&&v.Stamina<93,"boosted recovery");
+        Check(v.Spend(v.Stats.dashCost)&&v.Stamina==55&&!v.Spend(56),"sprint and dash share stamina");
+        v.Run(false,.6f);Check(v.Stamina==55,"regen delay");
+        v.Run(false,1);Check(Mathf.Abs(v.Stamina-84.7f)<.01f,"boosted recovery");
         v.Run(true,10);
         Check(!v.CanDash&&!v.Run(true,.1f),"exhaustion blocks sprint and dash");
-        v.Lift(true,false,true,3.5f);
-        Check(!v.Lift(true,false,true,.1f)&&v.Flight==0,"flight runs out in air");
-        v.Lift(false,true,true,.5f);
-        Check(Mathf.Abs(v.Flight-1.47f)<.01f,"landing recovers flight");
+        Check(!v.Lift(true,true,.1f)&&v.SpendMana(40),"exhausted player can still cast");
+        v.Run(false,2,false);
+        Check(v.Stamina==0&&Mathf.Abs(v.Mana-89.9f)<.01f,"mana recovers independently in air after 0.7s delay");
+        v.Run(false,4,true);
+        Check(v.Lift(true,true,50f/45)&&Mathf.Abs(v.Stamina-50)<.01f&&v.Mana==100,"flight uses movement stamina");
+        Check(v.SpendMana(100)&&!v.SpendMana(1)&&v.CanDash,"empty mana does not prevent evasion");
         v.Damage(29);v.Heal(7);
         using var data=new System.IO.MemoryStream();
         using var writer=new System.IO.BinaryWriter(data);
         using var reader=new System.IO.BinaryReader(data);
         v.Write(writer);writer.Flush();data.Position=0;
         v.Refill();v.Read(reader);
-        Check(v.Health==88&&v.Stamina==0&&Mathf.Abs(v.Flight-1.47f)<.01f,"vitals save round trip");
+        Check(v.Health==88&&Mathf.Abs(v.Stamina-50)<.01f&&v.Mana==0,"vitals save round trip");
         v.Read(reader);
-        Check(v.Health==110&&v.Stamina==100&&v.Flight==3.5f,"legacy worlds start full");
+        Check(v.Health==110&&v.Stamina==100&&v.Mana==100,"legacy worlds start full");
+        long legacy=data.Position;
+        writer.Write(0x56495431);writer.Write(71f);writer.Write(37f);writer.Write(.8f);writer.Write(.4f);writer.Write(false);
+        writer.Flush();data.Position=legacy;
+        Check(!v.Read(reader)&&v.Health==71&&v.Stamina==37&&v.Mana==100&&data.Position==data.Length,"VIT1 preserves health and stamina");
         v.Damage(110,DamageCause.Fire);v.Damage(99,DamageCause.GoblinStone);
         long at=data.Position;
         v.Write(writer);writer.Flush();data.Position=at;

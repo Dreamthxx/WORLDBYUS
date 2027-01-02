@@ -28,9 +28,13 @@ namespace Boxsand
         VisualElement guide,manual,movement,monitor;
         Label hits, stats, history, notice, chainCount, dashLabel;
         VisualElement cross, chain, chainBar, dashBar;
-        VisualElement healthFill,staminaFill,flightFill,flightLine;
+        VisualElement healthFill,staminaFill,manaFill;
+        readonly VisualElement[] itemSlots=new VisualElement[PlayerInventory.Capacity];
+        readonly Image[] itemIcons=new Image[PlayerInventory.Capacity];
+        Label itemName;
+        InventoryItem shownItem;
         Label resourceDetails;
-        int lastStamina=-1,lastFlight=-1;
+        int lastStamina=-1,lastMana=-1;
         VisualElement healthLine;
         const float EnemyWidth=68,EnemyHeight=6;
         const float EnemyDuration=1.6f,EnemyFade=.35f;
@@ -124,7 +128,18 @@ namespace Boxsand
             dashBar = root.Q("dashBar");
             dashLabel = root.Q<Label>("dashLabel");
             healthFill=root.Q("healthFill");staminaFill=root.Q("staminaFill");
-            flightFill=root.Q("flightFill");flightLine=root.Q("flightLine");
+            manaFill=root.Q("manaFill");
+            itemName=root.Q<Label>("itemName");
+            shownItem=null;
+            Display(itemName,false);
+            var row=root.Q("items");
+            for(int i=0;i<itemSlots.Length;i++){
+                var slot=itemSlots[i]=Box(row,"slot");
+                var icon=itemIcons[i]=new Image();
+                icon.AddToClassList("itemIcon");
+                slot.Add(icon);
+                Text(slot,(6+i).ToString(),"number");
+            }
             resourceDetails=root.Q<Label>("resourceDetails");
             healthLine=root.Q("healthLine");
             life=new HealthBar(healthFill,root.Q("healthLoss"));
@@ -134,8 +149,8 @@ namespace Boxsand
                 new(11,20),new(1,10),new(1,5),new(5,2),new(8,2),new(11,5),new(14,2),new(17,2),new(21,5),new(21,10));
             VitalMark("staminaMark",new Color32(88,119,55,255),
                 new(11,1),new(19,1),new(12,9),new(19,9),new(5,22),new(9,12),new(3,12));
-            VitalMark("wingMark",new Color32(48,120,145,255),
-                new(2,20),new(5,7),new(22,2),new(19,7),new(9,10),new(18,9),new(15,13),new(7,14),new(13,15),new(10,18));
+            VitalMark("manaMark",new Color32(48,120,145,255),
+                new(11,0),new(18,10),new(19,14),new(17,19),new(11,22),new(5,19),new(3,14),new(4,10));
             root.Q("dashIcon").Add(new SpellGlyph("dash",RuneEtching.Mint,20));
             root.Q("scopeIcon").Add(new SpellGlyph("target",Jade,21));
             for (int i=0;i<belt.Length;i++)
@@ -231,6 +246,8 @@ namespace Boxsand
             switchTime = Time.unscaledTime;
             var current=displayedSpell;
             equipped.text=current.Scripted?current.title:current.title+"    ·    "+Hint(current);
+            if(!current.Scripted||current.Approved)
+                equipped.text+=$"    ·    마나 {(current.Scripted?current.permit.mana:SpellRecipe.RuneManaCost):0}";
             equippedText.text=!string.IsNullOrWhiteSpace(current.description)?current.description:
                 current.Scripted?"Lua로 만든 능력입니다.":RuneSummary(current);
             Display(slotCard,true);slotCard.style.opacity=1;
@@ -365,26 +382,38 @@ namespace Boxsand
             if(show!=bar.visible){bar.visible=show;Display(enemyPlate,show);}
         }
 
+        void DrawInventory()
+        {
+            var bag=caster.Motor.Inventory;
+            for(int i=0;i<itemSlots.Length;i++){
+                var sprite=bag[i]?bag[i].icon:null;
+                if(itemIcons[i].sprite!=sprite)itemIcons[i].sprite=sprite;
+                itemSlots[i].EnableInClassList("active",bag.Selected==i);
+            }
+            var item=bag[bag.Selected];
+            Display(itemName,item&&(!gate||!gate.CanInteract));
+            if(shownItem==item)return;
+            shownItem=item;
+            itemName.text=item?"E   "+item.displayName:"";
+        }
+
         void DrawVitals()
         {
             var v=caster.Motor.Vitals;
             var limits=v.Stats;
-            int sp=Mathf.RoundToInt(100*v.Stamina/limits.maxStamina);
-            int flight=Mathf.RoundToInt(100*v.Flight/limits.flightSeconds);
+            int sp=limits.maxStamina>0?Mathf.RoundToInt(100*v.Stamina/limits.maxStamina):0;
+            int mana=limits.maxMana>0?Mathf.RoundToInt(100*v.Mana/limits.maxMana):0;
             if(lastStamina!=sp){
                 lastStamina=sp;
                 staminaFill.style.width=Length.Percent(sp);
             }
-            bool limited=caster.Motor.LimitedFlight&&limits.flightDrain>0;
-            Display(flightLine,limited);
-            if(lastFlight!=flight){
-                lastFlight=flight;
-                flightFill.style.width=Length.Percent(flight);
+            if(lastMana!=mana){
+                lastMana=mana;
+                manaFill.style.width=Length.Percent(mana);
             }
             Display(resourceDetails,controls.Diagnostics);
             if(controls.Diagnostics){
-                string air=limited?$"{v.Flight/limits.flightDrain:0.0}초":"무제한";
-                resourceDetails.text=$"체력 {Mathf.CeilToInt(v.Health)}/{Mathf.CeilToInt(limits.maxHealth)}    기력 {Mathf.FloorToInt(v.Stamina)}/{Mathf.FloorToInt(limits.maxStamina)}    비행 {air}";
+                resourceDetails.text=$"체력 {Mathf.CeilToInt(v.Health)}/{Mathf.CeilToInt(limits.maxHealth)}    기력 {Mathf.FloorToInt(v.Stamina)}/{Mathf.FloorToInt(limits.maxStamina)}    마나 {Mathf.FloorToInt(v.Mana)}/{Mathf.FloorToInt(limits.maxMana)}";
             }
         }
 
@@ -466,6 +495,7 @@ namespace Boxsand
             refresh = now+.08f;
             if(toolsOpen&&!folded)RefreshSceneTools();
             DrawVitals();
+            DrawInventory();
             var vitals=caster.Motor.Vitals;
             bool guideOn=now<guideUntil;
             Display(guide,guideOn&&!CanMap);
@@ -504,16 +534,18 @@ namespace Boxsand
                 shownChain=world.Chain;
                 chainCount.text=$"{shownChain}   COMBO";
             }
-            dashLabel.text = caster.Motor.Swimming?"수영":caster.Motor.Climbing?"등반":caster.Motor.DashReady<1?"회복 중":!caster.Motor.CanEvade?"기력 부족":caster.Motor.Grounded?"Q  구르기":"Q  대시";
+            dashLabel.text = caster.Motor.Diving?"잠수":caster.Motor.Swimming?"수영":caster.Motor.Climbing?"등반":caster.Motor.DashReady<1?"회복 중":!caster.Motor.CanEvade?"기력 부족":caster.Motor.Grounded?"Q  구르기":"Q  대시";
             Display(history,controls.Diagnostics);
             if (controls.Diagnostics) history.text = world.AbilityLog + world.History;
             notice.text = world.AbilityNotice??world.ControlHint??(caster.Motor.Piloting ? "적 조종 중     WASD  이동       F  해제" : gate&&gate.Practicing&&gate.EnemiesAlive==0 ? "승리    R  다시 시작    F1  개발자 도구" :
                 world.Limited ? "실행 한도 도달    R  초기화" :
                 controls.Paused ? "일시 정지" :
+                caster.Motor.Diving&&vitals.Stamina<=0 ? "숨이 부족합니다    Space  상승" :
+                caster.Motor.OnWaterbed ? "수중 보행    Space  상승" :
                 caster.Motor.Swimming ? "Space  상승     C  잠수" :
                 caster.Motor.Climbing ? "C  손 놓기" :
                 gate && gate.Hint!=null ? gate.Hint :
-                caster.Motor.LimitedFlight && vitals.Stats.flightDrain>0 && vitals.Flight<=0 ? "비행 소진    착지 후 충전" :
+                !caster.Motor.Grounded && caster.Motor.LimitedFlight && vitals.Stamina<=0 ? "기력 소진    착지 후 회복" :
                 world.Stored > 0 ? $"저장한 마법  {world.Stored}    F  방출" :
                 world.Frozen > 0 ? $"시간 정지  {world.Frozen}" :
                 book.Testing ? "임시 시험    Tab  편집 계속" :
@@ -542,12 +574,13 @@ namespace Boxsand
                 Text(row,name,"bold"); Text(row,action,"minor");
             }
             Key("WASD  /  Shift","이동  /  달리기");
-            Key("Space  /  Q","점프·비행 / 구르기·공중 대시");
+            Key("Space  /  Q","점프·비행·부상 / 구르기·대시");
             Key("좌클릭 / 우클릭","시전·연사 / 조준");
             Key("V","시점 전환");
             Key("Alt  /  Alt + 휠","자유 관찰  /  3인칭 거리");
-            Key("C","앉기·달리며 슬라이딩·급강하");
-            Key("휠 · 1 – 5  /  E","슬롯 선택  /  상호작용");
+            Key("C","앉기·슬라이딩·급강하·잠수");
+            Key("휠 · 1 – 5","마법 선택");
+            Key("6 – 8  /  E","소지품 선택  /  사용 · 관문 통과");
             Key("F  /  R","수동 발동  /  초기화");
             Key("Tab","능력 공방");
             Key("F1","조작과 설정");

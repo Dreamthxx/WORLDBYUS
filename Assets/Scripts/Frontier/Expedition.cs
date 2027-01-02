@@ -150,9 +150,10 @@ namespace Boxsand.Frontier
             audioBus.Bind(world.Effects,motor.transform,orbit.transform);
             survey=new Survey(store,stone,plants,water);
             matter=new WildMatter(store,audioBus,spray,flames,transform,stone,plants);
+            motor.Inventory.Clear();
             bool saved=store.Resume(out var start,r=>{
                 matter.LoadMotion(r);
-                motor.Vitals.Read(r);
+                if(motor.Vitals.Read(r))motor.Inventory.Read(r,Resources.Load<InventoryItem>);
                 goblins.Read(r,hasMore:true);
                 wolves.Read(r,hasMore:true);
                 grazers.Read(r);
@@ -254,6 +255,7 @@ namespace Boxsand.Frontier
             store.Flush(motor.transform.position,w=>{
                 matter.SaveMotion(w);
                 motor.Vitals.Write(w);
+                motor.Inventory.Write(w);
                 goblins.Write(w);
                 wolves.Write(w);
                 grazers.Write(w);
@@ -287,6 +289,7 @@ namespace Boxsand.Frontier
             lens.clearFlags=clear;lens.backgroundColor=background;
             audioBus.ResetSound();spray.Clear();flames.Clear();
             motor.WaitingForGround=motor.Exploring=world.Exploring=false;
+            motor.Inventory.Clear();
             motor.Relocate(home);motor.ResetPractice();orbit.ResetView();
             store=null;matter=null;gameObject.SetActive(false);
         }

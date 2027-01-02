@@ -133,11 +133,12 @@ public sealed partial class MatterProbe
         if(k==22){
             savedSpawn=walker.transform.position;
             var v=walker.Vitals;
-            v.Damage(17);v.Spend(24);v.Lift(true,false,true,1.25f);
+            v.Refill();v.Damage(17);v.SpendMana(19);v.Spend(24);v.Lift(true,true,1.25f);
+            walker.Inventory.Select(2);
             portal.ToggleWild(testFolder);
-            Check(v.Health==100&&v.Stamina==100&&v.Flight==3.5f,"practice resources independent of world");
+            Check(v.Health==100&&v.Stamina==100&&v.Mana==100&&walker.Inventory.Selected==0,"practice resources independent of world");
             portal.ToggleWild(testFolder);
-            Check(walker.LimitedFlight&&v.Health==83&&v.Stamina==76&&v.Flight==2.25f,"restore resources with world");
+            Check(walker.LimitedFlight&&v.Health==83&&Mathf.Abs(v.Stamina-(76-1.25f*45))<.01f&&v.Mana==81&&walker.Inventory.Selected==2,"restore resources with world");
             Check((walker.transform.position-savedSpawn).sqrMagnitude<.01f&&!cavern.store.Get(breach).Solid,"restore position and edits");
         }
         if(k==26)Check(data.Get(new Vector3Int(5,26,48)).charge>0,"restore lake charge");
@@ -161,7 +162,7 @@ public sealed partial class MatterProbe
             Check(!portal.Exploring&&!walker.Exploring&&portal.Inside,"return to range");
             testFolder=System.IO.Path.Combine(testFolder,"Bank");
             portal.ToggleWild(testFolder);
-            Check(walker.Vitals.Health==100&&walker.Vitals.Stamina==100&&walker.Vitals.Flight==3.5f,"new world starts full");
+            Check(walker.Vitals.Health==100&&walker.Vitals.Stamina==100&&walker.Vitals.Mana==100,"new world starts full");
         }
         if(k>72 && burnStart==0 && cavern.stream.Pending==0){
             burnStart=k;

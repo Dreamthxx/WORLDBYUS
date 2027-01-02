@@ -215,6 +215,7 @@ namespace Boxsand
             Entry(AbilityExamples.Scout(),true);
             Entry(AbilityExamples.Crawler(),true);
             Entry(AbilityExamples.TimberBolt(),true);
+            Entry(AbilityExamples.SurfaceGate(),true);
             if(book.Saved.Count>0)Caption(collection,"내 능력");
             foreach(var s in book.Saved)Entry(book.Playable(s));
             Btn(collection,showBasics?"기본 마법 접기":$"기본 마법 펼치기  ({book.Examples.Count})",()=>{

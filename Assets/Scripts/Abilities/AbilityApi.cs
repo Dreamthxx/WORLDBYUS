@@ -106,7 +106,7 @@ namespace Boxsand.Magic
         DynValue Command(Op op,CallbackArguments a)
         {
             var c=new AbilityCommand{op=op, at=world.Player, direction=forward, radius=.25f, duration=1, count=1, degrees=20};
-            if(op is not (Op.State or Op.Arm or Op.Repair or Op.Harm or Op.Heal or Op.Guard or Op.Buff or Op.Dash or Op.Remove or Op.Resize or Op.Velocity or Op.Rotate or Op.Physics or Op.Impulse or Op.Shade))c.at=Point(a);
+            if(op is not (Op.State or Op.Arm or Op.Repair or Op.Harm or Op.Heal or Op.Guard or Op.Buff or Op.Dash or Op.Remove or Op.Resize or Op.Velocity or Op.Rotate or Op.Physics or Op.Impulse or Op.Shade))c.at=op==Op.Warp?TerrainPoint(Vec(a,0)+offset):Point(a);
             switch(op){
                 case Op.State:
                     c.shape=StateName(a);c.power=Num(a,1,0,c.shape is "render" or "visibility" or "noise"?1:2);

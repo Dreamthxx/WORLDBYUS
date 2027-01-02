@@ -383,6 +383,24 @@ end",Aspect.Neutral);
         var launched=AbilityTrial.Run(linked);
         if(!launched.path.Exists(p=>p.y>1)||launched.path[^1].y>.05f)throw new Exception("explicit impulse and landing");
         Debug.Log("ABILITY_CHECK body link independent of jump behavior passed");
+        var gate=AbilityExamples.SurfaceGate();
+        var exit=AbilityTrial.Run(gate);
+        AbilityGenerator.VerifyIntent("지상으로 올라갈 수 있는 포탈",gate,exit.result);
+        if(!exit.preview.Exists(m=>m.op==Op.Warp&&m.at.y>10)||exit.result.distance<9)
+            throw new Exception("underground walk through portal");
+        Expect("지상으로 올라갈 수 있는 포탈","function on_cast() shape(0,1,2,'ring',1,.1,2,'Neutral',1,0) end",false);
+        Expect("지상으로 올라갈 수 있는 포탈","function on_cast() warp(0,3,0) end",false);
+        Expect("지상으로 올라갈 수 있는 포탈","function on_cast() warp(0,200,0) end",false);
+        var brush=AbilityExamples.Make("test","test","active",@"function on_cast()
+ sculpt(2,1,0,0,'Wood')
+ local h,m=column(2,0,3,0)
+ if h~=1.5 or m~='Wood' or space_free(2,1,0,.5,1,.5) then heal(500) end
+ sculpt(2,1,0,0,'Air')
+ if sample(2,1,0) or not space_free(2,1,0,.5,1,.5) then heal(500) end
+end",Aspect.Neutral);
+        var edit=AbilityTrial.Run(brush);
+        if(edit.result.changed!=1||edit.result.destroyed!=1)throw new Exception("edit readback");
+        Debug.Log("ABILITY_CHECK ground queries, editing and portal passed");
         var archer=AbilityExamples.Make("궁수 소환","전방에 궁수를 12초간 소환하여 25m 안의 적을 활로 자동 공격합니다.","active",
             @"function on_cast()
  local h=spawn(0,0,3,'crystal',40,12,'Neutral',1)

@@ -175,7 +175,7 @@ namespace Boxsand
                     case Op.Emit:Include(at,Vector3.one*Mathf.Min(2,c.duration*c.speed));break;
                     case Op.Warp:ObjectAt(0,at);break;
                     case Op.Blast:case Op.Strike:case Op.Pop:case Op.Force:case Op.Draw:case Op.Field:
-                    case Op.Matter:case Op.Build:case Op.Alter:case Op.Lift:case Op.Time:case Op.Stop:
+                    case Op.Sculpt:case Op.Matter:case Op.Build:case Op.Alter:case Op.Lift:case Op.Time:case Op.Stop:
                         Include(at,new Vector3(c.radius,Mathf.Min(2,c.radius),c.radius));break;
                 }
             }
@@ -410,6 +410,9 @@ namespace Boxsand
                 case Op.Possess:target.localPosition=Vector3.forward*8;controlEnd=last+c.duration;break;
                 case Op.State:if(c.shape is "visibility" or "render")hidden=c.power==0?last+c.duration:0;break;
                 case Op.Warp:actor.position=c.at;Flash(c.at,c.at,c.aspect,1);break;
+                case Op.Sculpt:
+                    if(c.shape=="Air")particles.Impact(stage,c.at,Vector3.up,c.aspect);
+                    Flash(c.at,c.at,c.aspect,Mathf.Max(.25f,c.radius));break;
                 case Op.Build:case Op.Matter:case Op.Alter:
                     EnvironmentEffect(c);break;
                 case Op.Strike:case Op.Blast:case Op.Pop:case Op.Field:case Op.Draw:case Op.Force:

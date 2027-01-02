@@ -10,6 +10,7 @@ namespace Boxsand
         [SerializeField] Transform view;
         internal EntityMotor Target {get;private set;}
 
+        internal bool Typing {get;set;}
         OrbitCamera orbit;
         void Awake(){
             if(!view&&Camera.main)view=Camera.main.transform;
@@ -22,12 +23,12 @@ namespace Boxsand
             Target=next;
             if(next)next.Control(this);
         }
-        internal Vector2 Axes=>move?Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(),1):default;
-        internal bool JumpHeld=>jump&&jump.action.IsPressed();
-        internal bool SprintHeld=>sprint&&sprint.action.IsPressed();
+        internal Vector2 Axes=>!Typing&&move?Vector2.ClampMagnitude(move.action.ReadValue<Vector2>(),1):default;
+        internal bool JumpHeld=>!Typing&&jump&&jump.action.IsPressed();
+        internal bool SprintHeld=>!Typing&&sprint&&sprint.action.IsPressed();
         public EntityInput Read()
         {
-            if(!isActiveAndEnabled)return default;
+            if(Typing||!isActiveAndEnabled)return default;
             var axes=Axes;
             var yaw=Quaternion.Euler(0,orbit?orbit.MoveYaw:view?view.eulerAngles.y:0,0);
             return new EntityInput {

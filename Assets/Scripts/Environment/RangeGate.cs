@@ -22,6 +22,7 @@ namespace Boxsand.Environment
         string status;
 
         internal Frontier.Expedition expedition;
+        internal ITerrainCells TerrainCells=>Exploring?expedition.matter:Inside?terrain:null;
         [SerializeField] GoblinStats goblin=new();
         GoblinRoster practice;
         WolfRoster den;

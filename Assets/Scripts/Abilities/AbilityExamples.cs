@@ -2,6 +2,44 @@ namespace Boxsand.Magic
 {
     internal static partial class AbilityExamples
     {
+        internal static SpellRecipe SurfaceGate()=>Make("지상 포탈","지하에서 10초간 열린 문으로 걸어 들어가면 지상으로 이동합니다. 앞이 좁으면 발밑에서 발동합니다. F로 취소.","active",SurfaceCode,Aspect.Neutral);
+        internal const string SurfaceCode=@"-- emblem: orbit
+local gx,gy,gz,tx,ty,tz
+function exit_at(x,y,z)
+ local base=datum()
+ local h,m=column(x,z,base+64,base+3)
+ if h and h>y+1 and m~='Wood' and space_free(x,h,z,1,2.4,1) then
+  tx=x ty=h tz=z
+ end
+end
+function on_cast()
+ local x,y,z=player()
+ local a,b,c=initial_forward()
+ if abs(a)+abs(c)<0.01 then a,b,c=basis(0,0,0,1) end
+ a,b,c=normalize(a,0,c)
+ gx=x+2*a gy=y gz=z+2*c
+ if not space_free(gx,gy+.25,gz,.9,1.7,.9) then
+  gx=x gy=y gz=z
+ end
+ exit_at(x,y,z)
+ if not ty then exit_at(x+3,y,z) end
+ if not ty then exit_at(x-3,y,z) end
+ if not ty then finish() return end
+ cast_motion('GroundCast')
+ local gate=shape(gx,gy+1.1,gz,'ring',1.7,.12,2.4,'Neutral',10,0)
+ rotate(gate,90,atan2(a,c)*57.29578,0)
+end
+function on_tick(dt,t)
+ if not ty or t>=10 then finish() return end
+ local x,y,z=player()
+ if t<.4 or distance(x,y,z,gx,gy,gz)>.85 then return end
+ local h=column(tx,tz,ty+3,ty-1)
+ if h and abs(h-ty)<.1 and space_free(tx,ty,tz,1,2.4,1) then
+  warp(tx,ty+.2,tz)
+ end
+ finish()
+end
+function on_signal() finish() end";
         internal static SpellRecipe TimberBolt()=>Make("벌목 번개","58m 안의 나무나 목재를 조준합니다. 번개가 떨어지면 충돌점 주변도 함께 파괴됩니다.","active",
 @"-- emblem: bolt
 function on_cast()

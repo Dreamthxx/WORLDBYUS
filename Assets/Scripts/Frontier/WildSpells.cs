@@ -6,8 +6,26 @@ using static Boxsand.Frontier.Grid;
 
 namespace Boxsand.Frontier
 {
-    internal sealed partial class WildMatter
+    internal sealed partial class WildMatter : ITerrainCells
     {
+        float ITerrainCells.Pitch=>Step;
+        float ITerrainCells.Datum=>-db.anchor.y*Step;
+        (Medium? material,bool solid,bool unsafeCell) ITerrainCells.ReadCell(Vector3 at){
+            var v=db.Get(db.At(at));
+            return (v.Solid||v.Fluid?v.kind:null,v.Solid,v.Fluid||v.flame>0||v.charge>0);
+        }
+        bool ITerrainCells.WriteCell(Vector3 center,Medium? fill){
+            var p=db.At(center);
+            if(inFlight.Contains(p))return false;
+            if(fill.HasValue){
+                if(Occupied(p))return false;
+                db.Put(p,Voxel.Stone(fill.Value));
+            }else{
+                db.Put(p,default);
+                Broken(p);
+            }
+            return true;
+        }
         sealed class Source
         {
             public Inscription node;

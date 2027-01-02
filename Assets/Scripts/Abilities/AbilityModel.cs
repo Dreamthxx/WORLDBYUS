@@ -19,7 +19,7 @@ namespace Boxsand.Magic
         [NonSerialized] internal int shots,projectileHits;
         [NonSerialized] internal bool singleTargetShots,singleTargetContact;
         [NonSerialized] internal float closestPass=float.PositiveInfinity,passHeight;
-        [NonSerialized] internal bool throwsOnCast;
+        [NonSerialized] internal bool throwsOnCast,surfaceReached;
         [NonSerialized] internal int modelMask;
         [NonSerialized] internal bool buried,overlap;
         internal bool Ran(Op op)=>(executed&(1UL<<(int)op))!=0;
@@ -35,6 +35,7 @@ namespace Boxsand.Magic
             projectileHits=Math.Max(projectileHits,x.projectileHits);
             drinks|=x.drinks;eats|=x.eats;
             linked|=x.linked;manualFire|=x.manualFire;driven|=x.driven;
+            surfaceReached|=x.surfaceReached;
             throwsOnCast|=x.throwsOnCast;
             spinSelf|=x.spinSelf;spinObject|=x.spinObject;
             steered|=x.steered;offAxis|=x.offAxis;shots=Math.Max(shots,x.shots);buried|=x.buried;overlap|=x.overlap;modelMask|=x.modelMask;executed|=x.executed;ribbons=Math.Max(ribbons,x.ribbons);
@@ -67,7 +68,7 @@ namespace Boxsand.Magic
     }
 
     internal enum Op { Bolt, Blast, Beam, Build, Matter, Alter, Force, Stop, Warp, Heal, Guard, Dash,
-        Pop, Line, Sound, Shape, Velocity, Remove, Reflect, Buff, Draw, Time, Resize, Move, Physics, Impulse, Rotate, Shade, Spawn, Arm, Repair, Harm, State, Lift, Strike, Figure, Pose, Follow, Emit, Affect, Kick, Flow, Field, Ribbon, Possess, Spin, Capture, Focus, Detach, Angular, Rate, Delta, Offset, Motion, Bone, ChannelBeam, CastMotion }
+        Pop, Line, Sound, Shape, Velocity, Remove, Reflect, Buff, Draw, Time, Resize, Move, Physics, Impulse, Rotate, Shade, Spawn, Arm, Repair, Harm, State, Lift, Strike, Figure, Pose, Follow, Emit, Affect, Kick, Flow, Field, Ribbon, Possess, Spin, Capture, Focus, Detach, Angular, Rate, Delta, Offset, Motion, Bone, ChannelBeam, CastMotion, Sculpt }
 
     internal struct AbilityCommand
     {
@@ -99,6 +100,7 @@ namespace Boxsand.Magic
             Op.Lift or Op.Strike=>radius*2+power*.4f,
             Op.Blast=>4+radius*radius*1.4f, Op.Bolt=>4+radius*2+duration*(motion is PathMode.Ricochet or PathMode.Pierce?2:.3f),
             Op.ChannelBeam=>6+duration*(2+radius*2),Op.CastMotion=>.06f,
+            Op.Sculpt=>3+radius*radius*radius*6,
             Op.Beam=>6+radius*2, Op.Build=>6+radius*radius*power,
             Op.Matter=>5+count*2, Op.Alter=>1+radius*radius*.5f+(process==Process.Convert?8:0),
             Op.Heal or Op.Guard=>power, Op.Warp or Op.Dash=>10,
@@ -116,6 +118,7 @@ namespace Boxsand.Magic
 
     internal interface IAbilityWorld
     {
+        ITerrainCells Ground {get;}
         SkillView Skill(int slot);
         bool FindShot(Vector3 at,float range,out ShotView view);
         bool CanLift(LuaCast cast,int target);

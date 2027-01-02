@@ -257,6 +257,8 @@ Adapt colors, dimensions, material and timing. No extra callbacks.";
                 throw new InvalidOperationException("지속 빔은 active의 on_cast에서 channel_beam(0.19,'Sun',8)을 한 번 호출하세요.");
             if(!report.Ran(Op.ChannelBeam)&&Match("연속 발사|연사|연속으로 발사|volley")&&report.shots<2&&!report.armed&&!report.Ran(Op.Beam))
                 throw new InvalidOperationException("반복 발사가 확인되지 않았습니다. every 안에서 bolt를 호출하세요.");
+            if(Requested(@"(?:지상|지표).{0,16}(?:포탈|포털)|(?:포탈|포털).{0,16}(?:지상|지표)|portal.{0,18}surface")&&!report.surfaceReached)
+                throw new InvalidOperationException("지하 실험에서 지표 도착이 확인되지 않았습니다. datum() 기준 위쪽에서 column으로 지면을 찾고 space_free로 확인하세요. 입구는 전방 1~3m를 걸어 통과하는 조건도 시험합니다.");
             if(Match("순간.?이동|텔레포트|teleport")&&!report.Ran(Op.Warp))
                 throw new InvalidOperationException("순간 이동에는 warp가 필요합니다.");
             if(Match("체력.{0,6}회복|치유|heal hp")&&report.healing<=0&&!report.Ran(Op.Heal)&&!report.Ran(Op.Repair))

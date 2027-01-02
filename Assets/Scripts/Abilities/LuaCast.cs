@@ -77,7 +77,7 @@ namespace Boxsand.Magic
             recipe=source; world=host; random=new System.Random(seed);
             CheckSource(source.lua);
             vm=new Script(CoreModules.None);
-            Register();RegisterDesign();RegisterSystems();RegisterPrimitives();RegisterActors();RegisterEvents();
+            Register();RegisterTerrain();RegisterDesign();RegisterSystems();RegisterPrimitives();RegisterActors();RegisterEvents();
             // One reusable coroutine per cast. Every resume has a VM instruction quota,
             // including the top level. Never expose the dispatcher or yield to user code.
             var loop=vm.LoadString(@"local wait=...
@@ -99,7 +99,7 @@ namespace Boxsand.Magic
             random=new System.Random(seed);
             ResetSystems();stopping=false;writes=0;
             age=tick=charge=0;
-            serial=apiCalls=work=callbacks=historyIndex=0;
+            terrainReads=serial=apiCalls=work=callbacks=historyIndex=0;
             executing=ended=false; offset=Vector3.zero;
             metrics=new AbilityReport();
             vm.Globals.Clear();
@@ -285,7 +285,7 @@ namespace Boxsand.Magic
             if(c.op==Op.Ribbon&&++metrics.ribbons>32)throw Fault("시전당 리본 32개 제한");
             if(c.op==Op.Emit&&(metrics.particles+=c.count)>512)throw Fault("시전당 파편 512개 제한");
             metrics.load+=c.Weight;
-            work+=c.op is Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Force or Op.Draw or Op.Flow or Op.Field?16:2;
+            work+=c.op is Op.Sculpt or Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Force or Op.Draw or Op.Flow or Op.Field?16:2;
             // Trial load is a price estimate. Motion, collision and input may differ during play.
             // Changing a transform or actuator does not create another world effect.
             if(c.op is Op.Velocity or Op.Angular or Op.Pose or Op.Offset or Op.Bone or Op.Motion or Op.Shade or Op.Rotate||c.op==Op.Move&&types[c.id]!=Op.Bolt){

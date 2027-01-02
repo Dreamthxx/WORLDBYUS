@@ -62,6 +62,9 @@ Slider { margin:4px 5px; min-height:19px; }
 .developerTools Button { font-size:13px; min-height:29px; padding:3px 8px; margin:2px; }
 .developerTools .toolGrip { flex-grow:1; font-size:15px; -unity-font-style:bold; color:#c6e4dc; padding:7px 4px; }
 .toolBody { margin-top:5px; }
+#travelInput { height:32px; margin:10px 2px 4px; font-size:14px; }
+#travelInput .unity-text-field__input { border-width:0; background-color:rgba(7,19,25,.52); }
+#travelInput .unity-text-field__input:focus { background-color:rgba(12,39,44,.74); }
 .toolRow,.squadRow { flex-direction:row; align-items:center; }
 .toolBody .toolRow Button { flex-grow:1; flex-basis:0; }
 .toolPage { margin-top:6px; min-height:139px; }
@@ -69,6 +72,7 @@ Slider { margin:4px 5px; min-height:19px; }
 .squadName { flex-grow:1; margin-left:6px; font-size:14px; }
 .squadRow Button { width:60px; }
 .timeControls { margin-top:7px; padding-top:7px; border-top-width:1px; border-color:rgba(221,245,239,.17); }
+.toolRow .toolHint { margin:0 8px 0 14px; }
 .toolHint { font-size:12px; color:#bec9c9; -unity-text-align:middle-center; margin:6px 0 1px; }
 #settings { margin-top:13px; align-items:stretch; }
 .settingsColumn { flex-grow:1; flex-basis:0; padding:15px 19px; background-color:rgba(6,15,18,.29); margin:0 5px; border-radius:9px; }

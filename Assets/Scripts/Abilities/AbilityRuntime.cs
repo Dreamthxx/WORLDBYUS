@@ -69,8 +69,10 @@ namespace Boxsand.Magic
             cast.Close(error.Message);
             if(toggle==cast.recipe.key)toggle=null;
             Record($"Lua   {cast.recipe.title}   {cast.age:0.00}초   {error.Message}");
-            int placement=error.Message.IndexOf("설치",StringComparison.Ordinal);
-            Inform(placement>=0?error.Message.Substring(placement):"능력 중단 · F1 개발자 도구에서 사유 확인");
+            int reason=error.Message.IndexOf("설치",StringComparison.Ordinal);
+            if(reason<0)reason=error.Message.IndexOf("지형을 바꿀",StringComparison.Ordinal);
+            if(reason<0)reason=error.Message.IndexOf("이동할 공간",StringComparison.Ordinal);
+            Inform(reason>=0?error.Message.Substring(reason):"능력 중단 · F1 개발자 도구에서 사유 확인");
         }
         void Notify(string name)
         {
@@ -107,7 +109,7 @@ namespace Boxsand.Magic
                     cast.Begin(at,dir,aim,charge);
                     if(invalidTarget||!committed&&!auto&&cast.NoTargetAction){
                         cast.Close();Prepare(cast);
-                        Inform("대상을 찾을 수 없습니다");
+                        Inform(cast.CheckedTerrain?"조건에 맞는 지형이나 빈 공간을 찾지 못했습니다":"대상을 찾을 수 없습니다");
                         return false;
                     }
                     CommitStart(cast);
@@ -209,6 +211,26 @@ namespace Boxsand.Magic
             if(wizard)wizard.EndMagic(owner);
             foreach(var b in active)if(b.script==owner){b.dead=true;b.script=null;}
         }
+        ITerrainCells IAbilityWorld.Ground=>wizard&&wizard.Gate?wizard.Gate.TerrainCells:null;
+        internal bool CanArrive(Vector3 at){
+            if(!wizard||wizard.Linked||wizard.Piloting||wizard.MoveCaptured||wizard.Vitals.Defeated)return false;
+            if(!Exploring&&(at.x*at.x+at.z*at.z>12.5f*12.5f||at.y< -2||at.y>32))return false;
+            var grid=((IAbilityWorld)this).Ground;
+            if(grid!=null&&!grid.Empty(at,new Vector3(.84f,1.9f,.84f)))return false;
+            return wizard.EmptyAt(at);
+        }
+        internal void Arrive(Vector3 at){
+            float distance=Vector3.Distance(at,player.position);
+            var controller=player.GetComponent<CharacterController>();
+            controller.enabled=false;
+            player.position=at;
+            wizard.Moved();
+            controller.enabled=true;
+            wizard.SetMotion(Vector3.zero);
+            if(Exploring)wizard.Gate.expedition.Arrived();
+            Physics.SyncTransforms();
+            Warped?.Invoke(distance);
+        }
         internal Func<Vector3,Vector3,Inscription,bool> tryBuild;
         LuaCast starting,pendingPull;
         // Queries can return early from on_cast. Defer the cost and the visual prelude until
@@ -220,6 +242,7 @@ namespace Boxsand.Magic
             var recipe=cast.recipe;
             var cost=recipe.permit;
             if(!wizard.Vitals.Spend(cost.stamina))throw new InvalidOperationException("기력 부족");
+            if(manualStart)message=null;
             committed=true;
             ready[recipe.key]=Time.time+cost.cooldown;
             casts.Add(cast);if(recipe.mode=="toggle")toggle=recipe.key;
@@ -240,7 +263,7 @@ namespace Boxsand.Magic
                 }
                 // Terrain availability can only be decided at the live contact.
                 // Resolution is synchronous and must happen once, before payment.
-                if(c.op is Op.Spawn or Op.Build){
+                if(c.op is Op.Spawn or Op.Build or Op.Sculpt or Op.Warp){
                     ApplyCommand(owner,c);
                     CommitStart(owner);
                     return;
@@ -260,7 +283,7 @@ namespace Boxsand.Magic
         void ApplyCommand(LuaCast owner,in AbilityCommand c)
         {
             if(commandFrame!=Time.frameCount){commandFrame=Time.frameCount;commandCount=0;}
-            commandCount+=c.op is Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Draw or Op.Flow or Op.Field?6:1;
+            commandCount+=c.op is Op.Sculpt or Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Draw or Op.Flow or Op.Field?6:1;
             if(commandCount>64||!Allow(1))throw new InvalidOperationException("프레임 연산 한도");
             var f=new CastFrame{at=c.at,forward=c.direction,aim=c.at,castId=latestCastId};
             switch(c.op){
@@ -307,8 +330,21 @@ namespace Boxsand.Magic
                     Sounds.Play(SoundEvent.Matter,c.at,build);
                     effects.Pop(c.at,c.aspect,Mathf.Min(c.radius,1.1f),false);
                     break;
-                case Op.Blast:case Op.Warp:case Op.Beam:case Op.Matter:case Op.Alter:
-                    var kind=c.op switch{Op.Blast=>Rune.Blast,Op.Warp=>Rune.Warp,
+                case Op.Sculpt:
+                    if(((IAbilityWorld)this).Ground.Sculpt(c,player.position)==0&&owner==starting&&!committed)
+                        throw new InvalidOperationException("지형을 바꿀 수 없습니다. 재질과 위치를 확인하세요.");
+                    break;
+                case Op.Warp:
+                    var feet=c.at+Vector3.up*.05f;
+                    if(!CanArrive(feet))throw new InvalidOperationException("이동할 공간이 막혔거나 조작이 연결돼 있습니다.");
+                    var warp=c.Spec(Rune.Warp);
+                    Sounds.Play(SoundEvent.Warp,player.position+Vector3.up,warp);
+                    effects.Pop(player.position+Vector3.up,c.aspect,1.4f,false);
+                    Arrive(feet);
+                    effects.Pop(player.position+Vector3.up,c.aspect,1.4f,false);
+                    break;
+                case Op.Blast:case Op.Beam:case Op.Matter:case Op.Alter:
+                    var kind=c.op switch{Op.Blast=>Rune.Blast,
                         Op.Beam=>Rune.Beam,Op.Matter=>Rune.Matter,_=>Rune.Alter};
                     if(c.op==Op.Alter){
                         Contact?.Invoke(c.at,c.direction,c.Spec(kind));

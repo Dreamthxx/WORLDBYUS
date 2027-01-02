@@ -182,7 +182,8 @@ namespace Boxsand
             if(!Application.isBatchMode)Application.targetFrameRate=originalLimit;
             if(pipeline)pipeline.renderScale=originalScale;
             Time.timeScale = 1;
-            if (orbit) orbit.enabled = true;
+            if(orbit){orbit.Typing=false;orbit.enabled=true;}
+            if(caster&&caster.Motor&&caster.Motor.InputDriver)caster.Motor.InputDriver.Typing=false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
@@ -270,6 +271,9 @@ namespace Boxsand
         void Update()
         {
             if(LowPower&&Screen.height!=scaledHeight)RefreshScale();
+            bool typing=!Modal&&workshop.EnteringPosition;
+            orbit.Typing=typing;
+            if(caster.Motor.InputDriver)caster.Motor.InputDriver.Typing=typing;
             var k = Keyboard.current;
             var pad = Gamepad.current;
             if(ChoosingWorld){
@@ -285,6 +289,10 @@ namespace Boxsand
                 return;
             }
             if(caster.Motor.Vitals.Defeated){Defeat(k);return;}
+            if(typing){
+                if(k?.escapeKey.wasPressedThisFrame==true)workshop.EndPositionInput();
+                k=null;
+            }
             if(!Editing&&!HelpOpen&&k?.f3Key.wasPressedThisFrame==true)ToggleReadouts();
             if(Mapping){
                 if(!workshop.CanMap||k!=null&&(k.escapeKey.wasPressedThisFrame||k.mKey.wasPressedThisFrame))Map(false);
@@ -304,15 +312,19 @@ namespace Boxsand
                 return;
             }
             if (Editing) return;
-            if(k?.escapeKey.wasPressedThisFrame==true){Navigate(Menu.Pause);return;}
+            if(k?.escapeKey.wasPressedThisFrame==true){
+                if(!orbit.ReleaseToolLook())Navigate(Menu.Pause);
+                return;
+            }
 
             const int slots = SpellBook.SlotCount;
             int slot = book.Slot;
             var mouse=Mouse.current;
             // UI callbacks run after this Update. Latch a press through release
             // so dragging off the panel cannot start a spell or capture the view.
-            bool over=orbit.ToolsOpen&&mouse!=null&&Cursor.lockState!=CursorLockMode.Locked&&
+            bool over=orbit.ToolsOpen&&!orbit.LookingWithTools&&mouse!=null&&Cursor.lockState!=CursorLockMode.Locked&&
                 workshop.OverTools(mouse.position.ReadValue());
+            if(!over&&mouse?.rightButton.wasPressedThisFrame==true&&typing)workshop.EndPositionInput();
             if(mouse==null||!mouse.leftButton.isPressed&&!mouse.rightButton.isPressed)panelPress=false;
             else if(over&&(mouse.leftButton.wasPressedThisFrame||mouse.rightButton.wasPressedThisFrame))panelPress=true;
             orbit.PointerBlocked=world.PointerBlocked=over||panelPress;

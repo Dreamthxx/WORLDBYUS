@@ -8,7 +8,7 @@ namespace Boxsand.Magic
 {
     // Worker-only test arena. No reference to a scene, static target list, save or Unity random state.
     // The sparse metre samples estimate exposure. They do not pretend to reproduce the voxel mesh.
-    internal sealed partial class AbilityTrial : IAbilityWorld
+    internal sealed partial class AbilityTrial : IAbilityWorld, ITerrainCells
     {
         internal struct Mark {
             internal float time;
@@ -86,7 +86,25 @@ namespace Boxsand.Magic
         }
         int scenario,targets;
         float strafeSpeed;
-        bool recording;
+        bool recording,terrainRead;
+        readonly Dictionary<Vector3Int,Medium?> terrainEdits=new();
+        ITerrainCells IAbilityWorld.Ground {get{terrainRead=true;return this;}}
+        float ITerrainCells.Datum=>0;
+        float ITerrainCells.Pitch=>.5f;
+        (Medium? material,bool solid,bool unsafeCell) ITerrainCells.ReadCell(Vector3 at){
+            if(terrainEdits.TryGetValue(Frontier.Grid.Cell(at),out var edited))return (edited,edited.HasValue,false);
+            if(scenario==11&&at.y>=4&&at.y<10)return (Medium.Rock,true,false);
+            if(at.y>=0&&at.y<.5f)return (null,false,false);
+            if(at.y<0&&scenario==11)return (Medium.Rock,true,false);
+            if(at.y< -1.5f)return (Medium.Rock,true,false);
+            var m=Sample(at);
+            bool solid=m.HasValue&&MatterRules.Get(m.Value.kind).strength>0;
+            return (m?.kind,solid,m.HasValue&&(!solid||m.Value.burning||m.Value.charged));
+        }
+        bool ITerrainCells.WriteCell(Vector3 at,Medium? fill){
+            terrainEdits[Frontier.Grid.Cell(at)]=fill;
+            return true;
+        }
         int take,bestScore=-1;
         (Medium medium,Condition condition,int degrees) takeFixture;
         internal float previewSeconds;
@@ -101,6 +119,8 @@ namespace Boxsand.Magic
                 +(r.Ran(Op.Motion)||r.Ran(Op.Bone)||r.Ran(Op.Pose)?4:0)
                 +(r.Ran(Op.Strike)||r.Ran(Op.Blast)||r.Ran(Op.Matter)||r.Ran(Op.Build)?2:0)
                 +(r.commands>1?1:0);
+            if(r.surfaceReached)score+=48;
+            else if(r.Ran(Op.Warp))score+=32;
             if(scenario==2&&r.shots>0&&r.projectileHits>=r.shots)score+=2;
             if(scenario is 1 or 6)score=Math.Max(0,score-16);
             if(score<=bestScore)return;
@@ -119,6 +139,9 @@ namespace Boxsand.Magic
                 cancel.ThrowIfCancellationRequested();
                 arena.Test(recipe,k,cancel);
             }
+            // Give height queries and upward rays an actual ceiling with open
+            // ground above. Walk through the space ahead to exercise triggers.
+            if(arena.terrainRead||arena.sawRay||arena.result.Ran(Op.Warp))arena.Test(recipe,11,cancel);
             if(arena.result.commands==0)arena.TryFixtures(recipe,cancel);
             if(arena.result.Ran(Op.Capture)){
                 arena.noInput=true;arena.Test(recipe,0,cancel);
@@ -136,7 +159,7 @@ namespace Boxsand.Magic
                     Vector3.Dot(Quaternion.Euler(0,90,0)*a.normalized,b.normalized)<.8f;
             }
             if(arena.result.commands==0){
-                string hint=arena.sawRay?(!arena.sawSurface&&!arena.sawActor?"광선이 닿지 않았습니다. 발사점과 방향, 사거리를 확인하세요.":
+                string hint=arena.terrainRead?"지형의 높이 범위와 도착 공간을 확인하세요. 지표면은 datum()+64에서 datum()+3까지 column으로 찾을 수 있습니다.":arena.sawRay?(!arena.sawSurface&&!arena.sawActor?"광선이 닿지 않았습니다. 발사점과 방향, 사거리를 확인하세요.":
                     "광선 충돌 후 종료됐습니다. ray의 7번째 값은 대상 ID, 8번째는 종류, 9번째는 재질입니다. 지형은 ID가 없습니다."):
                     arena.queriedEnemy?"대상 거리와 선택 순서, 종료 조건을 확인하세요.":"on_cast의 종료 조건과 예약한 함수를 확인하세요.";
                 if(arena.requests.Count>0)hint+=" 검사한 추가 조건 · "+string.Join(", ",arena.requests.ConvertAll(q=>q.medium+"/"+q.condition));
@@ -164,7 +187,7 @@ namespace Boxsand.Magic
         }
         void Test(SpellRecipe recipe,int k,CancellationToken cancel,bool previewOnly=false)
         {
-            states.Clear();effects.Clear();clock=0;travel=Vector3.zero;
+            terrainEdits.Clear();states.Clear();effects.Clear();clock=0;travel=Vector3.zero;
             Array.Clear(drift,0,drift.Length);Array.Clear(hurt,0,hurt.Length);
             recording=previewOnly&&!driveTest;
             if(recording){path.Clear();targetPath.Clear();}
@@ -196,6 +219,7 @@ namespace Boxsand.Magic
             if(recording){path.Add(Player);if(targets>0)targetPath.Add(enemies[0]);}
             var origin=Muzzle;
             cast.Begin(origin,(Aim-origin).normalized,Aim,k==2?.2f:1);
+            if(recording&&r.Ran(Op.Warp))path[0]=Player;
             // Discard the same uncommitted opening cues as the live cast. A pose
             // before a rejected target must not hide a missing fixture or fill the preview.
             if(cast.RejectedOpening){
@@ -208,6 +232,7 @@ namespace Boxsand.Magic
                 cancel.ThrowIfCancellationRequested();
                 if(State("visibility")==0){r.conceals=true;r.hidden+=LuaCast.Step;}
                 clock=t*LuaCast.Step;
+                if(k==11&&t<=30&&parent==0&&!takesMove&&!r.Ran(Op.Warp))Player+=Vector3.forward*.1f;
                 StepActors();
                 if(k==2){
                     // Expose the fixture's actual lateral motion to motion(h) in
@@ -305,6 +330,8 @@ namespace Boxsand.Magic
                 StepActors();
                 if(recording){path.Add(Player);if(targets>0)targetPath.Add(enemies[0]);}
             }
+            r.surfaceReached=k==11&&Player.y>=10&&TerrainQueries.Empty(this,Player,new Vector3(.84f,1.9f,.84f))
+                &&TerrainQueries.Column(this,Player+Vector3.up*.3f,Player.y-1,out _).HasValue;
             if(recording)previewSeconds=(path.Count-1)*LuaCast.Step;
             cast.Close();
             if(!previewOnly){
@@ -420,6 +447,11 @@ namespace Boxsand.Magic
                 case Op.Guard:shield=c.power;guardUntil=owner.age+c.duration;return;
                 case Op.Heal:r.healing+=Mathf.Min(100-Health,c.power);Health=Mathf.Min(100,Health+c.power);return;
                 case Op.Dash:Impart(0,c.direction*c.power);return;
+                case Op.Sculpt:
+                    terrainRead=true;
+                    int count=TerrainQueries.Sculpt(this,c,Player);
+                    if(c.shape=="Air")r.destroyed+=count;else r.changed+=count;
+                    return;
                 case Op.Warp:r.distance+=Vector3.Distance(c.at,Player);Player=c.at;return;
                 case Op.Matter:r.matter+=c.count*8;break;
                 case Op.Build:r.matter+=4*c.radius*c.power;break;

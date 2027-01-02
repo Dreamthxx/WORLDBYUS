@@ -185,6 +185,17 @@ namespace Boxsand.Frontier
             Notice(moved?"저장 위치가 막혀 근처 빈 공간으로 이동했습니다":
                 zone.Name()+"\nM 지도    F3 환경    Esc 메뉴");
         }
+        internal void Arrived()
+        {
+            // Recenter on the next Update, outside the Lua callback. The new
+            // terrain may have no colliders until the streaming jobs finish.
+            var p=motor.transform.position;
+            matter.observer=store.At(p);
+            stream.Centre(Chunk(matter.observer));
+            motor.WaitingForGround=!stream.Ready(p)||!stream.Ready(p+Vector3.down*2);
+            environmentText=statsText=null;
+            refresh=pruneAt=0;
+        }
         internal void Respawn()
         {
             var start=store.map.Region(0,0).Landing(store.map,out float yaw)-(Vector3)store.anchor*Step;

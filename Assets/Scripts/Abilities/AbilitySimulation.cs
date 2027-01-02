@@ -46,6 +46,13 @@ namespace Boxsand.Magic
         public bool Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,float radius,out Vector3 hit,out Vector3 normal,out int target,out string kind){
             sawRay=true;target=0;kind="world";
             normal=Vector3.up;hit=default;bool found=false;
+            if(scenario==11&&Mathf.Abs(dir.y)>.0001f){
+                float t=((dir.y>0?4-radius:10+radius)-at.y)/dir.y;
+                if(t>=0&&t<=range){
+                    normal=dir.y>0?Vector3.down:Vector3.up;
+                    range=t;hit=at+dir*t-normal*radius;found=true;
+                }
+            }
             if(dir.y<-.0001f&&at.y>=radius&&(radius-at.y)/dir.y<=range){range=(radius-at.y)/dir.y;hit=at+dir*range-normal*radius;found=true;}
             for(int i=0;i<targets;i++){
                 var d=enemies[i]-at;float front=Vector3.Dot(d,dir);
@@ -72,6 +79,9 @@ namespace Boxsand.Magic
         }
         public MatterSample? Sample(Vector3 at){
             readMaterial=true;
+            if(terrainEdits.TryGetValue(Frontier.Grid.Cell(at),out var material))
+                return material.HasValue?new MatterSample(material.Value,18,Vector3.zero):null;
+            if(scenario==11&&at.y>=4&&at.y<10)return new MatterSample(Medium.Rock,18,Vector3.zero);
             for(int i=GroundCells;i<cellCount;i++){
                 ref var cell=ref cells[i];
                 if(!cell.gone&&new Bounds(cell.at,Vector3.one*1.001f).Contains(at))

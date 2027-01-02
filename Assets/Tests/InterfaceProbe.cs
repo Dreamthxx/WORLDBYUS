@@ -33,7 +33,7 @@ namespace Boxsand
     public sealed partial class SpellWorkshop
     {
         VisualElement iconSample;
-        float stepStart,wrappedHeight;
+        float stepStart,wrappedHeight,toolYaw;
         int simulatedRequests;
         SpellRecipe beforeFailure;
         Vector3 startPilot,startBody;
@@ -346,6 +346,12 @@ end
                 PressTool("displayTab");
             }
             if(t==104){
+                var before=motor.transform.position;
+                travelInput.value="0 NaN 1";PressTool("goPosition");
+                Check(motor.transform.position==before,"reject invalid developer coordinates");
+                travelInput.value="X 1 Y 1 Z -4";PressTool("goPosition");
+                Check((motor.transform.position-new Vector3(1,1,-4)).magnitude<.01f,"developer coordinate teleport");
+                motor.Relocate(before);
                 PressTool("diagnostics");
                 Check(controls.Diagnostics&&!controls.Readouts,"diagnostics independent from F3");
                 bool oldOutline=controls.Outlines;
@@ -361,6 +367,17 @@ end
             if(t==107){Snap("Realms");LoadWorld(library.Scan(out _)[0]);}
             if(t==108&&(controls.ChoosingWorld||!motor.Grounded||!gate.expedition.survey.SweepComplete)){
                 System.Threading.Thread.Sleep(4);return false;
+            }
+            if(t==108){
+                SetTools(true);ShowSquads(false);
+                var feet=motor.transform.position;
+                var p=feet+WorldOffset;
+                travelInput.value=FormattableString.Invariant($"{p.x}, {p.y+4}, {p.z}");
+                TravelTo(false);
+                Check(Mathf.Abs(motor.transform.position.y-feet.y-4)<.02f,"world coordinate input");
+                TravelTo(true);
+                Check(Mathf.Abs(motor.transform.position.y-feet.y)<1&&travelHint.text.Contains("이동 완료"),"developer surface lookup");
+                SetTools(false);
             }
             if(t==111){
                 initialSlot=book.Slot;
@@ -448,6 +465,25 @@ end
             }
             if(t==142)controls.Help(true);
             if(t==149)PressTool("openTools");
+            if(t==151){
+                simulated=InputSystem.AddDevice<Keyboard>();
+                InputSystem.EnableDevice(simulated);
+                initialSlot=book.Slot;
+                travelInput.Focus();
+            }
+            if(t==152){
+                Check(EnteringPosition,"coordinate input focused");
+                InputSystem.QueueStateEvent(simulated,new KeyboardState(initialSlot==0?Key.Digit2:Key.Digit1,Key.Space));
+            }
+            if(t==154){
+                Check(motor.InputDriver.Typing&&!motor.InputDriver.JumpHeld&&!motor.InputDriver.Read().jump&&
+                    book.Slot==initialSlot,"typing coordinates suppresses jump and slot changes");
+                InputSystem.QueueStateEvent(simulated,new KeyboardState());
+            }
+            if(t==155){
+                InputSystem.RemoveDevice(simulated);
+                EndPositionInput();CopyPosition();
+            }
             if(t==156){
                 Check(tools.worldBound.width>200&&tools.worldBound.height>200&&tools.enabledInHierarchy,"tools expanded on reopen");
                 ClearFrame();
@@ -538,6 +574,28 @@ end
             }
             if(t==210){
                 Check(!world.PointerBlocked,"world input restored after release");
+                toolYaw=controls.CameraRig.MoveYaw;
+                InputSystem.QueueStateEvent(wheel,new MouseState().WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Right));
+            }
+            if(t==211)InputSystem.QueueStateEvent(wheel,new MouseState{delta=Vector2.right*50}.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Right));
+            if(t==213){
+                Check(controls.CameraRig.LookingWithTools&&Mathf.Abs(controls.CameraRig.MoveYaw-toolYaw)>1,"drag rotates camera outside developer panel");
+                InputSystem.QueueStateEvent(wheel,new MouseState());
+            }
+            if(t==215){
+                Check(!controls.CameraRig.LookingWithTools,"release returns tool cursor");
+                PressTool("toolLook");
+                toolYaw=controls.CameraRig.MoveYaw;
+                InputSystem.QueueStateEvent(wheel,new MouseState{delta=Vector2.left*50});
+            }
+            if(t==217){
+                Check(controls.CameraRig.ToolLook&&Mathf.Abs(controls.CameraRig.MoveYaw-toolYaw)>1,"developer mouse look while simulation paused");
+                simulated=InputSystem.AddDevice<Keyboard>();InputSystem.EnableDevice(simulated);
+                InputSystem.QueueStateEvent(simulated,new KeyboardState(Key.Escape));
+            }
+            if(t==219){
+                Check(!controls.CameraRig.LookingWithTools&&toolsOpen&&!controls.InMenu,"Escape returns to tools");
+                InputSystem.RemoveDevice(simulated);
                 InputSystem.RemoveDevice(wheel);
             }
             if(t==212)PressTool("pauseSimulation");

@@ -32,7 +32,7 @@ namespace Boxsand.Magic
         int passes, rebounds;
         float lifetime;
 
-        internal void Launch(SpellRecipe source, Inscription spec, CastFrame frame, int id)
+        internal void Launch(SpellRecipe source, Inscription spec, CastFrame frame, int id,SpellTrails trails)
         {
             recipe = source;
             node = spec;
@@ -55,17 +55,17 @@ namespace Boxsand.Magic
             orbit = direction * 1.7f;
             transform.position = frame.at;
             if (!Field && spec.motion == PathMode.Orbit) transform.position += orbit;
-            visual.Begin(spec.aspect, Field, radius);
+            visual.Begin(spec.aspect,Field,radius,spec.look,trails,direction);
         }
 
         internal void Shift(Vector3 delta)
         {
             transform.position+=delta;aim+=delta;previous+=delta;pivot+=delta;
-            visual.ClearTrail();
         }
 
         internal void Recycle()
         {
+            visual.LeaveTrail();
             visitors.Clear();
             counts.Clear();
             memory.Clear();

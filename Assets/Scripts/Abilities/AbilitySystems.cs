@@ -181,7 +181,9 @@ namespace Boxsand.Magic
             Bind("ribbon",a=>{
                 var axis=Vec(a,3).normalized;
                 if(axis.sqrMagnitude<.5f)throw Fault("리본 회전축 필요");
-                return Submit(new AbilityCommand{op=Op.Ribbon,at=Point(a),direction=axis,
+                string profile=a.Count>16?a[16].String:"arc";
+                if(profile is not ("arc" or "wave" or "coil" or "blade" or "chain"))throw Fault("리본은 arc wave coil blade chain 중 하나입니다.");
+                return Submit(new AbilityCommand{op=Op.Ribbon,shape=profile,at=Point(a),direction=axis,
                     radius=Num(a,6,.05f,4),size=new Vector3(Num(a,7,-720,720),Num(a,8,-720,720),Num(a,9,.01f,.5f)),
                     duration=Num(a,10,.1f,3),spin=Num(a,11,-1080,1080),speed=Num(a,12,-5,5),power=Num(a,13,-4,4),
                     startColor=Pigment.Get(a[14].String).linear,endColor=Pigment.Get(a[15].String).linear});

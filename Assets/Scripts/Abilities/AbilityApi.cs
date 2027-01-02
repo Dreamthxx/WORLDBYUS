@@ -173,7 +173,7 @@ namespace Boxsand.Magic
                 case Op.Dash:c.direction=Vec(a,0).normalized;c.power=Num(a,3,0,18);break;
                 case Op.Shape:
                     c.shape=a[3].String;
-                    if(c.shape is not ("sphere" or "box" or "cylinder" or "cone" or "ring" or "blade"))throw Fault("지원하지 않는 형태");
+                    if(c.shape is not ("sphere" or "box" or "cylinder" or "cone" or "ring" or "blade" or "gem" or "lens" or "spindle" or "shell"))throw Fault("지원하지 않는 형태");
                     c.size=Dimensions(a,4);c.aspect=Kind<Aspect>(a,7);c.duration=Num(a,8,.1f,10);c.spin=Num(a,9,-720,720,0);break;
                 case Op.Physics:
                     c.id=(int)Num(a,0,1,24);c.power=Num(a,1,.1f,50);

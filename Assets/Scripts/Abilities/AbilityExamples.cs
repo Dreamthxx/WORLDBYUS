@@ -2,6 +2,36 @@ namespace Boxsand.Magic
 {
     internal static partial class AbilityExamples
     {
+        internal static SpellRecipe GuardStudy()=>Make("겹쳐진 결계","발밑의 빛이 모인 뒤 3초간 16의 피해를 막습니다.","active",GuardCode,Aspect.Neutral);
+        internal const string GuardCode=@"-- emblem: orbit
+function on_cast()
+ local x,y,z=player()
+ vfx('halo rise','mist','jade')
+ cast_motion('GroundCast')
+ aura(x,y+.08,z,0,1,0,1.6,1.2,'Neutral',0)
+ ribbon(x,y+.1,z,0,1,0,1.4,0,480,.12,.85,170,.34,.6,'jade','white','coil')
+ emit(x,y+.2,z,0,1,0,'scale:inward','jade','white',20,3,.08,.52,32,0,210)
+ after(.52,function()
+  local a,b,c=player()
+  vfx('bastion','white','steel')
+  guard(16,3)
+  emit(a,b+.18,c,0,1,0,'feather:curtain','mist','jade',22,1.55,.085,.86,20,0,124)
+ end)
+end";
+        internal static SpellRecipe CrescentStudy()=>Make("초승달 파동","회전하는 초승달을 발사합니다. 충돌한 지점에서 반경 1.35m의 폭발이 일어납니다.","active",CrescentCode,Aspect.Neutral);
+        internal const string CrescentCode=@"-- emblem: comet
+function on_cast()
+ local x,y,z=muzzle()
+ local a,b,c=aim_from(x,y,z)
+ vfx('crescent spiral gust','bone','jade')
+ bolt(x,y,z,a,b,c,16,.21,2.8,'Neutral','Straight')
+end
+function on_hit(x,y,z)
+ vfx('tide ripple','mist','jade')
+ aura(x,y,z,0,1,0,1.35,.55,'Neutral')
+ blast(x,y,z,1.35,'Neutral')
+ emit(x,y,z,0,1,0,'curl:return','mist','jade',16,2,.074,.57,50,0,96)
+end";
         internal static SpellRecipe SurfaceGate()=>Make("지상 포탈","지하에서 10초간 열린 문으로 걸어 들어가면 지상으로 이동합니다. 앞이 좁으면 발밑에서 발동합니다. F로 취소.","active",SurfaceCode,Aspect.Neutral);
         internal const string SurfaceCode=@"-- emblem: orbit
 local gx,gy,gz,tx,ty,tz
@@ -25,7 +55,9 @@ function on_cast()
  if not ty then exit_at(x+3,y,z) end
  if not ty then exit_at(x-3,y,z) end
  if not ty then finish() return end
+ vfx('halo fold','mist','jade')
  cast_motion('GroundCast')
+ aura(gx,gy+1.1,gz,a,0,c,.92,10,'Neutral')
  local gate=shape(gx,gy+1.1,gz,'ring',1.7,.12,2.4,'Neutral',10,0)
  rotate(gate,90,atan2(a,c)*57.29578,0)
 end
@@ -47,6 +79,7 @@ function on_cast()
  local a,b,c=aim_from(x,y,z)
  local i,j,k,nx,ny,nz,h,kind,material=ray(x,y,z,a,b,c,58)
  if kind~='world' or material~='Wood' then finish() return end
+ vfx('forked fracture halo')
  cast_motion('Fire')
  local u,v,w=player()
  local top=min(8, max(0,59-distance(u,v,w,i,j,k)))
@@ -59,7 +92,7 @@ function on_cast()
  end)
 end",Aspect.Storm);
         internal static SpellRecipe SustainedBeam()=>Make("빛줄기","좌클릭을 누르는 동안 조준점을 따라 빛줄기를 유지합니다. 최대 8초.","active",
-            "function on_cast() channel_beam(0.19,'Sun',8) end",Aspect.Sun);
+            "function on_cast() vfx('braid star') channel_beam(0.19,'Sun',8) end",Aspect.Sun);
         internal const string Seed=@"function on_cast()
   local x,y,z=origin()
   local dx,dy,dz=forward()

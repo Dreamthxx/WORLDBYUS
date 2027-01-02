@@ -225,6 +225,42 @@ public static class AbilityChecks
             Reject($"cast_motion('{name}')");
         Reject("cast_motion('Aim',4)");
         Reject("muzzle(1)");
+        foreach(var invalid in new[]{"vfx('moonlight')","vfx('1')","vfx('coil dial')","vfx('')",
+            "vfx('lance','missing','jade')","vfx('halo','jade')","aura(0,0,0,0,0,0,1,1,'Sun')",
+            "aura(0,0,0,0,1,0,6,1,'Sun')","aura(0,0,0,0,1,0,1,1,'Sun',1)",
+            "ribbon(0,0,0,0,1,0,1,0,90,.1,.5,100,0,0,'jade','white','invalid')"})
+            Reject(invalid+" heal(1)");
+        foreach(var family in new[]{typeof(Heart),typeof(Wake),typeof(Bloom),typeof(RaySkin),typeof(AreaSkin)}){
+            foreach(string name in Enum.GetNames(family)){
+                if(name=="Auto")continue;
+                string token=name.ToLowerInvariant();
+                EffectStyle.Read(token);
+                if(!LuaCast.Manual.Contains(token))throw new Exception("missing visual "+name);
+            }
+        }
+        foreach(Aspect a in Enum.GetValues(typeof(Aspect))){
+            var v=default(EffectStyle).Resolve(a);
+            if(v.heart==0||v.ray==0||v.wake==0||v.bloom==0||v.area==0||!v.Painted)throw new Exception("missing palette "+a);
+        }
+        var parsedFx=AbilityGenerator.Parse("-- 파동 | 닿으면 폭발 | active | Neutral\n"+AbilityExamples.CrescentCode,"파동");
+        var replay=AbilityTrial.Run(parsedFx.Clone());
+        if(!replay.preview.Exists(m=>m.op==Op.Bolt&&m.cmd.look.heart==Heart.Crescent&&m.cmd.look.wake==Wake.Spiral&&m.cmd.look.bloom==Bloom.Gust)
+            ||!replay.preview.Exists(m=>m.op==Op.Aura&&m.cmd.look.area==AreaSkin.Tide&&m.cmd.look.bloom==Bloom.Ripple))
+            throw new Exception("missing generated visual stages");
+        const string release="local x,y,z=muzzle() local a,b,c=aim_from(x,y,z) ";
+        const string shot="bolt(x,y,z,a,b,c,24,.2,1,'Sun') ";
+        var styled=AbilityTrial.Run(Skill(release+"vfx('thorn sparks break') "+shot+"vfx() "+shot));
+        var plain=AbilityTrial.Run(Skill(release+shot+shot)).result;
+        if(styled.result.damage!=plain.damage||styled.result.cooldown!=plain.cooldown||styled.result.stamina!=plain.stamina||
+           styled.result.shots!=plain.shots||!styled.preview.Exists(m=>m.op==Op.Remove&&m.cmd.power>0&&m.cmd.look.bloom==Bloom.Break)||
+           !styled.preview.Exists(m=>m.op==Op.Bolt&&m.cmd.id==2&&m.cmd.look.heart==0))
+            throw new Exception("style changes gameplay or leaks across shots");
+        var beamFx=AbilityTrial.Run(Skill(release+"vfx('cable corona') beam(x,y,z,a,b,c,.2,'Sun')"));
+        if(!beamFx.result.throwsOnCast||!beamFx.preview.Exists(m=>m.op==Op.Beam&&m.cmd.shape=="contact"&&m.cmd.look.ray==RaySkin.Cable)||
+           !beamFx.preview.Exists(m=>m.op==Op.Pop&&m.cmd.shape=="contact"&&m.cmd.look.bloom==Bloom.Corona))
+            throw new Exception("missing beam contact");
+        var guardFx=AbilityTrial.Run(AbilityExamples.GuardStudy());
+        if(guardFx.auras.Count!=1||guardFx.auras[0].points.Count<2)throw new Exception("missing anchored volume");
         Reject("local h=spawn(0,0,2,'decoy',30,1,'Sun',1) muzzle(h)");
         var retired=AbilityExamples.Make("발사점","","active",@"
 function design() model(1) skin('rabbit') end

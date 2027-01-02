@@ -23,7 +23,7 @@ namespace Boxsand.Magic
         {
             if(geometry.TryGetValue(type,out Mesh existing))return existing;
             const int n=14;
-            int steps=type=="box"||type=="blade"?4:n;
+            int steps=type switch{"box" or "blade"=>4,"ring" or "lens"=>36,"gem"=>6,_=>n};
             var verts=new List<Vector3>();var faces=new List<int>();
             void Row(float width,float y,float depth)
             {
@@ -37,7 +37,16 @@ namespace Boxsand.Magic
                     faces.Add(k-steps);faces.Add(j);faces.Add(j-steps);
                 }
             }
-            if(type=="sphere"||type=="ring"){
+            if(type=="gem"){
+                Row(0,-.5f,0);Row(.46f,-.2f,.46f);Row(.5f,.14f,.5f);Row(.28f,.37f,.28f);Row(0,.5f,0);
+            }else if(type=="lens"||type=="spindle"||type=="shell"){
+                for(int j=0;j<=16;j++){
+                    float f=j/16f;
+                    float width=type=="lens"?.5f*Mathf.Pow(1-Mathf.Abs(2*f-1),.38f):
+                        type=="spindle"?.5f*Mathf.Sin(f*Mathf.PI):.5f*Mathf.Cos(f*Mathf.PI*.5f);
+                    Row(width,f-.5f,width);
+                }
+            }else if(type=="sphere"||type=="ring"){
                 for(int i=0;i<=10;i++){
                     float a=type=="sphere"?Mathf.PI*(i*.1f-.5f):Mathf.PI*i*.2f;
                     float w=type=="sphere"?.5f*Mathf.Cos(a):.43f+.07f*Mathf.Cos(a);
@@ -78,7 +87,7 @@ namespace Boxsand.Magic
             p.t.localScale=c.size;
             tint??=new MaterialPropertyBlock();
             tint.Clear();p.renderer.sharedMaterial=paint;
-            tint.SetColor("_BaseColor",SpellVisual.Tint(c.aspect));
+            tint.SetColor("_BaseColor",c.look.Painted?c.look.Light(c.aspect):SpellVisual.Tint(c.aspect));
             p.renderer.SetPropertyBlock(tint);
         }
         internal Vector3? Position(LuaCast owner,int id)

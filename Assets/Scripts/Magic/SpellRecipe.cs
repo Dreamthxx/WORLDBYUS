@@ -26,6 +26,7 @@ namespace Boxsand.Magic
         public int id, parent = -1;
         public Rune rune;
         public Aspect aspect;
+        [NonSerialized] internal EffectStyle look;
         public Origin origin;
         public PathMode motion;
         public float speed = 23, radius = .21f, time = 3, angle = 90, strength = 1;

@@ -23,7 +23,8 @@ namespace Boxsand.Magic
             view.sharedMaterial=ink;
         }
         internal void Hide()=>view.enabled=false;
-        internal void Show(Vector3 direction,float width){
+        internal void Show(Vector3 direction,float width,EffectStyle look){
+            look.Paint(settings,Aspect.Storm);
             float distance=direction.magnitude;
             view.enabled=true;
             var tr=view.transform;

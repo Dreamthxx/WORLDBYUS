@@ -62,7 +62,7 @@ namespace Boxsand.Magic
         {
             ReleaseActions(null);
             if(wizard)wizard.Struck-=ScriptHurt;
-            DisposePlacements();shapes.Dispose();rigs.Dispose();motes.Dispose();
+            DisposePlacements();shapes.Dispose();rigs.Dispose();motes.Dispose();trails.Dispose();
         }
         void Abort(LuaCast cast,Exception error)
         {
@@ -203,6 +203,7 @@ namespace Boxsand.Magic
             if(owner==pendingPull)pendingPull=null;
             wizard?.EndCastPose(owner);
             if(beamOwner==owner)StopBeam();
+            effects?.EndVolumes(owner);
             ReleaseBindings(owner);
             if(owner.error!=null||owner.recipe.mode is "toggle" or "passive")
                 foreach(var p in placements)if(p.serial==owner.serialId)Retire(p);
@@ -245,9 +246,12 @@ namespace Boxsand.Magic
             if(manualStart)message=null;
             committed=true;
             ready[recipe.key]=Time.time+cost.cooldown;
+            // An old channel can leave a fractional tick behind when it closes.
+            // A new cast after idle must not inherit that time.
+            if(casts.Count==0)elapsed=0;
             casts.Add(cast);if(recipe.mode=="toggle")toggle=recipe.key;
             Record("시전   "+recipe.title);
-            CastSound?.Invoke(cast.origin);effects.Cast(cast.origin,recipe);Signal(Rune.OnCast);
+            CastSound?.Invoke(cast.origin);effects.Cast(cast.origin,recipe,cast.Appearance);Signal(Rune.OnCast);
             cast.eventId=++noticeSerial;cast.eventSlot=EquippedSlot(recipe);
             if(manualStart)pendingPull=cost.presentation.OnPull?cast:null;
             foreach(var cue in opening)ApplyCommand(cast,cue);
@@ -286,7 +290,12 @@ namespace Boxsand.Magic
             commandCount+=c.op is Op.Sculpt or Op.Alter or Op.Build or Op.Matter or Op.Blast or Op.Draw or Op.Flow or Op.Field?6:1;
             if(commandCount>64||!Allow(1))throw new InvalidOperationException("프레임 연산 한도");
             var f=new CastFrame{at=c.at,forward=c.direction,aim=c.at,castId=latestCastId};
+            if(c.op is not (Op.Build or Op.Matter or Op.Sculpt or Op.Aura))Cue(c);
             switch(c.op){
+                case Op.Aura:
+                    var volume=effects.Next();
+                    volume.Area(c.at,c.direction,c.radius,c.duration,c.aspect,c.look);
+                    volume.Bind(owner,c);break;
                 case Op.Capture:case Op.Focus:case Op.Detach:case Op.Follow when c.id==0:
                     BindControl(owner,c);break;
                 case Op.Rate:case Op.Delta:case Op.Angular:case Op.Velocity:
@@ -310,10 +319,13 @@ namespace Boxsand.Magic
                     break;
                 case Op.State:wizard.SetFactor(owner,c.shape,c.power,c.duration);break;
                 case Op.Lift:case Op.Strike:
-                    if(c.op==Op.Strike)motes.Impact(transform,c.at,Vector3.up,c.aspect);
+                    if(c.op==Op.Strike){
+                        if(!effects.Explosion(c.at,c.aspect,c.radius,c.look))
+                            motes.Impact(transform,c.at,Vector3.up,c.aspect,c.look);
+                    }
                     foreach(var t in TrainingTarget.All){
                         if(t.Defeated||Vector3.Distance(c.at,t.Point)>c.radius+.35f)continue;
-                        if(c.op==Op.Strike)Strike(t,true,c.aspect,t.Point,t.Point-c.at);
+                        if(c.op==Op.Strike)Strike(t,true,c.aspect,t.Point,t.Point-c.at,look:c.look,flash:(t.Point-c.at).sqrMagnitude>.64f);
                         else if(t.TryGetComponent<ILaunchReaction>(out var lift))lift.Launch(c.power);
                     }
                     break;
@@ -328,10 +340,11 @@ namespace Boxsand.Magic
                     if(tryBuild==null||!tryBuild(c.at,c.direction,build))
                         throw new InvalidOperationException("설치할 수 없습니다. 지면과 빈 공간을 확인하세요");
                     Sounds.Play(SoundEvent.Matter,c.at,build);
-                    effects.Pop(c.at,c.aspect,Mathf.Min(c.radius,1.1f),false);
+                    Cue(c);
                     break;
                 case Op.Sculpt:
-                    if(((IAbilityWorld)this).Ground.Sculpt(c,player.position)==0&&owner==starting&&!committed)
+                    if(((IAbilityWorld)this).Ground.Sculpt(c,player.position)>0)Cue(c);
+                    else if(owner==starting&&!committed)
                         throw new InvalidOperationException("지형을 바꿀 수 없습니다. 재질과 위치를 확인하세요.");
                     break;
                 case Op.Warp:
@@ -339,9 +352,9 @@ namespace Boxsand.Magic
                     if(!CanArrive(feet))throw new InvalidOperationException("이동할 공간이 막혔거나 조작이 연결돼 있습니다.");
                     var warp=c.Spec(Rune.Warp);
                     Sounds.Play(SoundEvent.Warp,player.position+Vector3.up,warp);
-                    effects.Pop(player.position+Vector3.up,c.aspect,1.4f,false);
+                    effects.Pop(player.position+Vector3.up,c.aspect,1.4f,false,c.look);
                     Arrive(feet);
-                    effects.Pop(player.position+Vector3.up,c.aspect,1.4f,false);
+                    effects.Pop(player.position+Vector3.up,c.aspect,1.4f,false,c.look);
                     break;
                 case Op.Blast:case Op.Beam:case Op.Matter:case Op.Alter:
                     var kind=c.op switch{Op.Blast=>Rune.Blast,
@@ -354,8 +367,8 @@ namespace Boxsand.Magic
                 case Op.Guard:wizard.Ward(owner,c.power,c.duration);break;
                 case Op.Dash:wizard.Push(c.direction*c.power);break;
                 case Op.Buff:wizard.Recover(owner,c.power,c.duration);break;
-                case Op.Pop:effects.Pop(c.at,c.aspect,c.radius,false);break;
-                case Op.Line:effects.Line(c.at,c.direction,c.aspect,c.radius);break;
+                case Op.Pop:effects.Pop(c.at,c.aspect,c.radius,false,c.look);break;
+                case Op.Line:effects.Line(c.at,c.direction,c.aspect,c.radius,c.look);break;
                 case Op.Sound:Sounds.Play(SoundEvent.Hit,c.at,c.Spec(Rune.Bolt));break;
                 case Op.Shape:shapes.Add(owner,c,transform);break;
                 case Op.Impulse:case Op.Physics:case Op.Rotate:case Op.Shade:

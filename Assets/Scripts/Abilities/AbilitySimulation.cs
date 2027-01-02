@@ -44,7 +44,14 @@ namespace Boxsand.Magic
                 "sees"=>State("visibility")*Factor(-id-1,"sight")>0?1:0,_=>0};
         }
         public bool Trace(LuaCast cast,Vector3 at,Vector3 dir,float range,float radius,out Vector3 hit,out Vector3 normal,out int target,out string kind){
-            sawRay=true;target=0;kind="world";
+            sawRay=true;
+            bool found=TraceSurface(at,dir,range,radius,out hit,out normal,out target,out kind);
+            if(found){sawActor|=target<0;sawSurface|=target==0;}
+            return found;
+        }
+        // Rendering a trial must not count as a ray query by the ability.
+        bool TraceSurface(Vector3 at,Vector3 dir,float range,float radius,out Vector3 hit,out Vector3 normal,out int target,out string kind){
+            target=0;kind="world";
             normal=Vector3.up;hit=default;bool found=false;
             if(scenario==11&&Mathf.Abs(dir.y)>.0001f){
                 float t=((dir.y>0?4-radius:10+radius)-at.y)/dir.y;
@@ -74,7 +81,6 @@ namespace Boxsand.Magic
                 target=0;kind="world";range=t;hit=p-normal*radius;found=true;
             }
             if(found&&kind=="world"&&scenario==9&&fixture.medium==Medium.Water)kind="water";
-            if(found){sawActor|=target<0;sawSurface|=target==0;}
             return found;
         }
         public MatterSample? Sample(Vector3 at){

@@ -74,13 +74,46 @@ namespace Boxsand.Magic
             historyText=null;
         }
         public int Launched => serial;
+        // Only the nearest luminous body or a brief impact contributes to the outdoor light grid.
+        internal bool TrySpellLight(Vector3 eye,out Vector4 position,out Vector4 color)
+        {
+            float best=16*16;
+            position=color=default;
+            var pulse=effects.Pulse;
+            if(pulse.enabled){
+                Vector3 p=pulse.transform.position;
+                float distance=(p-eye).sqrMagnitude;
+                if(distance<best){
+                    position=new Vector4(p.x,p.y,p.z,1/8f);
+                    color=pulse.color.linear*(pulse.intensity*.52f);
+                    best=distance;
+                }
+            }
+            foreach(var body in active){
+                if(body.dead)continue;
+                Vector3 p=body.Position;
+                float distance=(p-eye).sqrMagnitude;
+                if(distance>=best)continue;
+                var a=body.ColorKey;
+                var look=body.node.look.Resolve(a);
+                if(body.Field?look.area==AreaSkin.Well:look.heart==Heart.Husk)continue;
+                float r=Mathf.Min(3.4f,1.8f+2*body.radius);
+                position=new Vector4(p.x,p.y,p.z,1/(r*r));
+                color=Color.Lerp(look.Dark(a),look.Light(a),.34f).linear*(a is Aspect.Fire or Aspect.Sun?.86f:.44f);
+                best=distance;
+            }
+            if(best>=256)return false;
+            color*=Mathf.Clamp01((256-best)/112);
+            return true;
+        }
         internal bool Exploring;
         internal bool OutOfRange(Vector3 p)=>Exploring?(p-player.position).sqrMagnitude>60*60:p.sqrMagnitude>10000;
         internal void Shift(Vector3 delta)
         {
             lastStep+=delta;
             foreach(var cast in casts)cast.offset+=delta;
-            shapes.Shift(delta);rigs.Shift(delta);motes.Shift(delta);
+            trails.Shift(delta);
+            effects.Shift(delta);shapes.Shift(delta);rigs.Shift(delta);motes.Shift(delta);
             foreach(var p in placements)if(p.Alive)p.transform.position+=delta;
             foreach(var b in active)b.Shift(delta);
             for(int i=0;i<timers.Count;i++){
@@ -125,7 +158,7 @@ namespace Boxsand.Magic
         {
             ClearMagic();
             foreach (var b in active) Return(b);
-            active.Clear();
+            active.Clear();trails.Clear();
             timers.Clear();
             counters.Clear();
             foreach (var t in TrainingTarget.All) t.ResetHits();
@@ -175,19 +208,25 @@ namespace Boxsand.Magic
             return best;
         }
 
-        void Strike(TrainingTarget target, bool direct, Aspect color,Vector3 point,Vector3 direction,bool sustainedHit=false)
+        void Strike(TrainingTarget target, bool direct, Aspect color,Vector3 point,Vector3 direction,bool sustainedHit=false,EffectStyle look=default,bool flash=true)
         {
             if(target.Defeated)return;
             Hits++;
             Chain = ChainLife > 0 ? Chain + 1 : 1;
             lastHit = Time.time;
             target.Strike(direct,direction);
-            effects.Confirm(target.Mobile?point:target.Point, color, direct, target.Mobile,direction,sustainedHit);
+            effects.Confirm(target.Mobile?point:target.Point, color, direct, target.Mobile,direction,sustainedHit,look,flash);
             if(target.Mobile&&target.TryGetComponent<EnemyMotor>(out var enemy))enemy.SpellHit(target,direct);
             Struck?.Invoke(target, direct);
         }
 
         CastAudio Sounds=>effects.Audio.Spells;
+
+        void Cue(in AbilityCommand cmd){
+            if(!SpellCue.Describe(cmd,out var cue))return;
+            cue.Show(effects.Next());
+            SpellCue.Spray(motes,transform,cmd);
+        }
 
         internal void Impact(RaycastHit contact, Inscription node,Vector3 forward,SpellBody body=null,
             SoundEvent kind=SoundEvent.Hit)
@@ -201,11 +240,16 @@ namespace Boxsand.Magic
             if(!target && hit.gameObject.layer==4)surface=Layer.Water;
             else if(!target && hit.GetComponentInParent<Boxsand.Environment.VoxelTerrain>() is { } terrain)
                 surface=terrain.ImpactLayer(at,contact.normal);
+            if(!target&&Exploring&&sampleAt?.Invoke(at-contact.normal*.08f) is MatterSample matter){
+                surface=matter.kind switch{
+                    Medium.Water=>Layer.Water,Medium.Sand or Medium.Powder=>Layer.Dust,
+                    Medium.Wood=>Layer.Wood,Medium.Metal=>Layer.Metal,_=>surface};
+            }
             Sounds.Play(kind,at,node,body,surface:surface);
-            motes.Impact(transform,at,contact.normal,color);
+            motes.Impact(transform,at,contact.normal,color,node.look,target?Layer.Count:surface);
+            effects.Contact(at,contact.normal,color,node.look);
             Contact?.Invoke(at,forward,node);
-            if (target) Strike(target, true, color,at,forward);
-            else effects.Pop(at, color, .65f,false);
+            if (target) Strike(target, true, color,at,forward,look:node.look,flash:false);
         }
 
         internal void Finish(SpellBody b)
@@ -217,7 +261,7 @@ namespace Boxsand.Magic
             foreach (var extra in b.injections) Children(extra.recipe, extra.node, Context(b));
             if (b.Field)
             {
-                effects.Pop(b.Position,b.ColorKey,b.radius,false);
+                effects.Pop(b.Position,b.ColorKey,b.radius,false,b.node.look);
                 Sounds.Play(SoundEvent.Close,b.Position,b.node,b);
             }
         }
@@ -243,6 +287,7 @@ namespace Boxsand.Magic
             Children(b.recipe, n, f);
         }
 
+        readonly SpellTrails trails=new();
         void Return(SpellBody b)
         {
             b.Recycle();
@@ -251,8 +296,7 @@ namespace Boxsand.Magic
 
         void LateUpdate()
         {
-            if(Time.deltaTime<=0)CancelBeam();
-            else TrackBeam();
+            CheckBeam();
             if (Time.deltaTime <= 0)
             {
                 Sounds.Update(active,player,true);
@@ -267,17 +311,19 @@ namespace Boxsand.Magic
             int steps = Mathf.Clamp(Mathf.CeilToInt(Time.deltaTime * 60), 1, 6);
             float dt = Mathf.Min(Time.deltaTime, .1f) / steps;
             for (int step = 0; step < steps; step++) Simulate(dt);
+            trails.Render(transform);
             Sounds.Update(active,player,false);
         }
 
         void OnDisable()
         {
-            ClearMagic();
+            ClearMagic();trails.Hide();
             if(effects && effects.Audio!=null)Sounds.Clear();
         }
 
         void Simulate(float dt)
         {
+            trails.Advance(dt);
             for (int i = timers.Count - 1; i >= 0; i--)
             {
                 var item = timers[i];

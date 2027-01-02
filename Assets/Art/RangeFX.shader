@@ -56,13 +56,13 @@ Shader "Boxsand/Range FX"
      float x=p.x+.53*(a-.5)+.19*(b-.5)+sin(6*y+4*t)*y*.27;
      float d=1-abs(x)*(1.56+2.3*y)-y*y*.97+(a-.5)*.92+(b-.5)*.46;
      float h=saturate(d-.25*y);
-     half3 col=lerp(half3(1.27,.034,.002),half3(2.37,.54,.016),smoothstep(.02,.59,h));
-     col+=smoothstep(.55,.94,h)*half3(.72,1.42,.54);
-     return half4(col,(smoothstep(-.14,.26,d)+.19*saturate(d+.5))*smoothstep(0,.28,y)*(1-smoothstep(.7,1,y))*i.tint.a*.79);
+     half3 col=lerp(half3(.42,.088,.021),half3(1.08,.379,.066),smoothstep(.02,.59,h));
+     col+=smoothstep(.55,.94,h)*half3(.28,.47,.29);
+     return half4(col,(smoothstep(-.14,.26,d)+.19*saturate(d+.5))*smoothstep(0,.28,y)*(1-smoothstep(.7,1,y))*i.tint.a*.68);
     }
     float alpha=saturate(1-dot(p,p));
     return _Kind<1.5 ? half4(.065,.055,.047,alpha*noise(p*2.2-_Time.y)*i.tint.a*.48) :
-     half4(2,1,.19,alpha*i.tint.a);
+     half4(1.28,.73,.27,alpha*i.tint.a);
    }
    ENDHLSL
   }

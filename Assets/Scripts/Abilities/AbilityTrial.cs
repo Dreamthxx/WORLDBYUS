@@ -11,6 +11,7 @@ namespace Boxsand.Magic
     internal sealed partial class AbilityTrial : IAbilityWorld, ITerrainCells
     {
         internal struct Mark {
+            internal AuraPath track;
             internal float time;
             internal AbilityCommand cmd;
             internal Vector3 at=>cmd.at;
@@ -108,6 +109,13 @@ namespace Boxsand.Magic
         int take,bestScore=-1;
         (Medium medium,Condition condition,int degrees) takeFixture;
         internal float previewSeconds;
+        internal sealed class AuraPath{
+            internal readonly List<Vector3> points=new();
+            internal int handle;
+            internal Vector3 offset;
+            internal float start,end;
+        }
+        internal readonly List<AuraPath> auras=new();
         // Prefer demonstrated outcomes to setup cues. Ties favor the simple,
         // single-target scene over stress tests and synthetic interruptions.
         void ConsiderTake(){
@@ -276,7 +284,7 @@ namespace Boxsand.Magic
                                     c.at+Vector3.up*Mathf.Max(.8f,y),delta=target-from;
                                 Record(new AbilityCommand{op=Op.Bolt,id=24+i,at=from,direction=delta.normalized,
                                     radius=.118f,duration=delta.magnitude/b.settings.speed,speed=b.settings.speed,
-                                    shape="turretShot",aspect=b.settings.aspect},cast.age);
+                                    shape="turretShot",look=b.settings.look,aspect=b.settings.aspect},cast.age);
                             }
                         }
                         continue;
@@ -315,14 +323,20 @@ namespace Boxsand.Magic
                         r.projectileHits++;HitSample(j,14);break;
                     }
                     c.at=next;
-                    if(recording){var sample=c;sample.speed=-1;Record(sample,cast.age);}
+                    if(recording){var sample=c;sample.speed=-1;sample.direction=b.v.normalized;Record(sample,cast.age);}
                     if(hit&&b.left>0&&c.motion is (PathMode.Ricochet or PathMode.Pierce)){
+                        if(recording)Record(new AbilityCommand{op=Op.Pop,shape="contact",direction=normal,look=c.look,at=next,aspect=c.aspect,radius=.82f},cast.age);
                         cast.Hit(i,next,false,true,struck,struck<0?"actor":"world",normal);
                         if(c.motion==PathMode.Ricochet)b.v=-b.v*(b.settings.power>0?b.settings.spin:1);
                         else c.at+=b.v.normalized*(c.radius+1.2f);
                     }else if(hit||b.left<=0){
-                        if(recording)Record(new AbilityCommand{op=Op.Remove,id=i,at=next,aspect=c.aspect,power=hit?1:0,count=struck},cast.age);
+                        if(recording)Record(new AbilityCommand{op=Op.Remove,id=i,at=next,look=c.look,direction=normal,aspect=c.aspect,power=hit?1:0,count=struck},cast.age);
                         b.left=0;cast.Hit(i,next,!hit,false,struck,struck<0?"actor":"world",normal);}
+                }
+                if(recording)foreach(var trace in auras){
+                    if(cast.age<=trace.start||cast.age>=trace.end)continue;
+                    if(Location(cast,trace.handle,false) is Vector3 at)trace.points.Add(at+trace.offset);
+                    else trace.end=cast.age;
                 }
             }
             // A one-shot spell can finish in the same frame as the impulse.
@@ -366,9 +380,9 @@ namespace Boxsand.Magic
             }
             return false;
         }
-        void Record(in AbilityCommand c,float time)
+        void Record(in AbilityCommand c,float time,AuraPath track=null)
         {
-            if(preview.Count<8192)preview.Add(new Mark{time=time,cmd=c});
+            if(preview.Count<8192)preview.Add(new Mark{time=time,cmd=c,track=track});
         }
         public void Apply(LuaCast owner,in AbilityCommand c)
         {
@@ -378,7 +392,22 @@ namespace Boxsand.Magic
                 if(scenario==0&&c.op==Op.Figure&&model.bounds.min.y+c.at.y<-.05f)r.buried=true;
             }
             if(recording){
-                Record(c,owner.age);
+                if(c.op==Op.Aura&&c.shape=="track"){
+                    var trace=new AuraPath{handle=c.count,offset=c.size,start=owner.age,end=owner.age+c.duration};
+                    trace.points.Add(c.at);
+                    auras.Add(trace);
+                    Record(c,owner.age,trace);
+                }else if(c.op is Op.Beam or Op.ChannelBeam){
+                    var ray=c;
+                    bool contact=TraceSurface(c.at,c.direction,60,c.radius*.5f,out var end,out var normal,out int targetId,out _);
+                    ray.size=contact?end:c.at+c.direction*8;
+                    ray.shape=contact?"contact":"miss";
+                    ray.count=targetId;
+                    Record(ray,owner.age);
+                    if(contact&&c.op==Op.Beam)
+                        Record(new AbilityCommand{op=Op.Pop,at=end,direction=normal,aspect=c.aspect,
+                            shape="contact",radius=.81f,look=c.look},owner.age);
+                }else Record(c,owner.age);
             }
             if(c.op==Op.CastMotion){
                 var action=BodyProfile.Human.Clip(c.count).action;
@@ -463,6 +492,7 @@ namespace Boxsand.Magic
                     }
                     return;
                 case Op.Beam:
+                    r.throwsOnCast|=owner.age==0&&(c.at-owner.origin).sqrMagnitude<.01f;
                     if(Nearest(c.at,60) is Vector3 q&&Vector3.Dot((q-c.at).normalized,c.direction)>.94f){r.damage+=14;r.targets++;}
                     return;
                 case Op.Blast:case Op.Draw:case Op.Force:case Op.Reflect:case Op.Time:case Op.Stop:

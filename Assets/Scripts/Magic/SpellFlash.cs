@@ -2,107 +2,176 @@ using UnityEngine;
 
 namespace Boxsand.Magic
 {
+    // A slot is recycled across one-shot impacts, sustained beams and cue volumes.
+    // Tick takes the caller's clock, including the paused workshop replay clock.
     public sealed class SpellFlash : MonoBehaviour
     {
         [SerializeField] LineRenderer line;
         [SerializeField] ParticleSystem sparks;
-        Color tint;
-        float age, width, span;
-        bool beam, strike,discharge;
+        float age,width,span,length;
+        bool contact;
+        // A direct collision often invokes blast/strike synchronously at the
+        // same xyz. Keep the surface normal and let the authored burst replace
+        // the small automatic one. Explicit pop, line and aura are independent.
+        internal bool AtContact(Vector3 p)=>contact&&gameObject.activeSelf&&age<.035f&&(transform.position-p).sqrMagnitude<.04f;
+        internal Vector3 ContactNormal=>mantle.transform.forward;
+        internal void Contact(Vector3 p,Vector3 normal,Aspect style,float size,EffectStyle look){
+            Play(p,p,style,size,false,look,normal);
+            contact=true;
+        }
+        bool beam,volume,release;
+        Vector3 initialRay;
         StormArc arc;
-
-        // Reserved, disabled component for a continuous beam. No flash lifetime or emitter restart.
-        internal void Sustain(Vector3 from,Vector3 to,Aspect style,float width)
-        {
-            transform.position=from;
-            line.transform.rotation=Quaternion.identity;
-            line.transform.localScale=Vector3.one;
-            line.loop=false;line.numCapVertices=5;
-            line.positionCount=2;
-            line.SetPosition(0,Vector3.zero);
-            line.SetPosition(1,to-from);
-            line.startColor=line.endColor=SpellVisual.Tint(style);
-            line.widthMultiplier=width;
+        MeshRenderer mantle;
+        MaterialPropertyBlock block;
+        internal LuaCast Owner {get;set;}
+        int anchor;
+        Vector3 displacement;
+        internal void Bind(LuaCast owner,in AbilityCommand c){
+            Owner=owner;
+            anchor=c.shape=="track"?c.count:int.MinValue;
+            displacement=c.size;
         }
+        EffectStyle ink;
+        Color core;
+        SpellLustre lightFalloff;
 
-        public void Play(Vector3 at, Vector3 end, Aspect style, float size, bool laser)
-        {
-            transform.position = at;
-            tint = SpellVisual.Tint(style);
-            age = 0;
-            beam = laser;
-            strike = false;
-            width = size;
-            discharge=laser&&style==Aspect.Storm&&(end-at).sqrMagnitude>.0025f;
-            line.enabled=!discharge;
-            if(discharge){
+        void StartSlot(Vector3 at,Aspect style,EffectStyle look){
+            contact=release=false;Owner=null;
+            transform.position=at;
+            age=0;
+            line.enabled=false;
+            arc?.Hide();
+            if(!mantle){
+                mantle=SpellWeave.Create(transform);
+                block=new MaterialPropertyBlock();
+                lightFalloff=new SpellLustre(transform);
+                sparks.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+            mantle.enabled=true;
+            ink=look.Resolve(style);
+            ink.Paint(block,style);
+            core=ink.Light(style);
+        }
+        // The release is a short pulse at the source. Reserve the chosen
+        // impact shape for contact, and the particle budget for authored events.
+        internal void Release(Vector3 at,Aspect style,EffectStyle look){
+            StartSlot(at,style,look);
+            release=true;volume=beam=false;span=.18f;
+            mantle.enabled=false;
+            lightFalloff.Set(Color.Lerp(ink.dark,core,.68f));
+            Tick(0);
+        }
+        internal void Area(Vector3 at,Vector3 axis,float radius,float seconds,Aspect style,EffectStyle look){
+            StartSlot(at,style,look);
+            volume=true;beam=false;span=seconds;width=radius;
+            SpellWeave.Attach(mantle,ink,zone:true);
+            mantle.transform.rotation=Quaternion.FromToRotation(Vector3.forward,axis);
+            Tick(0);
+        }
+        internal void Sustain(Vector3 from,Vector3 to,Aspect style,float size,EffectStyle look=default,float elapsed=0){
+            if(!beam||!mantle||!line.enabled||ink.ray!=look.Resolve(style).ray){
+                Play(from,to,style,size,true,look);
+            }else{
+                transform.position=from;
+                ink=look.Resolve(style);
+                ink.Paint(block,style);
+                core=ink.Light(style);
+                width=size;
+                Aim(to-from);
+            }
+            age=elapsed;
+            DrawBeam(1,Mathf.Repeat(age*1.93f,.38f));
+        }
+        void Aim(Vector3 delta){
+            length=delta.magnitude;
+            line.SetPosition(1,delta);
+            if(length<.001f){line.enabled=mantle.enabled=false;arc?.Hide();lightFalloff.Draw(0,0);return;}
+            mantle.enabled=true;
+            mantle.transform.rotation=Quaternion.LookRotation(delta);
+            if(ink.ray==RaySkin.Forked){
                 arc??=new StormArc(transform);
-                arc.Show(end-at,size);
-            }else arc?.Hide();
-            span=discharge?.34f:laser?.24f:.39f;
-            line.startColor = line.endColor = tint;
-            line.transform.localScale = Vector3.one;
-            if (laser&&!discharge)
-            {
-                line.transform.rotation = Quaternion.identity;
-                line.loop = false;
-                line.positionCount = 10;
-                for (int i = 0; i < 10; i++)
-                {
-                    Vector3 p = (end-at) * (i / 9f);
-                    line.SetPosition(i, p);
-                }
-            }
-            else if(!laser)
-            {
-                line.transform.rotation = Quaternion.Euler(Random.Range(-19,19),0,Random.Range(-22,22));
-                SpellVisual.Circle(line, 40);
-            }
-            sparks.Clear();
-            var main = sparks.main;
-            main.startColor = tint;
-            main.startSpeed = new ParticleSystem.MinMaxCurve(2, Mathf.Max(3, size*5));
-            main.startLifetime=new ParticleSystem.MinMaxCurve(.09f,.24f);
-            main.startSize=new ParticleSystem.MinMaxCurve(.028f,.092f);
-            sparks.Emit(laser ? 4 : size<.45f ? 4 : 12);
-            Update();
-        }
-
-        public void Strike(Vector3 point, Aspect style, bool direct)
-        {
-            var camera = Camera.main;
-            Vector3 normal = camera ? (camera.transform.position-point).normalized : Vector3.back;
-            var at = point + normal*.38f;
-            Play(at, at, style, direct ? 1.42f : 1.08f, false);
-            strike = true;
-            span = .24f;
-            var ring = line.transform;
-            ring.rotation = Quaternion.LookRotation(Vector3.Cross(normal,Vector3.right),normal);
-            line.positionCount = 48;
-            for (int i=0; i<48; i++)
-            {
-                float a = i*Mathf.PI/24f;
-                float r = i%4==0 ? (i%12==0 ? 1.19f : .87f) : .49f;
-                line.SetPosition(i,new Vector3(Mathf.Sin(a)*r,0,Mathf.Cos(a)*r));
+                arc.Show(delta,width,ink);
             }
         }
-
+        void DrawBeam(float fade,float pulse){
+            if(!mantle.enabled)return;
+            if(ink.ray==RaySkin.Forked)arc?.Tick(pulse);
+            line.widthMultiplier=width*fade*(ink.ray==RaySkin.Forked?.14f:.31f);
+            var c=core;c.a=(.8f+.08f*Mathf.Cos(age*12))*fade;line.startColor=line.endColor=c;
+            float r=Mathf.Min(length*.24f,width*.98f)*fade;
+            mantle.transform.localScale=new Vector3(r,r,length);
+            lightFalloff.Set(core);
+            lightFalloff.Draw(Mathf.Min(1.25f,width*5),fade*.59f,line.GetPosition(1));
+            Apply(fade);
+        }
+        internal void Play(Vector3 at,Vector3 end,Aspect style,float size,bool laser,EffectStyle look=default,Vector3 axis=default){
+            StartSlot(at,style,look);
+            beam=laser;volume=false;width=size;
+            if(laser){
+                span=ink.ray==RaySkin.Forked?.36f:.32f;
+                line.enabled=true;line.loop=false;line.numCapVertices=4;
+                line.transform.rotation=Quaternion.identity;
+                line.transform.localScale=Vector3.one;
+                line.positionCount=2;
+                line.SetPosition(0,Vector3.zero);
+                SpellWeave.Attach(mantle,ink,ray:true);
+                initialRay=end-at;
+                Aim(initialRay);
+            }else{
+                span=.38f+Mathf.Min(size,3)*.066f;
+                SpellWeave.Attach(mantle,ink,hit:true);
+                mantle.transform.rotation=Quaternion.FromToRotation(Vector3.forward,axis.sqrMagnitude>.01f?axis:Vector3.up);
+            }
+            Tick(0);
+        }
+        internal void Strike(Vector3 point,Aspect style,bool direct,EffectStyle look=default){
+            var camera=Camera.main;
+            Vector3 normal=camera?(camera.transform.position-point).normalized:Vector3.back;
+            Play(point+normal*.38f,point,style,direct?1.12f:.81f,false,look,normal);
+        }
+        void Apply(float thickness){
+            block.SetFloat("_Phase",age);
+            block.SetFloat("_Thin",thickness);
+            block.SetFloat("_Progress",beam?0:age/span);
+            mantle.SetPropertyBlock(block);
+        }
+        void OnDisable()=>Owner=null;
         void Update()=>Tick(Time.deltaTime);
-        internal void Tick(float dt)
-        {
-            if(!enabled&&dt>0)sparks.Simulate(dt,true,false,false);
-            age += dt;
-            float t = Mathf.Clamp01(age / span);
-            if(discharge)arc.Tick(t);
-            if (strike)
-            {
-                var c = Color.Lerp(Color.white, tint, Mathf.Clamp01(t*4));
-                c.a = 1-t;
-                line.startColor = line.endColor = c;
+        internal void Tick(float dt){
+            age+=dt;
+            if(age>=span){gameObject.SetActive(false);return;}
+            if(Owner!=null&&anchor!=int.MinValue){
+                if(Owner.Anchor(anchor) is not Vector3 at){gameObject.SetActive(false);return;}
+                transform.position=at+displacement;
             }
-            if (!beam) line.transform.localScale = Vector3.one * width * (1-(1-t)*(1-t));
-            line.widthMultiplier = (beam ? width*1.24f : strike ? .085f : Mathf.Min(.105f,width*.12f)) * (1-t);
-            if (t >= 1) gameObject.SetActive(false);
+            float t=age/span,fade=1-t*t;
+            if(release){
+                lightFalloff.Draw(.47f+.17f*t,.69f*(1-t)*(1-t));
+                return;
+            }
+            if(beam){
+                // Single rays leave the launch point after the first flash.
+                // Keep the original impact fixed even across a world shift.
+                float tail=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.17f,1,t));
+                Vector3 next=initialRay*(1-tail);
+                transform.position+=line.GetPosition(1)-next;
+                if(tail>0)Aim(next);
+                DrawBeam(fade,t);return;
+            }
+            float scale;
+            if(volume){
+                scale=.91f+.09f*Mathf.SmoothStep(0,1,t*5);
+                fade=Mathf.Min(1,(1-t)*5)*(.82f+.18f*Mathf.Cos(7*age));
+            }else{
+                scale=1;
+                fade=1-.44f*t;
+            }
+            mantle.transform.localScale=Vector3.one*(width*scale);
+            lightFalloff.Set(Color.Lerp(ink.dark,core,.73f),!volume&&ink.bloom is Bloom.Ripple or Bloom.Corona);
+            float flash=1-Mathf.SmoothStep(0,1,t*3.35f);
+            lightFalloff.Draw(Mathf.Min(width*scale*(volume?1.1f:1.12f),volume?3.5f:1.73f),volume?.12f*fade:flash*.76f+.082f*(1-t));
+            Apply(fade);
         }
     }
 }

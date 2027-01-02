@@ -48,7 +48,9 @@ namespace Boxsand.Environment
         }
         public void Cloud(Vector3 p,Medium m)
         {
-            if(count<240)Add(m==Medium.Smoke?25:m==Medium.Steam?24:26,p,Vector3.up*.8f+Random.insideUnitSphere*.29f,.32f,.82f);
+            if(count>=240)return;
+            var drift=Random.insideUnitSphere;
+            Add(m==Medium.Smoke?25:m==Medium.Steam?24:26,p,Vector3.up*.8f+drift*.29f,.32f+drift.x*.089f,.82f+drift.z*.22f);
         }
         public void Ripple(Vector3 p,float width)=>Add(22,p,Vector3.zero,width,.85f);
         public void Spray(Vector3 p,int n,float strength,bool shards=false)
@@ -82,7 +84,8 @@ namespace Boxsand.Environment
                 }
                 else if(a.mode==22)
                 {
-                    x=Vector3.right*a.width*(1-f);y=Vector3.forward*a.width*(1-f);
+                    float radius=a.width*(1-f*f);
+                    x=Vector3.right*radius;y=Vector3.forward*radius;
                 }
                 else
                 {
@@ -92,7 +95,7 @@ namespace Boxsand.Environment
                         y=a.v.normalized*a.width*1.74f;
                         x=Vector3.Cross(y,eye.forward).normalized*a.width*.68f;
                     }
-                    else {x*=1.6f-f;y*=1.6f-f;}
+                    else {x*=1.78f-1.36f*f;y*=1.49f-f;a.v.x+=dt*.25f;}
                     a.p+=a.v*dt;
                 }
                 int n=vertices.Count;

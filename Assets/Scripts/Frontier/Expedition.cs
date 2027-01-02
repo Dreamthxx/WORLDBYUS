@@ -340,6 +340,8 @@ namespace Boxsand.Frontier
             float surface=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,14,worldY));
             var mist=Color.Lerp(CavernMist(worldY),new Color(.73f,.835f,.87f),surface);
             Shader.SetGlobalFloat("_EntityCave",1-surface);
+            var air=mist.linear;
+            Shader.SetGlobalVector("_SpellAir",new Vector4(air.r,air.g,air.b,1));
             sky.SetColor("_Horizon",mist);
             sky.SetFloat("_Daylight",surface);
             lens.backgroundColor=mist;
@@ -354,7 +356,7 @@ namespace Boxsand.Frontier
             stone.SetVector("_SurveyOrigin",corner);plants.SetVector("_SurveyOrigin",corner);
             water.SetVector("_SurveyOrigin",corner);water.SetVector("_Actor",actor);
             stream.Sunlight(p);
-            stream.Illuminate(p,flames,spray,audioBus);
+            stream.Illuminate(p,flames,spray,audioBus,world);
             if(chip)matter.DrawChips(chip,stone);
             if(now<refresh)return;
             refresh=now+.22f;
@@ -367,6 +369,7 @@ namespace Boxsand.Frontier
         void OnApplicationPause(bool paused){if(paused)Save();}
         void OnDisable(){
             Shader.SetGlobalInt("_GlowCount",0);Shader.SetGlobalFloat("_EntityCave",0);
+            Shader.SetGlobalVector("_SpellAir",Vector4.zero);
             if(Active)Save();
         }
         void OnDestroy(){

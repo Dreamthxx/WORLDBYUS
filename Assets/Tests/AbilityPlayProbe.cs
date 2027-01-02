@@ -198,7 +198,7 @@ public sealed class AbilityPlayProbe : MonoBehaviour
             Require(root.Q<Label>("abilityStatus").text.Contains("검증 완료"),root.Q<Label>("abilityStatus").text);
             var shelf=root.Q<ScrollView>("abilityShelf");
             Require(shelf.Q<Button>("toggleBasics")!=null&&shelf.Query<Label>(className:"entryName").ToList().Count==
-                5+FindFirstObjectByType<SpellBook>().Saved.Count,"five examples, saved spells and collapsed basics");
+                7+FindFirstObjectByType<SpellBook>().Saved.Count,"seven examples, saved spells and collapsed basics");
             void ToggleBasics(){
                 var button=shelf.Q<Button>("toggleBasics");
                 using var submit=NavigationSubmitEvent.GetPooled();

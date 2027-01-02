@@ -79,16 +79,20 @@ Shader "Boxsand/Element surface"
     if(m>19)
     {
      float f=i.state.z, r=length(uv);
-     if(m<21.5)return half4(lerp(half3(.09,.57,.86),half3(1.3,1.7,2),saturate(.75-uv.x)),saturate(f*4)*step(m<20.5?r:abs(uv.x)+abs(uv.y),1));
-     if(m<22.5)return half4(.62,.95,1,f*(1-smoothstep(0,.04,abs(r-.94))));
+     if(m<21.5)return half4(lerp(half3(.17,.42,.56),half3(.91,1.05,1.14),saturate(.75-uv.x)),saturate(f*4)*step(m<20.5?r:abs(uv.x)+abs(uv.y),1));
+     if(m<22.5){
+      float wave=noise(uv*3+t*.31);
+      float edge=abs(r-.91-.053*wave);
+      return half4(.57,.81,.89,f*(.34+.58*wave)*(1-smoothstep(0,.062,edge)));
+     }
      if(m<23.5)
      {
       float l=abs(uv.x);
       float core=1-smoothstep(.05,.24,l);
-      return half4(half3(.027,.38,2.1)+core*half3(2.5,2.8,3),saturate((1-l)*1.35)*saturate(f*4));
+      return half4(half3(.28,.51,.92)+core*half3(.82,.78,.87),saturate((1-l)*1.35)*saturate(f*2.7));
      }
      float cloud=saturate(1-r*r)*noise(uv*2+t*.8);
-     return half4(m<24.5?half3(.92,.99,1):m<25.5?half3(.065,.075,.09):half3(.72,.8,.12),f*cloud*.82);
+     return half4(m<24.5?half3(.92,.99,1):m<25.5?half3(.065,.075,.09):half3(.72,.8,.12),smoothstep(0,.24,1-f)*f*cloud*.73);
     }
     float3 w=i.w;
     float2 p=w.xz+float2(.61,1)*w.y*(m<3.5?1:i.flow.w);

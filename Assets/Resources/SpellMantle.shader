@@ -9,6 +9,7 @@ Shader "Boxsand/Spell mantle"
    #pragma vertex vert
    #pragma fragment frag
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+   #include "SpellAir.hlsl"
    CBUFFER_START(UnityPerMaterial)
     float _Phase, _Style, _Charge, _Pulse;
    CBUFFER_END
@@ -20,29 +21,21 @@ Shader "Boxsand/Spell mantle"
     if(part.x<.5){
      float flow=sin(dot(p,float3(4,6,3))+8*t)+sin(dot(p,float3(-6,4,5))+11*t);
      p*=.90+.045*flow;
-     p.z-=.24*max(0,-p.z);
+     p.z-=.09*max(0,-p.z);
      float heat=saturate(.58+.18*p.y+.14*flow+.16*p.z);
      col=lerp(float3(.97,.28,.064),float3(1.44,1.03,.51),heat);
-    }else if(part.x<1.5){
+    }else{
      float angle=s*6.283+sin(f*6+s*33+t*5)*.28;
      float2 radial=axis(angle),side=float2(-radial.y,radial.x);
-     float length=2.05+2.8*seed+.55*sin(s*17+t*9);
+     float length=1.16+.47*seed+.16*sin(s*17+t*9);
      float size=(.34+.15*seed)*sin(f*3.14159)*(1.2-.7*f);
      float wave=sin(f*9-t*12+s*51);
      p.xy=radial*(.61+.19*wave+.18*sphere.x-.42*f*f)+
           side*(size*sin(part.w)+.32*f*cos(f*7-t*8+s*39));
-     p.y+=.6*f*f;
+     p.y+=.38*f*f;
      p.z=.53-f*length;
      float k=saturate(.44+.23*wave+.18*cos(part.w)+.38*f);
      col=lerp(float3(1.25,.64,.18),float3(.65,.115,.027),k);
-    }else{
-     float life=frac(seed+t*(1.45+frac(s*11)*1.5));
-     float angle=s*54.9+life*.52;
-     p=sphere*float3(.055,.055,.18)*(1-life*life);
-     p.xy+=axis(angle)*(.68+life*(.44+frac(s*21)*1.7));
-     p.y+=life*life*.88;
-     p.z-=life*(2.74+seed*3.35);
-     col=lerp(float3(1.24,.64,.23),float3(.19,.071,.027),life);
     }
     return p;
    }
@@ -80,6 +73,7 @@ Shader "Boxsand/Spell mantle"
     else p=fire(v,uv,o.tint);
     o.world=TransformObjectToWorld(p);
     o.pos=TransformWorldToHClip(o.world);
+    o.tint=spellAtmosphere(o.tint,spellVeil(o.pos.w));
     o.coord=float3(uv.x,v.xy);
     return o;
    }

@@ -1,6 +1,6 @@
 # 능력 공방
 
-**[Lua 기술 언어 API 6와 전체 예제](../../기술언어.md)**에서 명령 143개와 콜백 13개, 한도와 검증 규칙을 확인한다. 공방에서 바로 시험할 수 있는 시연은 다섯 가지다. **지상 포탈**은 자유 세계 지하에서 지형을 조회하고 입구에 걸어 들어가면 지표로 이동한다. **빛줄기**는 입력을 유지하는 동안 조준을 따라가고, [망치 척후병](../../Preview/LuaScout.gif)은 소환한 캐릭터의 동작과 공격을 연결한다. **황동 전차**는 탑승과 조작을 다룬다. **벌목 번개**는 조준한 표면의 재질이 목재일 때만 충돌점 주변을 파괴한다. 연습장의 관문을 지나 월드 상호작용 구역의 목재 벽에서 시험한다. 황동 갈고리와 거울 파수꾼 등 추가 예제는 기술 언어 문서에서 복사해 직접 실행할 수 있다.
+**[Lua 기술 언어 API 6와 전체 예제](../../기술언어.md)**에서 명령 145개와 콜백 13개, 한도와 검증 규칙을 확인한다. 공방에서 바로 시험할 수 있는 시연은 일곱 가지다. **겹쳐진 결계**는 영역과 리본, **초승달 파동**은 발사와 명중 연출을 서로 다르게 조합한다. [연출 선택과 코드 복사](../../Preview/EffectLibrary.html)에서 각 요소를 비교할 수 있다. **지상 포탈**은 자유 세계 지하에서 지형을 조회하고 입구에 걸어 들어가면 지표로 이동한다. **빛줄기**는 입력을 유지하는 동안 조준을 따라가고, [망치 척후병](../../Preview/LuaScout.gif)은 소환한 캐릭터의 동작과 공격을 연결한다. **황동 전차**는 탑승과 조작을 다룬다. **벌목 번개**는 조준한 표면의 재질이 목재일 때만 충돌점 주변을 파괴한다. 연습장의 관문을 지나 월드 상호작용 구역의 목재 벽에서 시험한다. 황동 갈고리와 거울 파수꾼 등 추가 예제는 기술 언어 문서에서 복사해 직접 실행할 수 있다.
 
 Unity 6000.0.62f1에서 `Assets/Scenes/SampleScene.unity`를 실행한 뒤 **연습장**이나 **자유 세계**에 들어가 **Tab**으로 공방을 연다. [실행 화면](../../Preview/GlassForge.png)
 
@@ -163,3 +163,13 @@ Unity 배치 테스트는 열려 있지 않은 프로젝트 복사본에서 실�
 - `-batchmode -executeMethod MatterCheck.Run -effectCheck`로 지속 화상, 발사·조종 비용, 띄우기, 입자 조합과 회수를 확인한다.
 - `-batchmode -force-d3d11 -executeMethod MatterCheck.Run -constructCheck`로 기본 마법 23종의 설명, 포탑의 장기 발사와 피격·파괴, 은신과 해제, 근접 피해를 확인한다. `Logs/Mirror.png`와 `Logs/FrostVolley.png`에 화면을 기록한다.
 - `-batchmode -force-d3d11 -executeMethod MatterCheck.Run -abilityCheck`로 공방 UI, 대가, 실제 지형 파괴, 물 생성과 결빙, 별도 탐사 월드 저장 및 재접속을 확인한다. 화면은 `Logs/AbilityWorkshop.png`에 기록한다.
+
+## 공방 이펙트 도감 갱신
+
+Unity 편집기의 격리 프로젝트에서 `-executeMethod MatterCheck.Run -effectCheck -artCheck -gallery`로 도감 프레임을 저장한다. `-vfxStudy`를 더하면 기본 마법과 Lua 예제의 공방 재생도 `Logs/Study`에 기록한다.
+
+`-effectCheck`에 `-worldFlight`를 함께 지정하면 `Logs/Flight-*`에 별도 월드를 열고 화염구를 발사한다. 지표면 접촉, 폭발 횟수와 조명 소멸을 검사하고 `Logs/FieldFlight0.png`부터 42프레임을 저장한다.
+
+`-effectCheck -aimStudy`는 기본 주문의 발사점 선택을 검사하고 3인칭 어깨 시점과 1인칭 상향 조준에서 실제 발사점과 손의 일치를 확인한다. `Logs/Wrist*.png`는 빙결 광선의 연속 프레임이다. `Logs/Matrix-{각도}-{잔상}-{프레임}.png`는 4열 3행의 몸체 표다. 각도 0은 뒤쪽 9도, 1은 측면 82도다. 프레임 10과 13은 이동, 15는 본체 제거 직후, 18과 23은 감쇠와 소멸을 보여준다. 잔상 8은 대조군이다. `-beamCheck`에서 지속 광선의 손 위치와 차폐를 검사한다.
+
+Pillow가 설치된 Python으로 `python Tools/Abilities/build_effect_library.py <Gallery 폴더 경로>`를 실행하면 [도감](../../Preview/EffectLibrary.html)의 내장 이미지가 교체된다. 항목을 추가하거나 순서를 바꿀 때는 `EffectProbe`의 촬영 순서와 HTML의 이름, 분류, Lua 예제도 함께 확인한다.

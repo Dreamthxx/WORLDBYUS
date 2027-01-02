@@ -28,7 +28,7 @@ namespace Boxsand.Magic
             weapon=command;next=.2f;
             projectile=new SpellRecipe("설치물 발사");
             var n=projectile.Add(Rune.Bolt);
-            n.aspect=command.aspect;n.radius=.118f;n.speed=command.speed;
+            n.look=command.look;n.aspect=command.aspect;n.radius=.118f;n.speed=command.speed;
             n.time=(command.radius+1)/command.speed;
         }
         internal void Damage(float amount)
@@ -138,7 +138,7 @@ namespace Boxsand.Magic
             obj.hp=obj.maxHp=spec.power;obj.threat=spec.spin;obj.life=spec.duration;obj.projectile=null;obj.flash=0;obj.showUntil=0;obj.supportCheck=.5f;obj.scan=0;obj.tracked=null;
             obj.hull.SetPropertyBlock(null);obj.crown.SetPropertyBlock(null);
             obj.gameObject.SetActive(true);
-            effects.Pop(at+Vector3.up*.15f,spec.aspect,.48f,false);
+            effects.Pop(at+Vector3.up*.15f,spec.aspect,.48f,false,spec.look);
         }
         internal Construct Lure(Vector3 eye,float range)
         {
@@ -207,7 +207,7 @@ namespace Boxsand.Magic
                 if(!Allow(1))continue;
                 var n=p.projectile.nodes[1];
                 var shot=Launch(p.projectile,n,new CastFrame{at=at,forward=axis,aim=target.Point});
-                if(shot){Sounds.Play(SoundEvent.Bolt,at,n,shot);effects.Pop(at,n.aspect,.23f,false);}
+                if(shot){Sounds.Play(SoundEvent.Bolt,at,n,shot);effects.Pop(at,n.aspect,.23f,false,n.look);}
             }
         }
         void Retire(Construct p){

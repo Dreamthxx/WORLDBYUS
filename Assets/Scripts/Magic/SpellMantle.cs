@@ -38,9 +38,9 @@ namespace Boxsand.Magic
                 }
             }
             Surface(0,0,12,18);
-            int strands=field?6:10;
+            int strands=field?6:7;
             for(int i=0;i<strands;i++)Surface(1,i/(float)strands,field?23:9,field?4:6);
-            for(int i=0;i<24;i++)Surface(2,i/24f,2,4);
+            if(field)for(int i=0;i<24;i++)Surface(2,i/24f,2,4);
             var mesh=new Mesh{name=field?"Accretion":"Flame"};
             mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(faces,0);
             mesh.bounds=new Bounds(Vector3.zero,Vector3.one*(field?2.5f:14));

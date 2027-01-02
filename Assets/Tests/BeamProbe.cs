@@ -176,6 +176,7 @@ end",Aspect.Frost);
         var flash=Member<SpellFlash>(spells.Effects,"sustained");
         if(!flash)yield break;
         var line=Member<LineRenderer>(flash,"line");
+        Check(Distance(flash.transform.position,caster.Muzzle)<.001f,"held beam tracks current rendered hands");
         var end=line.GetPosition(1);
         Check(line.enabled&&spells.Effects.Audio.Beam>0,"one visible beam and sustained audio");
         Shot("HeldBeam",new Vector3(4,2.4f,-8),new Vector3(0,1.12f,-3.6f),42);

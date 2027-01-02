@@ -36,7 +36,9 @@ namespace Boxsand.Magic
         // Only consulted before the first gameplay action. A successful ray can hit a
         // wall, a board, or the wrong material. Lua decides whether to accept it.
         bool queriedTarget,startedAction;
-        internal static bool OpeningCue(Op op)=>op is Op.CastMotion or Op.Sound or Op.Emit or Op.Ribbon or Op.Line or Op.Pop;
+        float nextFlowCue;
+        internal EffectStyle Appearance=>appearance;
+        internal static bool OpeningCue(Op op)=>op is Op.Aura or Op.CastMotion or Op.Sound or Op.Emit or Op.Ribbon or Op.Line or Op.Pop;
         internal bool RejectedOpening=>!startedAction&&stopping&&(queriedTarget||metrics.commands==0);
         internal bool NoTargetAction=>RejectedOpening||
             queriedTarget&&timers.Count==0&&(recipe.permit.steered||metrics.commands==0&&!Listening&&!watches&&update.IsNil());
@@ -77,7 +79,7 @@ namespace Boxsand.Magic
             recipe=source; world=host; random=new System.Random(seed);
             CheckSource(source.lua);
             vm=new Script(CoreModules.None);
-            Register();RegisterTerrain();RegisterDesign();RegisterSystems();RegisterPrimitives();RegisterActors();RegisterEvents();
+            Register();RegisterTerrain();RegisterEffects();RegisterDesign();RegisterSystems();RegisterPrimitives();RegisterActors();RegisterEvents();
             // One reusable coroutine per cast. Every resume has a VM instruction quota,
             // including the top level. Never expose the dispatcher or yield to user code.
             var loop=vm.LoadString(@"local wait=...
@@ -99,7 +101,7 @@ namespace Boxsand.Magic
             random=new System.Random(seed);
             ResetSystems();stopping=false;writes=0;
             age=tick=charge=0;
-            terrainReads=serial=apiCalls=work=callbacks=historyIndex=0;
+            nextFlowCue=0;appearance=default;styleCount=auraCount=terrainReads=serial=apiCalls=work=callbacks=historyIndex=0;
             executing=ended=false; offset=Vector3.zero;
             metrics=new AbilityReport();
             vm.Globals.Clear();
@@ -240,6 +242,18 @@ namespace Boxsand.Magic
         DynValue Submit(AbilityCommand c,DynValue hit=null)
         {
             if(stopping)return DynValue.Nil;
+            c.look=appearance;
+            if(c.op is Op.Heal or Op.Buff or Op.Guard or Op.Lift or Op.Dash or Op.Flow or Op.Time or Op.Draw or Op.Stop or Op.Reflect or Op.Force or Op.Field)
+                c.aspect=SpellVisual.First(recipe);
+            if(c.op is Op.Kick or Op.Affect or Op.Possess or Op.Harm or Op.Repair or Op.Delta){
+                c.aspect=SpellVisual.First(recipe);
+                if(Anchor(c.id) is Vector3 point)c.at=point;
+                else c.skipCue=true;
+            }
+            if(!c.skipCue&&c.op is Op.Flow or Op.Field or Op.Kick or Op.Affect or Op.Harm or Op.Repair or Op.Delta){
+                c.skipCue=age<nextFlowCue;
+                if(!c.skipCue)nextFlowCue=age+.22f;
+            }
             if(c.op==Op.Follow&&c.id==0)link=c.count;
             if(c.op==Op.Detach)link=0;
             if(c.op is Op.Capture or Op.Focus||link!=0)tick=Lifetime;
@@ -258,7 +272,7 @@ namespace Boxsand.Magic
                 }
             }
             if(c.op==Op.Remove)impacts.Remove(c.id);
-            if(c.op is Op.CastMotion or Op.Rate or Op.Shape or Op.Buff or Op.Guard or Op.Figure or Op.Affect or Op.Spin or Op.Possess or Op.Ribbon or Op.Emit)tick=Mathf.Max(tick,age+c.duration);
+            if(c.op is Op.Aura or Op.CastMotion or Op.Rate or Op.Shape or Op.Buff or Op.Guard or Op.Figure or Op.Affect or Op.Spin or Op.Possess or Op.Ribbon or Op.Emit)tick=Mathf.Max(tick,age+c.duration);
             if(c.op==Op.State){
                 tick=Mathf.Max(tick,age+c.duration);
             }

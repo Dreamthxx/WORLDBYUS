@@ -7,6 +7,13 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using static UnityEngine.Vector3;
 
+sealed class InventoryProbeItem : InventoryItem
+{
+    public bool allowed;
+    public int uses;
+    public override bool TryUse(HumanMotor player){uses++;return allowed;}
+}
+
 public sealed partial class MatterProbe
 {
     IEnumerator ActionTrial()
@@ -27,21 +34,36 @@ public sealed partial class MatterProbe
         Keys(Key.W,Key.Q);
         for(int i=1;i<=36;i++){
             yield return null;
-            if(i==2){
-                Check(walker.Rolling&&!walker.Evading&&!walker.DashActive&&walker.Vitals.Stamina==85,"ground Q costs 15, vulnerable windup");
+            if(i==1){
+                Check(walker.Rolling&&!walker.Evading&&!walker.DashActive&&walker.Vitals.Stamina==82&&Distance(origin,walker.transform.position)>.02f,"ground Q moves immediately, costs 18");
                 Keys();
             }
-            if(i==14){
+            if(i==8){
                 Capture("LiveRoll");
                 var hip=walker.transform.Find("Model/Hips");
                 Check(walker.Evading&&hip&&hip.up.y<-.4f,"roll shoulder inversion and dodge");
                 walker.ReceiveHit(16,zero,origin,forward,DamageCause.WolfBite);
                 Check(walker.Vitals.Health==100,"dodge blocks a bite");
             }
-            if(i==22)Check(walker.Rolling&&!walker.Evading,"vulnerable recovery");
+            if(i==13)Check(walker.Rolling&&!walker.Evading,"vulnerable recovery");
+            if(i==20)Check(!walker.Busy&&walker.DashReady>.99f,"roll hands control back by frame 20");
         }
         float distance=Distance(origin,walker.transform.position);
         Check(!walker.GroundAction&&Mathf.Abs(distance-2.86f)<.08f,$"roll returns to control after {distance:F2} m");
+        walker.ResetPractice();walker.Relocate(start);
+        for(int i=0;i<6;i++)yield return null;
+        Keys(Key.W,Key.Q);
+        for(int i=1;i<=21;i++){
+            yield return null;
+            if(i==1)Keys();
+            if(i==16)Keys(Key.D,Key.Q);
+            if(i==17)Keys(Key.D);
+        }
+        Check(walker.Rolling&&walker.ActionPhase<.25f&&walker.Vitals.Stamina==64&&walker.transform.position.x>.05f,
+            $"buffered roll turns immediately, phase {walker.ActionPhase:F2}, stamina {walker.Vitals.Stamina}");
+        Keys();
+        walker.ResetPractice();walker.Relocate(start);
+        for(int i=0;i<8;i++)yield return null;
         var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);
         wall.transform.position=walker.transform.position+walker.transform.forward*1.7f+up;
         wall.transform.localScale=new Vector3(5,2,.2f);
@@ -63,7 +85,7 @@ public sealed partial class MatterProbe
         Keys(Key.LeftShift,Key.W,Key.C);
         yield return null;if(sequence)Capture("SlideRun06");
         yield return null;if(sequence)Capture("SlideRun07");
-        Check(walker.GroundAction&&!walker.Rolling&&!walker.Evading&&Mathf.Abs(walker.Vitals.Stamina-stamina+8)<.1f,"sprinting C slides, costs 8");
+        Check(walker.GroundAction&&!walker.Rolling&&!walker.Evading&&Mathf.Abs(walker.Vitals.Stamina-stamina+9)<.1f,"sprinting C slides, costs 9");
         var pelvis=walker.transform.Find("Model/Hips");
         float high=0,low=float.MaxValue,step=0,last=pelvis.localPosition.y,stance=1;
         for(int i=0;i<22;i++){
@@ -153,12 +175,46 @@ public sealed partial class MatterProbe
         hunter.gameObject.SetActive(false);Destroy(hunter.gameObject);
         Keys();
         targets.SetActive(true);
+        var bag=walker.Inventory;
+        var item=ScriptableObject.CreateInstance<InventoryProbeItem>();
+        item.name="Trial";item.displayName="사용 검사";
+        Check(bag.TryAdd(item)&&bag.TryAdd(item)&&bag.TryAdd(item)&&!bag.TryAdd(item),"three slots without stacking");
+        Keys(Key.Digit7,Key.E);
+        yield return null;
+        Check(bag.Selected==1&&bag[1]&&item.uses==1,"failed use keeps selected item");
+        Keys();yield return null;
+        item.allowed=true;
+        Keys(Key.E);
+        yield return null;yield return null;
+        Check(!bag[1]&&bag[0]&&bag[2]&&bag.Selected==2&&item.uses==2,"E consumes once and selects next item");
+        using(var data=new System.IO.MemoryStream()){
+            using var writer=new System.IO.BinaryWriter(data);
+            using var reader=new System.IO.BinaryReader(data);
+            bag.Write(writer);writer.Flush();data.Position=0;
+            bag.Clear();
+            bag.Read(reader,path=>path=="Items/Trial"?item:null);
+            Check(bag.Selected==2&&bag[0]==item&&!bag[1]&&bag[2]==item&&data.Position==data.Length,
+                "inventory restores item keys, empty slots and selection");
+        }
+        Keys();yield return null;
         walker.Relocate(gate.transform.TransformPoint(back*1.8f));
         yield return null;
         Check(!gate.Inside,"outside automatic gateway");
         Keys(Key.E);
         yield return null;
-        Check(gate.Inside,"E enters nearby gate");
+        Check(gate.Inside&&item.uses==2&&bag[2],"E enters nearby gate without using item");
+        bag.Clear();Destroy(item);
+        walker.Vitals.Refill();
+        var caster=FindFirstObjectByType<SpellCaster>();
+        var rune=new SpellRecipe("mana check");
+        rune.Add(Rune.Blast);
+        caster.Shoot(rune);
+        Check(walker.Vitals.Mana==100-SpellRecipe.RuneManaCost&&walker.Vitals.Stamina==100,"rune consumes mana only");
+        walker.Vitals.SpendMana(walker.Vitals.Mana);
+        for(int i=0;i<8;i++)yield return null;
+        caster.Shoot(rune);
+        Check(caster.Recovery==0&&walker.Vitals.Mana==0&&walker.Vitals.Stamina==100,"empty mana blocks rune");
+
         InputSystem.RemoveDevice(trialKeys);
         // Use a separate mixer. Never read the running DSP thread's voice state.
         var audio=new SpellAudio(48000);

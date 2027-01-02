@@ -38,6 +38,11 @@ namespace Boxsand
                 motor.Vitals.Defeated||motor.Piloting||motor.Linked,motor.SpellYaw,motor.HitLean);
             if(motor.ActionPose(out var action,out var phase))
                 BipedPose.Apply(joints,gait.transform,BodyProfile.Human,action,motor.LiveFrame(phase,gait.Turn));
+            if(action==MotionId.Slide&&motor.SlidePitch!=0){
+                var hips=joints.At(RigSocket.Hips);
+                float weight=MotionPath.Ease(0,.18f,phase)*(1-MotionPath.SlideRecovery(phase));
+                hips.localRotation=Quaternion.AngleAxis(motor.SlidePitch*weight,Vector3.right)*hips.localRotation;
+            }
             FinishPose(action,Time.time,phase);
         }
 

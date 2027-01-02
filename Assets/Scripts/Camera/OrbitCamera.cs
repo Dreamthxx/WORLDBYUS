@@ -36,7 +36,7 @@ namespace Boxsand
         internal bool ShowHands=>FirstPerson&&first>.8f&&isActiveAndEnabled;
         bool External=>motor&&(motor.Piloting||motor.ViewAnchor.HasValue||motor.Vitals.Defeated);
         float shoulder,first,swim,returnYaw,returnPitch;
-        float FocusLift=>pivotLift*(1-first)-(motor?motor.Drop:0)-swim*first*.64f;
+        float FocusLift=>pivotLift*(1-first)-(motor?motor.Drop:0)-first*Mathf.Lerp(motor&&motor.OnWaterbed?.12f:0,.64f,swim);
         static float ViewDelta=>Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime;
         internal float MoveYaw=>Observing?returnYaw:yaw;
         internal string ViewLabel=>Perspective switch {

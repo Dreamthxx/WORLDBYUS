@@ -343,6 +343,7 @@ namespace Boxsand.Environment
         }
 
         bool interact;
+        internal bool CanInteract=>!Exploring&&InReach(transform.InverseTransformPoint(caster.Motor.transform.position));
         internal void Interact()=>interact=true;
         static bool InReach(Vector3 p)=>Mathf.Abs(p.x)<1.98f&&Mathf.Abs(p.z)<2.5f&&p.y<3.85f;
 

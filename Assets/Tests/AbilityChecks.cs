@@ -38,7 +38,7 @@ public static class AbilityChecks
                     });
                 }else{
                     if(Array.IndexOf(Environment.GetCommandLineArgs(),"-objectOnly")<0){
-                        await Verify("시전하면 기력을 쓰고 체력을 10 회복한 다음, 1초 후에 한 번 더 5 회복해 줘.",(s,r)=>{
+                        await Verify("시전하면 마나를 쓰고 체력을 10 회복한 다음, 1초 후에 한 번 더 5 회복해 줘.",(s,r)=>{
                             if(Boxsand.SpellGlyph.Design(s)==null)throw new Exception("missing local icon");
                             if(r.healing!=15)throw new Exception("expected 15 healing");
                         });
@@ -252,7 +252,7 @@ public static class AbilityChecks
         const string shot="bolt(x,y,z,a,b,c,24,.2,1,'Sun') ";
         var styled=AbilityTrial.Run(Skill(release+"vfx('thorn sparks break') "+shot+"vfx() "+shot));
         var plain=AbilityTrial.Run(Skill(release+shot+shot)).result;
-        if(styled.result.damage!=plain.damage||styled.result.cooldown!=plain.cooldown||styled.result.stamina!=plain.stamina||
+        if(styled.result.damage!=plain.damage||styled.result.cooldown!=plain.cooldown||styled.result.mana!=plain.mana||
            styled.result.shots!=plain.shots||!styled.preview.Exists(m=>m.op==Op.Remove&&m.cmd.power>0&&m.cmd.look.bloom==Bloom.Break)||
            !styled.preview.Exists(m=>m.op==Op.Bolt&&m.cmd.id==2&&m.cmd.look.heart==0))
             throw new Exception("style changes gameplay or leaks across shots");

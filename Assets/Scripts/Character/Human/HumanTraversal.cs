@@ -8,6 +8,9 @@ namespace Boxsand
     {
         internal Environment.RangeGate Gate;
         internal bool Swimming {get;private set;}
+        internal bool OnWaterbed {get;private set;}
+        internal bool Diving {get;private set;}
+        [SerializeField,Min(0)] float drowningDamagePerSecond=9;
         internal bool Climbing {get;private set;}
         internal bool Busy=>GroundAction||Climbing||Swimming||reaction!=default;
         internal float Immersion {get;private set;}
@@ -32,16 +35,23 @@ namespace Boxsand
         void ResetEnvironment()
         {
             ClearCastPose();
-            Swimming=Climbing=shockHeld=false;
+            OnWaterbed=Diving=Swimming=Climbing=shockHeld=false;
             reaction=default;
             Immersion=swimTime=splashAt=grabLeft=probeAt=climbTime=reactionTime=0;
         }
 
-        void Water(float dt)
+        void Water(float dt,bool descend,bool ascend)
         {
             Immersion=Gate&&Gate.isActiveAndEnabled?Gate.WaterDepth(transform.position):0;
-            bool deep=Immersion>=1.27f||Swimming&&Immersion>.56f&&(!Grounded||Immersion>1.15f);
-            if(!deep||Vitals.Defeated||Piloting||reaction!=default||Climbing){
+            bool deep=Immersion>=1.27f||(Swimming||OnWaterbed)&&Immersion>.56f&&(!Grounded||Immersion>1.15f);
+            // Touching down during a dive plants the feet. Space releases the stance.
+            OnWaterbed=deep&&Grounded&&!ascend&&(OnWaterbed||descend)&&!Vitals.Defeated;
+            // A splash on entry must not interrupt recovery. Once diving, keep charging
+            // through the ascent until the head clears the surface.
+            bool submerged=Immersion>(OnWaterbed?1.6f:1.18f);
+            Diving=deep&&!Vitals.Defeated&&(OnWaterbed?submerged:descend||Diving&&submerged);
+            if(Diving)Vitals.Dive(dt,drowningDamagePerSecond);
+            if(!deep||OnWaterbed||Vitals.Defeated||Piloting||reaction!=default||Climbing){
                 Swimming=false;swimTime=0;return;
             }
             if(!Swimming){
@@ -59,6 +69,34 @@ namespace Boxsand
                 (!entering&&Speed<.45f))return;
             splashAt=Time.time+(Swimming?.52f:.31f);
             Gate.WaterStep(transform.position+up*(Immersion+.02f));
+        }
+
+        Vector3 FloorNormal()
+        {
+            var origin=transform.position+up*(controller.radius+.48f);
+            return Physics.SphereCast(origin,controller.radius-.015f,down,out var hit,.66f,Solid,QueryTriggerInteraction.Ignore)
+                &&hit.normal.y>.32f?hit.normal:up;
+        }
+
+        // Project a grounded step onto the hillside. Check for support ahead before
+        // following a drop, so walking over a cliff still turns into a real fall.
+        void FollowSlope(ref Vector3 delta,Vector3 normal)
+        {
+            var planar=ProjectOnPlane(delta,up);
+            if(planar.sqrMagnitude<.000001f)return;
+            float grade=Dot(planar,normal);
+            if(grade<0&&normal.y<Cos(controller.slopeLimit*Deg2Rad)){
+                var across=ProjectOnPlane(normal,up).normalized;
+                delta-=across*Dot(planar,across);
+                return;
+            }
+            if(grade<-.001f)return;
+            float reach=Min(1.35f,planar.magnitude*2.1f+.08f);
+            var origin=transform.position+planar+up*(controller.radius+.42f);
+            if(!Physics.SphereCast(origin,controller.radius,down,out var floor,.42f+reach,Solid,QueryTriggerInteraction.Ignore)
+                ||floor.normal.y<.32f)return;
+            float gap=floor.distance-.42f;
+            if(gap>.001f)delta.y=Min(delta.y,-gap-controller.skinWidth);
         }
 
         bool LedgeClear(Vector3 foot)
@@ -116,7 +154,7 @@ namespace Boxsand
             var flags=controller.Move(target-transform.position);
             Moved();
             Speed=0;Landing=0;
-            Vitals.Run(false,dt);
+            Vitals.Run(false,dt,false);
             if((flags&CollisionFlags.Above)!=0||p>=1){
                 Climbing=false;vertical=-2;
             }

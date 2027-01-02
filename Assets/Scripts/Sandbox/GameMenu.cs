@@ -1,6 +1,6 @@
 using System;
-using System.IO;
 using Boxsand.Frontier;
+using System.IO;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Menu = Boxsand.LabControls.Menu;
@@ -10,7 +10,7 @@ namespace Boxsand
     public sealed partial class SpellWorkshop
     {
         VisualElement landscape,titlePage,pausePage,pausePane,exitPage;
-        Button continueGame,saveGame,leaveGame,freeWorld;
+        Button startGame,continueGame,saveGame,leaveGame;
         Label pauseMessage,continueHint;
         WorldSlot recent;
         float guideUntil=7;
@@ -26,7 +26,7 @@ namespace Boxsand
             introTime=0;
             modes.SetEnabled(false);
             modes.style.opacity=titleEmblem.style.opacity=0;
-            // First layout includes the optional saved world. Don't flash the final position.
+            // Wait for layout so the first frame stays centered.
             wordmark.style.opacity=0;
             ApplyTitleIntro();
         }
@@ -97,24 +97,8 @@ namespace Boxsand
             play.AddToClassList("resumeArrow");
             continueGame.Add(play);
 
-            var choices=Box(modes,"modeChoices");
-            Button Choice(string name,string icon,string caption,Action choose){
-                var button=Btn(choices,"",choose);
-                button.name=name;
-                button.Add(new SpellGlyph(icon,RuneEtching.Mint,30));
-                Text(button,caption,"modeLabel").pickingMode=PickingMode.Ignore;
-                return button;
-            }
-            freeWorld=Choice("freeWorld","valley","자유 세계",()=>controls.Worlds(true));
-            Box(choices,"modeRule").pickingMode=PickingMode.Ignore;
-            Choice("practiceRange","target","연습장",()=>{
-                guideUntil=Time.unscaledTime+7;
-                controls.Navigate(Menu.Play);
-            });
-            Box(choices,"modeRule").pickingMode=PickingMode.Ignore;
-            var depth=Choice("deepRun","descent","심층 원정",null);
-            Text(depth,"준비 중","modeStatus").pickingMode=PickingMode.Ignore;
-            depth.SetEnabled(false);
+            startGame=Btn(modes,"시작",()=>controls.Worlds(true));
+            startGame.name="startGame";
 
             var row=Box(modes,"titleUtilities");
             Btn(row,"설정",()=>controls.Help(true)).name="titleSettings";
@@ -193,9 +177,11 @@ namespace Boxsand
                     Debug.LogWarning(e.Message);
                 }
                 Display(continueGame,recent!=null);
-                continueHint.text=recent?.name??"";
+                startGame.EnableInClassList("primary",recent==null);
+                startGame.EnableInClassList("secondary",recent!=null);
+                continueHint.text=recent==null?"":"심층 원정   ·   "+recent.name;
                 continueGame.tooltip=continueHint.text;
-                freeWorld.SetEnabled(HasGate);
+                startGame.SetEnabled(HasGate);
                 continueGame.SetEnabled(HasGate);
                 return;
             }

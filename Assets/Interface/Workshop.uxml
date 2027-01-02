@@ -41,9 +41,9 @@
                         <ui:VisualElement name="staminaMark" class="vitalMark" />
                         <ui:VisualElement class="resourceTrack"><ui:VisualElement name="staminaFill" class="resourceFill"/></ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:VisualElement name="flightLine" class="resourceLine">
-                        <ui:VisualElement name="wingMark" class="vitalMark" />
-                        <ui:VisualElement class="resourceTrack"><ui:VisualElement name="flightFill" class="resourceFill"/></ui:VisualElement>
+                    <ui:VisualElement name="manaLine" class="resourceLine">
+                        <ui:VisualElement name="manaMark" class="vitalMark" />
+                        <ui:VisualElement class="resourceTrack"><ui:VisualElement name="manaFill" class="resourceFill"/></ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
@@ -61,6 +61,10 @@
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="slots" class="horizontal" />
+            <ui:VisualElement name="inventory" picking-mode="Ignore">
+                <ui:Label name="itemName" enable-rich-text="false" />
+                <ui:VisualElement name="items" class="horizontal" />
+            </ui:VisualElement>
             <ui:VisualElement name="manual" class="horizontal">
                 <ui:Label text="F" class="key" /><ui:Label text="수동 발동" />
             </ui:VisualElement>

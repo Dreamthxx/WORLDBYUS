@@ -5,45 +5,54 @@ using static UnityEngine.Mathf;
 
 namespace Boxsand
 {
-    public enum DamageCause : byte { Unknown, GoblinSwing, GoblinSmash, GoblinLeap, GoblinStone, Fire, GoblinKnife, GoblinSpear, GoblinSling, GoblinRoots, GoblinCharge, GoblinHammer, WolfBite }
+    public enum DamageCause : byte { Unknown, GoblinSwing, GoblinSmash, GoblinLeap, GoblinStone, Fire, GoblinKnife, GoblinSpear, GoblinSling, GoblinRoots, GoblinCharge, GoblinHammer, WolfBite, Drowning }
 
     [System.Serializable]
     public struct EntityStats
     {
-        public float maxHealth, maxStamina, flightSeconds;
+        public const float Unit=9f;
+        public float maxHealth, maxStamina, maxMana;
+        public float rollCost,slideCost,diveCostPerSecond;
         public float sprintCostPerSecond, dashCost, staminaPerSecond, recoveryDelay;
-        public float flightRecovery, flightDrain;
+        public float manaPerSecond, flightCostPerSecond;
 
         public static EntityStats Default => new EntityStats {
-            maxHealth=100, maxStamina=100, flightSeconds=3.5f,
-            sprintCostPerSecond=14, dashCost=24, staminaPerSecond=23, recoveryDelay=.7f,
-            flightRecovery=2.94f, flightDrain=1
+            maxHealth=100, maxStamina=100, maxMana=100,
+            rollCost=2*Unit, slideCost=Unit, diveCostPerSecond=Unit,
+            sprintCostPerSecond=2*Unit, dashCost=3*Unit, staminaPerSecond=23, recoveryDelay=.7f,
+            manaPerSecond=23, flightCostPerSecond=5*Unit
         };
 
         internal void Add(EntityStats delta)
         {
             maxHealth+=delta.maxHealth;
             maxStamina+=delta.maxStamina;
-            flightSeconds+=delta.flightSeconds;
+            maxMana+=delta.maxMana;
+            rollCost+=delta.rollCost;
+            slideCost+=delta.slideCost;
+            diveCostPerSecond+=delta.diveCostPerSecond;
             sprintCostPerSecond+=delta.sprintCostPerSecond;
             dashCost+=delta.dashCost;
             staminaPerSecond+=delta.staminaPerSecond;
             recoveryDelay+=delta.recoveryDelay;
-            flightRecovery+=delta.flightRecovery;
-            flightDrain+=delta.flightDrain;
+            manaPerSecond+=delta.manaPerSecond;
+            flightCostPerSecond+=delta.flightCostPerSecond;
         }
 
         internal void Validate()
         {
             maxHealth=Max(1,maxHealth);
             maxStamina=Max(0,maxStamina);
-            flightSeconds=Max(0,flightSeconds);
+            maxMana=Max(0,maxMana);
+            rollCost=Max(0,rollCost);
+            slideCost=Max(0,slideCost);
+            diveCostPerSecond=Max(0,diveCostPerSecond);
             sprintCostPerSecond=Max(0,sprintCostPerSecond);
             dashCost=Max(0,dashCost);
             staminaPerSecond=Max(0,staminaPerSecond);
             recoveryDelay=Max(0,recoveryDelay);
-            flightRecovery=Max(0,flightRecovery);
-            flightDrain=Max(0,flightDrain);
+            manaPerSecond=Max(0,manaPerSecond);
+            flightCostPerSecond=Max(0,flightCostPerSecond);
         }
     }
 
@@ -51,7 +60,7 @@ namespace Boxsand
     {
         Dictionary<string,EntityStats> modifiers;
         EntityStats baseline;
-        float wait;
+        float wait,manaWait;
         bool exhausted;
         public EntityStats Stats { get; private set; }
         internal event System.Action LifeChanged;
@@ -65,7 +74,9 @@ namespace Boxsand
             }
         }
         public float Stamina { get; private set; }
-        public float Flight { get; private set; }
+        public float Mana { get; private set; }
+        // Compatibility for stat(0,"flight"): seconds of normal thrust at current stamina.
+        public float Flight=>Stats.flightCostPerSecond>0?Stamina/Stats.flightCostPerSecond:0;
         public bool Defeated=>Health<=0;
         public DamageCause FatalHit {get;private set;}
         public string DeathReason=>FatalHit switch {
@@ -80,6 +91,7 @@ namespace Boxsand
             DamageCause.GoblinCharge=>"고블린 우두머리의 돌진에 치여 사망했습니다.",
             DamageCause.GoblinHammer=>"고블린 우두머리의 망치에 맞아 사망했습니다.",
             DamageCause.WolfBite=>"늑대에게 물려 사망했습니다.",
+            DamageCause.Drowning=>"물속에서 숨이 다했습니다.",
             DamageCause.Fire=>"불에 타 사망했습니다.",
             _=>"체력을 모두 잃었습니다."
         };
@@ -100,7 +112,8 @@ namespace Boxsand
             Stats=next;
             Health=Min(Health,next.maxHealth);
             Stamina=Min(Stamina,next.maxStamina);
-            Flight=Min(Flight,next.flightSeconds);
+            Mana=Min(Mana,next.maxMana);
+            manaWait=Min(manaWait,next.recoveryDelay);
             wait=Min(wait,next.recoveryDelay);
         }
 
@@ -109,8 +122,8 @@ namespace Boxsand
             FatalHit=DamageCause.Unknown;
             Health=Stats.maxHealth;
             Stamina=Stats.maxStamina;
-            Flight=Stats.flightSeconds;
-            wait=0;exhausted=false;
+            Mana=Stats.maxMana;
+            wait=manaWait=0;exhausted=false;
         }
         internal void RestoreHealth(float amount)=>Health=Clamp(amount,0,Stats.maxHealth);
         public void Heal(float amount)
@@ -137,9 +150,20 @@ namespace Boxsand
             }
             return true;
         }
-        internal bool Run(bool requested,float dt)
+        public bool SpendMana(float cost)
+        {
+            if(Defeated||!(cost>=0&&Mana>=cost))return false;
+            if(cost>0){
+                Mana-=cost;
+                manaWait=Stats.recoveryDelay;
+            }
+            return true;
+        }
+        internal bool Run(bool requested,float dt,bool grounded=true)
         {
             if(Defeated)return false;
+            Mana=Min(Stats.maxMana,Mana+Max(0,dt-manaWait)*Stats.manaPerSecond);
+            manaWait=Max(0,manaWait-dt);
             if(requested&&!exhausted&&Stats.sprintCostPerSecond>0){
                 float cost=Stats.sprintCostPerSecond*dt;
                 bool enough=Stamina>=cost;
@@ -148,33 +172,40 @@ namespace Boxsand
             }
             float rest=Max(0,dt-wait);
             wait=Max(0,wait-dt);
-            Stamina=Min(Stats.maxStamina,Stamina+rest*Stats.staminaPerSecond);
+            if(grounded)Stamina=Min(Stats.maxStamina,Stamina+rest*Stats.staminaPerSecond);
             if(Stamina>=Stats.maxStamina*.2f)exhausted=false;
             return requested&&Stats.sprintCostPerSecond==0;
         }
-        internal bool Lift(bool requested,bool grounded,bool limited,float dt)
+        internal void Dive(float dt,float damagePerSecond)
         {
-            if(Defeated)return false;
-            if(requested&&(!limited||Flight>0||Stats.flightDrain==0)){
-                if(limited)Flight=Max(0,Flight-dt*Stats.flightDrain);
-                return true;
-            }
-            if(grounded)Flight=Min(Stats.flightSeconds,Flight+Stats.flightRecovery*dt);
-            return false;
+            float drain=Stats.diveCostPerSecond;
+            if(Defeated||drain<=0)return;
+            float covered=Min(dt,Stamina/drain);
+            Spend(Min(Stamina,dt*drain));
+            if(dt>covered)Damage((dt-covered)*damagePerSecond,DamageCause.Drowning);
+        }
+        internal bool Lift(bool requested,bool limited,float dt)
+        {
+            if(!requested||Defeated)return false;
+            if(!limited||Stats.flightCostPerSecond==0)return true;
+            if(Stamina<=0||exhausted)return false;
+            Spend(Min(Stamina,dt*Stats.flightCostPerSecond));
+            return true;
         }
 
-        // Optional tail after the motion and loose-body records of a world save.
-        const int Format=0x56495431;
+        const int LegacyFormat=0x56495431,Format=0x56495432;
         internal void Write(BinaryWriter w)
         {
-            w.Write(Format);w.Write(Health);w.Write(Stamina);w.Write(Flight);
+            w.Write(Format);w.Write(Health);w.Write(Stamina);w.Write(Mana);w.Write(manaWait);
             w.Write(wait);w.Write(exhausted);
             if(Defeated)w.Write((byte)FatalHit);
         }
-        internal void Read(BinaryReader r)
+        // Only VIT2 worlds include inventory records before the first creature roster.
+        internal bool Read(BinaryReader r)
         {
-            if(r.BaseStream.Position==r.BaseStream.Length){Refill();return;}
-            if(r.ReadInt32()!=Format)throw new InvalidDataException("Unknown player resource format");
+            if(r.BaseStream.Position==r.BaseStream.Length){Refill();return false;}
+            int version=r.ReadInt32();
+            if(version!=Format&&version!=LegacyFormat)throw new InvalidDataException("Unknown player resource format");
             float Value(float max){
                 float value=r.ReadSingle();
                 if(!float.IsFinite(value))throw new InvalidDataException("Invalid player resource");
@@ -182,10 +213,19 @@ namespace Boxsand
             }
             Health=Value(Stats.maxHealth);
             Stamina=Value(Stats.maxStamina);
-            Flight=Value(Stats.flightSeconds);
+            // VIT1 stored a separate flight timer here. Keep movement stamina and start mana full.
+            if(version==LegacyFormat){
+                Value(float.MaxValue);
+                Mana=Stats.maxMana;
+                manaWait=0;
+            }else{
+                Mana=Value(Stats.maxMana);
+                manaWait=Value(Stats.recoveryDelay);
+            }
             wait=Value(Stats.recoveryDelay);
             exhausted=r.ReadBoolean();
             FatalHit=Defeated&&r.BaseStream.Position<r.BaseStream.Length?(DamageCause)r.ReadByte():DamageCause.Unknown;
+            return version==Format;
         }
     }
 }

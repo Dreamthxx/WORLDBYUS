@@ -35,7 +35,7 @@ namespace Boxsand.Magic
         public bool CanLift(LuaCast cast,int target)=>target<0&&-target<=targets;
         public float Measure(LuaCast cast,int id,string key){
             if(id==0)return key switch{
-                "hp"=>Health,"alive"=>1,"stamina"=>stamina,"flight"=>2,
+                "hp"=>Health,"alive"=>1,"mana"=>scenario==7?12:90,"stamina"=>stamina,"flight"=>stamina/EntityStats.Default.flightCostPerSecond,
                 "grounded"=>scenario==2&&clock<.55f||Player.y>.1f?0:1,"dash"=>scenario==2&&clock>=1&&clock<1.15f?1:0,
                 "ice"=>scenario==7?1:0,"shock"=>scenario==5?1:0,_=>0};
             if(id>0)return key=="hp"?Durability(cast,id):key=="alive"?(bodies[id].left>0?1:0):bodies[id].motion.Read(key);

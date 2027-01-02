@@ -124,8 +124,9 @@ namespace Boxsand.Magic
         public void Shoot(SpellRecipe recipe)
         {
             if (throwing!=null||world.Channeling || motor.Busy || motor.Piloting || motor.Vitals.Defeated || Time.time < nextCast) return;
-            // A buffered press can outlive the button during recovery. Do not spend stamina on a released beam.
+            // A buffered press can outlive the button during recovery. Do not spend mana on a released beam.
             if(recipe.permit?.Ran(Op.ChannelBeam)==true&&!world.HoldingBeam)return;
+            if(!recipe.Scripted&&motor.Vitals.Mana<SpellRecipe.RuneManaCost){world.Inform("마나 부족");return;}
             motor.ClearCastPose();
             lastShot = Time.time;
             cycle = Mathf.Max(.05f, castInterval * (1 - recipe.Root.Faster * .01f));
@@ -162,6 +163,7 @@ namespace Boxsand.Magic
             if(recipe.Scripted){
                 if(!world.CastScript(recipe,at,(aim-at).normalized,aim,power)){nextCast=Time.time;return;}
             }else{
+                if(!motor.Vitals.SpendMana(SpellRecipe.RuneManaCost)){world.Inform("마나 부족");nextCast=Time.time;return;}
                 world.Cast(recipe, at, (aim - at).normalized, aim);
                 if(!ThrowsFromHand(recipe))motor.PlaySuggested(null,CastPresentation.ForRunes(recipe));
             }

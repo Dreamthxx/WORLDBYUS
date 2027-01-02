@@ -64,7 +64,7 @@ namespace Boxsand.Magic
         }
         float IAbilityWorld.Measure(LuaCast cast,int id,string key){
             if(id==0)return key switch{
-                "hp"=>wizard.Vitals.Health,"stamina"=>wizard.Vitals.Stamina,"flight"=>wizard.Vitals.Flight,
+                "hp"=>wizard.Vitals.Health,"mana"=>wizard.Vitals.Mana,"stamina"=>wizard.Vitals.Stamina,"flight"=>wizard.Vitals.Flight,
                 "grounded"=>wizard.Grounded?1:0,"dash"=>wizard.DashActive?1:0,"ice"=>wizard.OnIce?1:0,
                 "shock"=>wizard.Shocked?1:0,"alive"=>wizard.Vitals.Defeated?0:1,_=>0};
             if(id>0&&OwnedPlacement(cast,id) is Construct p&&key is not ("hp" or "alive"))return p.dynamics.Read(key);

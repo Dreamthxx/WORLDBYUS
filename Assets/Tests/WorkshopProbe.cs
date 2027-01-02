@@ -86,8 +86,8 @@ namespace Boxsand
                 var vitals=root.Q("vitals").worldBound;
                 var slots=root.Q("slots").worldBound;
                 check(vitals.xMax<slots.xMin&&vitals.xMin>0&&vitals.xMin<40&&vitals.yMin>hud.worldBound.height*.8f&&
-                    !vitals.Overlaps(movement.worldBound)&&staminaFill.worldBound.width>100&&flightFill.worldBound.width>100&&
-                    staminaFill.worldBound.xMax<flightFill.worldBound.xMin,"two compact rows left of spells");
+                    !vitals.Overlaps(movement.worldBound)&&staminaFill.worldBound.width>100&&manaFill.worldBound.width>100&&
+                    staminaFill.worldBound.xMax<manaFill.worldBound.xMin,"two compact rows left of spells");
                 check(!bars[0].visible&&bars[0].life.value==100,"no idle overhead health");
             }
             if(tick==168)check(life.Fresh&&life.value==40&&root.Q("healthLoss").worldBound.width>healthFill.worldBound.width,"damage holds lost health");

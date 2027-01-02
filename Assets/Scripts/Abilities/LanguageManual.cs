@@ -1,5 +1,5 @@
 // Shared command reference for both generators. The documentation test compares
-// this string against the embedded reference in 기술언어.md.
+// this string against the embedded reference in docs/기술-언어.md.
 namespace Boxsand.Magic
 {
     internal sealed partial class LuaCast

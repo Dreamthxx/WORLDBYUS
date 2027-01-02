@@ -86,12 +86,13 @@ public static class AbilityChecks
     }
     static void CheckLanguage()
     {
-        var file=System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath,"../기술언어.md"));
+        const string manual="docs/기술-언어.md";
+        var file=System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath,"..",manual));
         // The batch probe runs from Temp/AbilityBuild/UnityProbe.
-        if(!System.IO.File.Exists(file))file=System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath,"../../../../기술언어.md"));
+        if(!System.IO.File.Exists(file))file=System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath,"../../../..",manual));
         var doc=System.IO.File.ReadAllText(file).Replace("\r","");
         if(!doc.Contains(AbilityGenerator.ControlExample.Replace("\r",""))||!doc.Contains(LuaCast.Manual.Replace("\r",""))||!doc.Contains(AbilityExamples.CrawlerCode.Replace("\r","")))
-            throw new Exception("기술언어.md의 명령 명세 또는 전차 예제를 갱신하세요.");
+            throw new Exception(manual+"의 명령 명세 또는 전차 예제를 갱신하세요.");
         if(!AbilityGenerator.CloudGuide.Contains(LuaCast.Manual)||AbilityGenerator.CloudGuide.Contains(AbilityExamples.CrawlerCode))
             throw new Exception("GPT must receive the full language without a preset program");
         string Listed(string prefix){
@@ -148,14 +149,14 @@ public static class AbilityChecks
         foreach(var name in new[]{"design","on_cast","on_tick","on_move","on_dash","on_land","on_hurt","on_signal","on_hit","on_expire","on_break","on_spell","on_effect"})
             if(!doc.Contains("| `"+name+"("))throw new Exception("콜백 문서 누락 "+name);
         if(!doc.Contains($"Lua가 호출하는 명령 {count}개"))throw new Exception("문서의 명령 개수를 갱신하세요.");
-        if(missing.Count!=0)throw new Exception("기술언어.md 누락 "+string.Join(", ",missing));
+        if(missing.Count!=0)throw new Exception(manual+" 누락 "+string.Join(", ",missing));
         if(!doc.Contains(AbilityExamples.HookCode.Replace("\r",""))||!doc.Contains(AbilityExamples.MirrorCode.Replace("\r","")))
             throw new Exception("갈고리 또는 분신 문서 예제 불일치");
         Debug.Log($"ABILITY_CHECK all {count} registered commands documented");
         CheckCloud();
         CheckMotionBindings();
         var samples=System.Text.RegularExpressions.Regex.Matches(doc,@"(?s)```lua\n(.*?)\n```");
-        if(samples.Count<8)throw new Exception("기술언어.md 예제 누락");
+        if(samples.Count<8)throw new Exception(manual+" 예제 누락");
         foreach(System.Text.RegularExpressions.Match sample in samples){
             var recipe=AbilityExamples.Make("문서","실행 예제","active",sample.Groups[1].Value,Aspect.Arcane);
             var report=AbilityTrial.Run(recipe).result;

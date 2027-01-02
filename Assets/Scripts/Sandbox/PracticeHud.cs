@@ -412,6 +412,7 @@ namespace Boxsand
             root.Q<Label>("deathKeys").text="R  다시 시작";
         }
 
+        bool introHidden;
         void LateUpdate()
         {
             if(caster.Motor.Suspended||caster.Motor.Vitals.Defeated)Ink.ResetEffects();
@@ -424,6 +425,12 @@ namespace Boxsand
             }
             if(caster.Motor.Vitals.Defeated){Display(hud,false);return;}
             if (controls.Editing || controls.HelpOpen) return;
+            bool hideForFilm=gate&&gate.Kitchen?.InIntro==true&&!toolsOpen;
+            if(introHidden!=hideForFilm){
+                introHidden=hideForFilm;
+                Display(hud,!introHidden&&!controls.Mapping);
+            }
+            if(hideForFilm){Display(hud,false);return;}
             DrawAtlas();
             if(controls.Mapping)return;
             if (lastSlot != book.Slot || experimentBar!=book.Experimenting || displayedSpell!=book.Current) SelectSlot();
@@ -554,6 +561,7 @@ namespace Boxsand
             Key("F3","좌표 · 지역 환경");
             Key("F5  /  F7","월드 저장  /  월드 선택·복귀");
             Key("M","탐사 지도");
+            Key("F8","거인의 주방 입장·복귀 (연습장)");
             Key("Esc","마우스 해제 · 클릭으로 복귀");
 
             var rig = controls.CameraRig;
@@ -593,7 +601,9 @@ namespace Boxsand
         {
             if(active){
                 openTools.SetEnabled(!controls.Editing);
-                perspective.text="시점  ·  "+controls.CameraRig.ViewLabel;
+                bool cooking=gate&&gate.Kitchen!=null;
+                perspective.SetEnabled(!cooking);
+                perspective.text=cooking?"시점  ·  거인의 주방":"시점  ·  "+controls.CameraRig.ViewLabel;
             }
             helpMotion.Set(active);
             Display(hud,!active&&!controls.Editing&&!controls.Mapping&&!controls.ChoosingWorld&&!controls.DeathOpen);

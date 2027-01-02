@@ -294,6 +294,30 @@ Lua에서 플레이어는 `has_motion(0,'Gather')`로 지원 여부를 확인하
 - `MatterCheck.Run -interfaceCheck`는 고블린 조종 중 키 입력 전달과 해제 후 AI 및 능력치 유지를 검사한다.
 - `AbilityChecks.Run`은 Lua 계약을, `MatterCheck.Run -designCheck -artCheck`는 장비 부착과 스윙, 골격 재사용을 검사한다.
 
+## 보스
+
+보스는 변신·소환용 공통 모델과 별도로 만든다. 공통 동작 목록과 M 번호를 적용하지 않고 고유 동작을 등장 공간에서 검수한다.
+
+### 거인 요리사
+
+- [주방 전용 상체](Preview/GiantKitchen.png)는 독립된 골격을 사용한다. 모델은 `Assets/Art/Galley/Chef.prefab`, 동작은 `ChefMotion`에서 관리한다. 일반 캐릭터를 구울 때는 바뀌지 않는다.
+- `MatterCheck.Run -kitchenCheck`로 두 연습장의 F8 입장과 복귀, R 초기화, 변신 목록 분리를 검사한다. `-bakeKitchen`을 더하면 주방과 보스를 다시 굽고 `-kitchenMovie`를 더하면 10fps로 카메라 프레임을 저장한다.
+- [x] 변신 목록 분리와 두 연습장의 입장·복귀, R 초기화
+- [x] [등장 컷씬](Preview/ChefEntrance.mp4)의 낙하·접지, 입력 차단, 양문 열기, 걸어오기, 식칼 뽑기, 전투 카메라 인계, 임의 재생·건너뛰기와 도중 퇴장을 확인했다. `-kitchenCheck -kitchenMovie -introMovie`로 20fps 영상과 연출용 스테레오 효과음을 `Logs/ChefEntrance.mp4`에 저장한다.
+- [x] `KitchenClearance.Run -entranceOnly`로 등장 동작 423개 자세를 검사했다. 모자가 문을 지나고 문 안쪽 손잡이에서 손이 빠지는 구간은 초당 120회로 추가 검사한다. 문짝·문틀·모자와 주변 집기, 손과 칼날의 접촉도 포함한다.
+- [x] [주방 보행과 대기](Preview/ChefPosture.jpg)에서 문을 놓고 걸어가는 117~149프레임의 양쪽 위팔이 수직 아래에서 최대 25.9도 움직이고 옆으로는 최대 15.3도 벌어졌다. [조리 자세](Preview/ChefProfile.jpg)에서 대기 시 오른쪽 위팔은 수직 아래에서 23.4도 기울었다. 이번 시연에서 기본 위치 부근을 찍은 팔은 타격 직후 26.3도 기울었다.
+- [x] [응시](Preview/ChefGaze.png) 중 비행과 수평 이동에 따른 고개 방향
+- [x] [식칼 내려찍기](Preview/ChefChop.png) 때 도마 위 플레이어의 위치에서 가로와 세로로 각각 최대 0.38만큼 흩어지게 한 뒤 판 안쪽에 목표를 고정한다. 상체가 먼저 돌아가고 손목이 마지막까지 사선을 그리며 따라온다. 칼날 가운데가 그 위치에 닿고, 나무 파편이 튀고, 시연 중 플레이어는 칼날 옆으로 밀려난다.
+- [x] [양손 준비](Preview/ChefReady.png) 뒤 3.08초에 [오른손 식칼](Preview/ChefFirst.png), 4.24초에 [왼손 식칼](Preview/ChefFence.png)이 박힌다. 매 시연마다 자루의 가로 위치는 최대 0.65, 칼날 방향은 최대 2도씩 달라진다. 손가락을 펴고 자루를 놓아 두 칼을 꽂아 둔다. 다시 쥐고 7.65초와 7.99초부터 한 자루씩 뽑는다. 전체 길이는 10.4초다.
+- [x] 단발과 칼벽의 세 타격 위치에서 [균열](Preview/ChefCuts.png)을 확인했다. 도마에 귀속된 최근 아홉 개의 자국을 순환해서 사용하고 R 초기화 때 지운다.
+- [x] [도마와 웍 교체](Preview/GiantKitchen.gif) 때 [화구와 도마의 간격](Preview/ChefRail.png), 진입 중 웍 테두리 높이, 안착 후 접지·시야·체력 유지와 [격분 시 도마 던지기](Preview/ChefToss.gif)를 확인했다.
+- [x] 자동 시연에서 양팔의 팔꿈치 안쪽 각도는 49.3~131.4도, 위팔의 한 프레임 최대 방향 변화는 17.2도였다. 초당 20프레임 기준이다.
+- [x] [주방 효과음](Preview/ChefSound.wav)에 문과 발소리를 합쳐 여덟 종류를 세 가지씩 믹서로 재생해 음량과 좌우 방향을 검사했다.
+- [x] `Boxsand.EditorTools.KitchenClearance.Run`은 주방을 다시 구운 뒤 15개 목표점의 칼질, 칼벽의 기본값과 위치·각도 경곗값 여덟 조합, 네 감정의 교체를 초당 20회 검사한다. 양손 타격과 칼을 놓고 다시 쥐는 구간, 도마가 손을 떠나는 구간은 초당 120회로 추가 검사한다. 시연 5,367개와 등장 423개를 합쳐 총 5,790개 자세에서 도구와 신체·옷, 양팔 사이, 아래팔과 몸통, 주변 선반과 칼꽂이의 관통 및 [손과 자루](Preview/ChefHands.png)의 위치를 검사했다. 의도적으로 손이 닿는 손잡이와 도마에 박히는 칼날은 구분한다.
+- 시연에는 공격 판정과 피해가 없다. 교체 도중 임시 발판을 유지한다.
+
+칼질 한 번은 6.4초다. 2.04초부터 칼날이 가속해 2.76초에 박히고, 상체는 3.02초까지 더 내려간다. 3.88초부터 칼을 뽑는다. 무게를 조정할 때는 [RocketBrush의 애니메이션 타이밍 설명](https://rocketbrush.com/blog/what-is-animation-in-video-games-basic-principles)과 [Santa Monica Studio의 거인 전투 연출 회고](https://blog.playstation.com/2023/04/20/shaping-god-of-war-2018s-climactic-boss-encounter-with-baldur/)를 참고해 타격 직전 속도와 바닥 그림자, 접촉 뒤 몸과 주변의 반응을 함께 확인한다.
+
 ## 공통
 
 ### 행동

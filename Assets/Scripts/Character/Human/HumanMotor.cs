@@ -350,7 +350,7 @@ namespace Boxsand
         void Update()
         {
             float dt = Time.deltaTime;
-            if (Suspended || WaitingForGround || dt <= 0f) return;
+            if (Suspended || WaitingForGround || dt <= 0f || (Gate&&Gate.Kitchen?.InIntro==true)) return;
             if(castPose!=null&&(Busy||DashActive||Linked||Piloting||Vitals.Defeated||Shocked))ClearCastPose();
 #if UNITY_EDITOR
             if(reviewDeath>=0&&(Vitals.Defeated||!Grounded||Speed>.1f||DashActive||Aiming))ClearPreview();
@@ -493,7 +493,7 @@ namespace Boxsand
             shove=Vector3.MoveTowards(shove,Vector3.zero,dt*20);
             // Keep aerial dashes inside the circular practice deck.
             var horizontal=Vector3.ProjectOnPlane(transform.position+delta,Vector3.up);
-            if(!Exploring && horizontal.sqrMagnitude>13.65f*13.65f)
+            if(!Exploring && (!Gate||Gate.Kitchen==null) && horizontal.sqrMagnitude>13.65f*13.65f)
                 delta+=horizontal.normalized*13.65f-horizontal;
             var prior=transform.position;
             var hits = controller.Move(delta*Factor("pace"));

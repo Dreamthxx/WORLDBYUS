@@ -53,6 +53,7 @@ namespace Boxsand
         }
         internal void WorldKey()
         {
+            if(caster.Motor.Gate&&caster.Motor.Gate.Kitchen!=null){caster.Motor.Gate.KitchenKey();workshop.RangeChanged();return;}
             if(ChoosingWorld)workshop.CancelWorlds();
             else if(workshop.CanMap)workshop.ReturnToRange();
             else if(workshop.HasGate)Worlds(true);
@@ -246,6 +247,15 @@ namespace Boxsand
             workshop.ShowDeath(true);
         }
 
+        internal void ReplayKitchen()
+        {
+            if(!caster.Motor.Gate||caster.Motor.Gate.Kitchen==null)return;
+            caster.Cancel();
+            world.Clear();
+            caster.Motor.Gate.Kitchen.Replay();
+            workshop.RangeChanged();
+        }
+
         void Update()
         {
             if(LowPower&&Screen.height!=scaledHeight)RefreshScale();
@@ -257,6 +267,11 @@ namespace Boxsand
             }
             if(caster.Motor.Vitals.Defeated){Defeat(k);return;}
             if(!Editing&&!HelpOpen&&k?.f3Key.wasPressedThisFrame==true)ToggleReadouts();
+            if(!Mapping&&!Editing&&!HelpOpen&&k?.f8Key.wasPressedThisFrame==true&&caster.Motor.Gate){
+                caster.Motor.Gate.KitchenKey();
+                workshop.RangeChanged();
+                return;
+            }
             if(!Mapping&&!Editing&&!HelpOpen&&k?.f7Key.wasPressedThisFrame==true){WorldKey();return;}
             if(Mapping){
                 if(!workshop.CanMap||k!=null&&(k.escapeKey.wasPressedThisFrame||k.mKey.wasPressedThisFrame))Map(false);
@@ -298,7 +313,7 @@ namespace Boxsand
                 for (int i = 0; i < slots; i++)
                     if (k[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) slot = i;
                 if (k.eKey.wasPressedThisFrame&&!paused&&!caster.Motor.Piloting) workshop.Interact();
-                if (k.rKey.wasPressedThisFrame) { caster.Cancel(); world.Clear(); }
+                if (k.rKey.wasPressedThisFrame) { caster.Cancel(); world.Clear(); workshop.RangeChanged(); }
                 if (k.fKey.wasPressedThisFrame&&!caster.Motor.Vitals.Defeated){
                     if(caster.Motor.Piloting)world.ReleaseControl();else world.Signal(Rune.Signal);
                 }
@@ -313,6 +328,7 @@ namespace Boxsand
             Time.timeScale = paused ? (step == Time.frameCount ? 1 : 0) :
                 Time.unscaledTime < resumeAt ? .1f : rate;
             if(caster.Motor.Piloting){caster.Cancel();if(pad?.buttonEast.wasPressedThisFrame==true)world.ReleaseControl();return;}
+            if(caster.Motor.Gate&&caster.Motor.Gate.Kitchen?.InIntro==true)return;
             if(world.PrimaryCaptured){caster.Cancel();return;}
             if (paused || !Application.isFocused || caster.Motor.Vitals.Defeated) return;
             bool press = mouse != null && orbit.CanFire && mouse.leftButton.wasPressedThisFrame;

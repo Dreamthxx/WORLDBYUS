@@ -8,7 +8,7 @@ namespace Boxsand.Magic
     // clip creation or collection growth in Render. Pitch follows the device rate.
     internal sealed class SpellAudio
     {
-        internal enum Cue { Cast, Stone, Strike, Dash, Boot, Paw, Hoof, Hop, Roll, Slide, Snarl, Snap, Grunt, Yelp, Rustle, Count }
+        internal enum Cue { Cast, Stone, Strike, Dash, Boot, Paw, Hoof, Hop, Roll, Slide, Snarl, Snap, Grunt, Yelp, Rustle, Chop, Hone, Board, Wok, Sizzle, Swing, Lintel, Tread, Count }
         struct Request
         {
             public float gain, pan;
@@ -20,7 +20,7 @@ namespace Boxsand.Magic
         }
         const int Variants=3;
         // Each lane has enough slots to outlive its longest clip at the minimum trigger spacing.
-        static readonly int[] GapMs={55,64,58,80, 80,76,87,118, 410,340,310,108,260,210,195};
+        static readonly int[] GapMs={55,64,58,80, 80,76,87,118, 410,340,310,108,260,210,195, 320,260,350,390,480,220,500,650};
         readonly int[] bounds=new int[(int)Cue.Count+1];
         readonly float[][] clips=new float[(int)Cue.Count*Variants][];
         // One mailbox per cue keeps bursts of contact sounds from starving hits.

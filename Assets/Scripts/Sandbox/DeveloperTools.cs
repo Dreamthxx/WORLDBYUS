@@ -6,6 +6,10 @@ namespace Boxsand
 {
     public sealed partial class SpellWorkshop
     {
+        VisualElement kitchenRow,kitchenMood,kitchenCinema;
+        readonly Button[] temper=new Button[4];
+        readonly Button[] exhibits=new Button[5];
+        internal void RangeChanged(){if(toolsOpen)RefreshSceneTools();}
         VisualElement tools,toolBody,squadPage,displayPage;
         Button openTools,collapseTools,squadTab,displayTab,patrol,dismiss,experiments,tank,diagnostics,outline,pause,stepFrame;
         readonly Button[] speeds=new Button[3];
@@ -130,6 +134,42 @@ namespace Boxsand
             Text(displayPage,"슬롯은 02 구역과 월드, 수조는 02 구역 전용","toolHint");
             ShowSquads(true);
 
+            kitchenCinema=Box(toolBody,"toolRow");
+            ActionButton(kitchenCinema,"replayKitchen","등장 컷씬 재생",()=>{
+                SetTools(false);
+                controls.ReplayKitchen();
+            });
+            ActionButton(kitchenCinema,"skipKitchen","건너뛰기",()=>{
+                if(gate.Kitchen is {InIntro:true} scene)scene.Restart();
+                RefreshSceneTools();
+            });
+            Display(kitchenCinema,false);
+            kitchenRow=Box(toolBody,"toolRow");
+            void Exhibit(string title,GiantKitchen.Show mode)
+            {
+                exhibits[(int)mode]=ActionButton(kitchenRow,"kitchen"+mode,title,()=>{
+                    gate.Kitchen?.Select(mode);
+                    RefreshSceneTools();
+                });
+            }
+            Exhibit("자동",GiantKitchen.Show.Auto);
+            Exhibit("응시",GiantKitchen.Show.Watch);
+            Exhibit("칼질",GiantKitchen.Show.Chop);
+            Exhibit("칼벽",GiantKitchen.Show.Fence);
+            Exhibit("교체",GiantKitchen.Show.Swap);
+            Display(kitchenRow,false);
+            kitchenMood=Box(toolBody,"toolRow");
+            string[] moods={"차분","리듬","신경질","격분"};
+            for(int i=0;i<temper.Length;i++){
+                var value=(ChefMotion.Mood)i;
+                temper[i]=ActionButton(kitchenMood,"exchange"+value,moods[i],()=>{
+                    if(gate.Kitchen is {} scene)
+                        scene.SelectMood(scene.PreferredMood==value?null:value);
+                    RefreshSceneTools();
+                });
+                temper[i].tooltip="교체 동작 반복 · 다시 누르면 순서대로 재생";
+            }
+            Display(kitchenMood,false);
             var speedRow=Box(toolBody,"toolRow");
             speedRow.AddToClassList("timeControls");
             for(int i=0;i<rates.Length;i++){
@@ -189,6 +229,16 @@ namespace Boxsand
         }
         void RefreshSceneTools()
         {
+            Display(kitchenCinema,gate.Kitchen!=null);
+            Display(kitchenRow,gate.Kitchen!=null);
+            Display(kitchenMood,gate.Kitchen!=null);
+            for(int i=0;i<temper.Length;i++)
+                temper[i].EnableInClassList("selected",gate.Kitchen?.PreferredMood==(ChefMotion.Mood)i);
+            if(gate.Kitchen!=null){
+                for(int i=0;i<exhibits.Length;i++)
+                    exhibits[i].EnableInClassList("selected",i==(int)gate.Kitchen.Selection);
+            }
+            squadPage.SetEnabled(gate.Kitchen==null);
             patrol.SetEnabled(gate.EnemiesAlive>0);
             dismiss.SetEnabled(gate.Practicing);
             experiments.text=book.Experimenting?"내 마법 복귀":"실험 슬롯";

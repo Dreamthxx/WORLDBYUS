@@ -31,6 +31,16 @@ namespace Boxsand.EditorTools
             Debug.Log("CHARACTER_BAKE passed");
         }
 
+        [MenuItem("Boxsand/Bake giant kitchen")]
+        public static void BakeKitchen()
+        {
+            if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Bake in Edit Mode");
+            ChefBuilder.Bake();
+            GalleyBuilder.Bake();
+            AssetDatabase.SaveAssets();
+            Debug.Log("KITCHEN_BAKE passed");
+        }
+
         static void Folder(string parent,string name)
         {
             if(!AssetDatabase.IsValidFolder(parent+"/"+name))AssetDatabase.CreateFolder(parent,name);

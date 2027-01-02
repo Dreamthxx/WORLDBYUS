@@ -73,6 +73,7 @@ namespace Boxsand.Environment
         // R restores the dead, so reserve room for the entire practice roster.
         bool CanSummon(int size)
         {
+            if(Kitchen!=null)return false;
             if(Exploring||practice.Reserved+den.Count*3+meadow.Count*2+size<=18)return true;
             Notify("연습장은 최대 18마리까지 소환할 수 있습니다");
             return false;
@@ -118,6 +119,42 @@ namespace Boxsand.Environment
             book.Slot=4;
             Report("수조  17,248 L    벽 하단을 조준해 폭파하세요");
         }
+        internal GiantKitchen Kitchen {get;private set;}
+        bool kitchenInside,changingKitchen;
+        Vector3 kitchenReturn;
+        Quaternion kitchenFacing;
+        internal void KitchenKey()
+        {
+            var player=caster.Motor;
+            if(Exploring||player.Suspended||player.Vitals.Defeated)return;
+            caster.Cancel();
+            Dismiss();
+            changingKitchen=true;
+            try{world.Clear();}finally{changingKitchen=false;}
+            book.Experiment(false);
+            Hint=null;
+            if(Kitchen==null){
+                kitchenInside=Inside;
+                kitchenReturn=player.transform.position;
+                kitchenFacing=player.transform.rotation;
+                terrain.gameObject.SetActive(false);
+                deck.SetActive(false);targets.SetActive(false);
+                orbit.KitchenView(true);
+                Kitchen=new GiantKitchen(player,orbit,world.Effects);
+                Report("거인의 주방    ·    F8  복귀    R  처음부터");
+            }else{
+                Kitchen.Close();
+                Kitchen=null;
+                terrain.gameObject.SetActive(kitchenInside);
+                deck.SetActive(!kitchenInside);targets.SetActive(!kitchenInside);
+                if(kitchenInside)terrain.Surface.Actor=player.transform;
+                player.Relocate(kitchenReturn);
+                player.transform.rotation=kitchenFacing;
+                orbit.KitchenView(false);
+                Report("연습장으로 복귀");
+            }
+        }
+
         bool returningInside;
         public bool Exploring=>expedition && expedition.Active;
 #if UNITY_EDITOR
@@ -323,6 +360,8 @@ namespace Boxsand.Environment
         {
             if(Exploring)return;
             caster.Motor.ResetPractice();
+            if(changingKitchen)return;
+            if(Kitchen!=null){Kitchen.Restart();return;}
             practice.RestartPractice();den.RestartPractice();meadow.RestartPractice();
             if(!Inside)return;
             terrain.ResetGround();
@@ -346,6 +385,11 @@ namespace Boxsand.Environment
             interact=false;
             if(caster.Motor.Suspended || caster.Motor.Vitals.Defeated || Time.deltaTime<=0||dismissedFrame==Time.frameCount)return;
             if(Exploring){Hint=expedition.Status;return;}
+            if(Kitchen!=null){
+                Kitchen.Tick(Time.deltaTime);
+                Hint=Time.time<announcement?status:null;
+                return;
+            }
             Vector3 p=transform.InverseTransformPoint(caster.Motor.transform.position);
             if(InReach(p)&&(Mathf.Abs(p.z)<.82f||use))
             {

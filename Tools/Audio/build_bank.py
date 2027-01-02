@@ -17,6 +17,11 @@ ACTORS = {"Boot": (.24, 601), "Paw": (.21, 611), "Hoof": (.23, 621),
           "Yelp": (.37, 691), "Rustle": (.35, 701)}
 BANK.update(ACTORS)
 
+KITCHEN = {"Chop": (.79, 731), "Hone": (.46, 741), "Board": (.71, 751),
+           "Wok": (.78, 761), "Sizzle": (.79, 771), "Swing": (.42, 781),
+           "Lintel": (1.21, 791), "Tread": (.87, 801)}
+BANK.update(KITCHEN)
+
 
 def make(name, variation, seed):
     rng = np.random.default_rng(seed)
@@ -62,7 +67,59 @@ def make(name, variation, seed):
             u = np.maximum(0,t-start)
             signal[:] += level*weight*np.sin(2*np.pi*freq*u)*np.exp(-u*factor**.62/decay)*(-np.expm1(-u/.002))
 
-    if name in ('Boot','Paw','Hoof','Hop','Rustle'):
+    if name == 'Lintel':
+        grain(0,.004,.27,53,390,.47,.24)
+        breath(93,172,.34,.24,.46)
+        breath(368,271,.42,.18,.11)
+        for i in range(6):
+            a=.045+i*.097
+            body(a,.083,90-i*4,.27)
+            grain(a,.002,.039,220,1170,.21)
+        body(.62,.15,52,.48)
+    elif name == 'Tread':
+        body(.002,.17,46,.86)
+        body(.018,.094,85,.54)
+        grain(.002,.001,.21,34,139,.55)
+        grain(.043,.005,.071,143,680,.26)
+        body(.087,.071,188,.12)
+    elif name == 'Chop':
+        # Short knife edge, open end grain, then the lower resonance of the bench.
+        grain(0,.0003,.009,1250,6400,.36)
+        body(.001,.044,375,.29)
+        grain(.003,.0009,.034,135,740,.56,.24)
+        body(.005,.108,130,.68)
+        body(.016,.169,58,.68)
+        grain(.024,.009,.122,37,112,.24)
+        chips(.033,.13,13,.11,.68)
+        body(.059,.062,612,.055)
+    elif name == 'Hone':
+        grain(.002,.004,.061,590,1900,.24,.55)
+        breath(2750,570,.106,.047,.13)
+        body(.014,.085,507,.20)
+        body(.056,.10,221,.23)
+        grain(.088,.01,.052,96,550,.25)
+    elif name == 'Board':
+        breath(148,92,.229,.17,.42)
+        grain(.016,.032,.27,275,820,.23,.82)
+        for a in (.042,.186,.282,.351):
+            body(a,.058,105,.45)
+            grain(a,.001,.018,290,1140,.19)
+    elif name == 'Wok':
+        grain(.001,.001,.024,185,1900,.44)
+        body(.012,.165,68,.8)
+        for mode,decay,level in [(119,.12,.48),(277,.17,.26),(611,.13,.13),(1069,.106,.08)]:
+            body(.005,decay,mode,level)
+        grain(.061,.004,.055,680,2400,.107,.58)
+    elif name == 'Sizzle':
+        breath(3250,1400,.167,.265,.17)
+        grain(.02,.049,.31,610,4750,.18,.61)
+        chips(.03,.68,99,.31,1.4)
+        breath(279,120,.099,.145,.16)
+    elif name == 'Swing':
+        breath(91,41,.272,.045,.58)
+        breath(423,151,.26,.04,.22)
+        breath(1023,550,.286,.03,.112)
+    elif name in ('Boot','Paw','Hoof','Hop','Rustle'):
         # Heel/toe, pad/claws, split hoof, and the paired hind feet of a rabbit.
         pitch, gap, grit = {'Boot': (119,.058,.18), 'Paw': (85,.027,.09),
                             'Hoof': (237,.019,.31), 'Hop': (188,.071,.08),
@@ -190,8 +247,26 @@ def actor_preview():
         out.writeframes(np.clip(track,-32767,32767).astype("<i2").tobytes())
 
 
+def kitchen_preview():
+    events = [(0,'Hone',.28),(.58,'Swing',.38),(.91,'Chop',.89),
+              (2.04,'Hone',.36),(2.81,'Swing',.35),(3.14,'Chop',.88),
+              (3.97,'Swing',.38),(4.30,'Chop',.95),(5.65,'Board',.48),
+              (6.35,'Wok',.68),(6.46,'Sizzle',.23)]
+    track = np.zeros(8*RATE)
+    for i,(at,name,gain) in enumerate(events):
+        with wave.open(str(DEST/f"{name}{i%3}.wav"),"rb") as src:
+            data = np.frombuffer(src.readframes(src.getnframes()),dtype="<i2")
+        start = int(at*RATE)
+        track[start:start+len(data)] += gain*data
+    assert np.max(np.abs(track)) < 32767
+    with wave.open(str(DEST.parents[2]/"Preview/ChefSound.wav"),"wb") as out:
+        out.setparams((1,2,RATE,0,'NONE','not compressed'))
+        out.writeframes(track.astype('<i2').tobytes())
+
+
 if __name__ == '__main__':
     for name, (_, seed) in BANK.items():
         for index in range(3):
             make(name,index,seed+index)
     actor_preview()
+    kitchen_preview()

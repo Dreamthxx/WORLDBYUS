@@ -76,7 +76,10 @@ namespace Boxsand.Magic
             var ray = ReticleRay();
             OverTarget = false;
             aim = ray.GetPoint(world.Exploring?24:55);
-            if (!world.AimRay(ray,world.Exploring?52:90,out var hit)) return;
+            if (!world.AimRay(ray,world.Exploring?52:90,out var hit)){
+                if(motor.Gate&&motor.Gate.Kitchen!=null)aim=motor.Gate.Kitchen.AimPoint(ray,aim);
+                return;
+            }
             var target = hit.collider.GetComponentInParent<TrainingTarget>();
             if(target&&target.Defeated)target=null;
             OverTarget = target;
@@ -151,7 +154,7 @@ namespace Boxsand.Magic
 
         void LateUpdate()
         {
-            if (motor.Suspended || !orbit.enabled) return;
+            if (motor.Suspended || !orbit.enabled || (motor.Gate&&motor.Gate.Kitchen?.InIntro==true)) return;
             if(motor.Vitals.Defeated){Cancel();orbit.ApplyFeedback();return;}
             Aim();
             if (queued != null && throwing==null && (Time.time > queuedUntil || Time.time >= nextCast))

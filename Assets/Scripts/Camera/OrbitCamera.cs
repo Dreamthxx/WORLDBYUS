@@ -32,7 +32,23 @@ namespace Boxsand
         internal enum Mode { Shoulder, Center, First }
         internal Mode Perspective { get; private set; }
         internal bool Observing { get; private set; }
-        internal bool FirstPerson=>Perspective==Mode.First&&!External;
+        internal float KitchenWide {get;set;}
+        bool kitchen;
+        float savedPitch,savedYaw,savedFar,boardImpulse,boardSpeed;
+        internal void KitchenView(bool active)
+        {
+            kitchen=active;
+            boardImpulse=boardSpeed=0;
+            if(active){
+                StopObserving();savedPitch=pitch;savedYaw=yaw;
+                savedFar=lens.farClipPlane;
+                lens.farClipPlane=Mathf.Max(savedFar,245);
+            }else{
+                lens.farClipPlane=savedFar;
+                ResetView(savedPitch,savedYaw);
+            }
+        }
+        internal bool FirstPerson=>Perspective==Mode.First&&!External&&!kitchen;
         internal bool ShowHands=>FirstPerson&&first>.8f&&isActiveAndEnabled;
         bool External=>motor&&(motor.Piloting||motor.ViewAnchor.HasValue||motor.Vitals.Defeated);
         float shoulder,first,swim,returnYaw,returnPitch;
@@ -43,6 +59,7 @@ namespace Boxsand
             Mode.First=>"1인칭",Mode.Center=>"3인칭 중앙",_=>"3인칭 어깨"
         };
         internal void Cycle(){
+            if(kitchen)return;
             StopObserving();
             Perspective=(Mode)(((int)Perspective+1)%3);
             if(!Application.isBatchMode)PlayerPrefs.SetInt("Lab.Perspective",(int)Perspective);
@@ -89,7 +106,8 @@ namespace Boxsand
             swim=motor&&motor.Swimming?1:0;
             focus = target.position + Vector3.up*FocusLift;
             followVelocity = Vector3.zero;
-            boomLength = distance;
+            if(kitchen)focus+=Vector3.up*(5.6f-KitchenWide*.43f);
+            boomLength = kitchen?distance+10.2f+KitchenWide*12.1f:distance;
             PositionCamera(0);
             Capture(!FreeAim&&!ToolsOpen);
         }
@@ -108,8 +126,9 @@ namespace Boxsand
             yaw=heading;
             focus=target.position+Vector3.up*FocusLift;
             followVelocity=Vector3.zero;
-            kick=shock=tilt=zoom=0;
-            boomLength=distance;
+            kick=shock=tilt=zoom=boardImpulse=boardSpeed=0;
+            if(kitchen){first=0;focus+=Vector3.up*5.6f;}
+            boomLength=kitchen?distance+10.2f:distance;
             PositionCamera(0);
         }
 
@@ -123,9 +142,12 @@ namespace Boxsand
 
         void Update()
         {
+            if(kitchen&&motor.Gate.Kitchen?.InIntro==true){
+                Precision=false;motor.EyeHeading=null;return;
+            }
             if(motor&&motor.Vitals.Defeated){StopObserving();return;}
             var keyboard=Keyboard.current;
-            if(keyboard?.vKey.wasPressedThisFrame==true&&!External)Cycle();
+            if(keyboard?.vKey.wasPressedThisFrame==true&&!External&&!kitchen)Cycle();
             bool observe=!FirstPerson&&!External&&keyboard?.altKey.isPressed==true;
             if(observe&&!Observing){
                 returnYaw=yaw;returnPitch=pitch;Observing=true;
@@ -164,6 +186,7 @@ namespace Boxsand
             shoulder=Mathf.MoveTowards(shoulder,Perspective==Mode.Shoulder?1:0,dt*5);
             swim=Mathf.MoveTowards(swim,motor&&motor.Swimming?1:0,dt*4);
             Vector3 desired = target.position + Vector3.up*FocusLift;
+            if(kitchen)desired+=Vector3.up*(5.6f-KitchenWide*.43f+Mathf.Min(0,zoom)*.125f);
             if(motor&&motor.Piloting)desired=motor.Pilot.transform.position+Vector3.up*1.05f;
             if(motor&&motor.ViewAnchor.HasValue)desired=motor.ViewAnchor.Value;
             if(motor&&motor.Vitals.Defeated)
@@ -171,14 +194,18 @@ namespace Boxsand
             if (first>=1||(desired - focus).sqrMagnitude > 25) { focus = desired; followVelocity = Vector3.zero; }
             focus = Vector3.SmoothDamp(focus, desired, ref followVelocity, followTime, Mathf.Infinity, dt);
             PositionCamera(dt);
+            if(kitchen&&motor.Gate.Kitchen is {InIntro:true} scene)scene.FrameIntro(lens,Feedback);
         }
 
         float CollapseView=>motor ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(.08f,1.15f,motor.FallAge)):0;
         void PositionCamera(float dt)
         {
             float fall=CollapseView;
-            transform.rotation = Quaternion.Euler(Mathf.Lerp(pitch,28,fall), yaw, 0);
-            Vector3 offset = -transform.forward * Mathf.Lerp(distance,4.7f,fall) + transform.right * shoulderOffset*shoulder*(1-fall);
+            float wide=kitchen?KitchenWide:0;
+            float elevation=Mathf.Clamp(pitch+wide*42.35f,-89,89);
+            transform.rotation = Quaternion.Euler(Mathf.Lerp(elevation,28,fall), yaw, 0);
+            float reach=kitchen?distance+10.2f+wide*12.1f:distance;
+            Vector3 offset = -transform.forward * Mathf.Lerp(reach,4.7f,fall) + transform.right * shoulderOffset*shoulder*(1-fall);
             float limit = offset.magnitude;
             Vector3 back = offset.normalized;
             if (first<1&&Physics.SphereCast(focus, clearance, back, out RaycastHit hit, limit, obstacles, QueryTriggerInteraction.Ignore))
@@ -190,13 +217,14 @@ namespace Boxsand
             if (lens.cullingMask != mask) lens.cullingMask = mask;
             float desired = Precision ? -10 : motor && motor.DashActive ? 7 : motor && motor.Sprinting ? 3 : 0;
             zoom = Mathf.Lerp(zoom, desired, 1 - Mathf.Exp(-14 * dt));
-            lens.fieldOfView = baseFov + zoom;
+            lens.fieldOfView = baseFov + zoom + (kitchen ? 17 : 0);
         }
 
         // The input ray is sampled before this short, non-accumulating visual impulse.
         public void Recoil() => kick = Precision ? .32f : .5f;
         public void Impact(float power)
         {
+            if(kitchen)boardSpeed-=power*1.55f;
             shock = Mathf.Max(shock, power);
             tilt = -Mathf.Sign(tilt + .00001f) * shock;
         }
@@ -205,6 +233,14 @@ namespace Boxsand
             float dt = ViewDelta;
             float weight = Feedback * (Precision ? .55f : 1);
             float landing = motor ? motor.Landing : 0;
+            if(kitchen){
+                // Damped recoil in metres. Apply only after sampling the aim ray.
+                float decay=Mathf.Exp(-6*dt),s=Mathf.Sin(19*dt),c=Mathf.Cos(19*dt);
+                float next=decay*(boardImpulse*c+(boardSpeed+6*boardImpulse)*s/19);
+                boardSpeed=decay*(boardSpeed*c-(6*boardSpeed+397*boardImpulse)*s/19);
+                boardImpulse=next;
+                transform.position+=Vector3.up*(weight*boardImpulse);
+            }
             transform.localRotation *= Quaternion.Euler(new Vector3(-kick - .27f*shock + .65f*landing, .16f*tilt, .46f*tilt) * weight);
             transform.position -= transform.forward * (weight * (.13f*kick + .06f*shock));
             lens.fieldOfView += weight * shock * .9f;
